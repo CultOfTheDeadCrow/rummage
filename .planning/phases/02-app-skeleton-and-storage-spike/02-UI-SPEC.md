@@ -60,7 +60,7 @@ Declared values come from the built `space` and `size` tokens (DESIGN.md). Use t
 | `space.tight` | 4px | Gap between name and meta line in a card; icon-to-label gap in the tab bar |
 | `space.xs` | 6px | Gap between a card's meta line and its state line (top margin); icon-to-text gap inside buttons |
 | `space.s` | 8px | Tab bar top padding; compact gaps |
-| `space.m` | 10px | Gap between a header row and the field below it in the Add set modal |
+| `space.m` | 10px | Not used in Phase 02 (the DESIGN.md token stays defined; no mockup value calls for it) |
 | `space.l` | 12px | Vertical padding of a result row; minimum offset below the top safe-area inset; tab bar horizontal padding |
 | `space.xl` | 14px | Gap between a card's text column and its ring; Add set button horizontal padding |
 | `space.xxl` | 16px | Card padding; row padding inside a Settings card |
@@ -90,10 +90,14 @@ Roles are the built `type` tokens. Only these are used in Phase 02:
 | `bodySmall` | Inter | 14 | 400 | 1.4 | Shopping list placeholder line; spike table cells |
 | `meta` | Inter | 13 | 400 | 1.4 | "31388-1 · 1,536 parts", "Not started", "Added", search hints |
 | `caption` | Inter | 12 | 500 | 1.5 | Tab labels, Settings footnote, spike table headers |
-| ring value (new) | Space Grotesk | 16 | 700 | 1 | Percentage in the middle of the 64 px `ProgressRing` |
-| input text (new) | Inter | 16 | 500 | 1.2 | Add set search field |
+| ring value (addition, not in DESIGN.md) | Space Grotesk | 16 | 700 | 1 | Percentage in the middle of the 64 px `ProgressRing` |
+| input text (addition, not in DESIGN.md) | Inter | 16 | 500 | 1.2 | Add set search field |
 
 Line height is a ratio times the font size; set it as a pixel `lineHeight` in `style` only on text that can wrap (names, messages, footnote); single-line labels leave it unset.
+
+**Which sizes DESIGN.md mandates and which are additions:** mandated by DESIGN.md (`type` block): 30, 22, 20, 17, 15, 14, 13, 12. Additions: 16 for `ringValue` and 16 for `input`, both size 16 and both new tokens.
+- `ringValue` 16 stays and does not reuse `number` (17): the Main mockup sets the ring percentage at 16 px inside a 52 px inner disc, and plan 02-04 specifies 16. At 17 px "100%" is about 1 px wider per glyph and leaves less margin inside the disc than the mockup was drawn with; 16 is the design value.
+- `input` 16 is a platform requirement: iOS Safari zooms into any input below 16 px.
 
 **Token additions** (the only edits allowed to `app/src/theme/tokens.ts` in this phase; `theme.test.ts` does not cover `type`, so it keeps passing):
 - `type.ringValue = { family: 'display', size: 16, weight: 700 }` — mockup value, as plan 02-04 specifies.
@@ -154,7 +158,7 @@ All strings are exact. Sentence case, no exclamation marks, no emoji, straight t
 | Card accessible label | `<name>, <setNum>, <n> percent found` |
 | Add set modal: search placeholder | `Set number or name` |
 | Add set modal: search accessible label | `Search sets` |
-| Add set modal: dismiss | `Cancel` |
+| Add set modal: dismiss | `Cancel` (**user-approved exception, 2026-11-28, to the verb-plus-noun CTA rule**: it is locked decision D-11 and is the iOS convention for dismissing a modal; the label is not changed) |
 | Add set modal: empty query hint | `Search by set number or name` |
 | Add set modal: loading | `Loading sets…` |
 | Add set modal: no match | `No sets match “<query>”` |
@@ -191,6 +195,7 @@ Three tabs in order Sets, Shopping list, Settings; icons ToyBrick, ShoppingCart,
 
 ### Sets screen (`app/src/app/(tabs)/index.tsx`)
 - Column: padding `space.screenX` sideways, top `Math.max(space.screenTop, insets.top + space.l)`, `space.section` gap between blocks.
+- **Focal point:** with sets, the first set card (the newest) draws the eye first: the largest surface block with the amber ring arc. The `Add set` button is the primary action and the second stop (the only amber fill on the screen). With no sets the `Add set` button is the focal point, because it is the only accent element and the empty-state line is muted. The title `Rummage` (30/700, `text`) anchors the top but is not the focal point.
 - Block 1: `Rummage` in `screenTitle`.
 - Block 2 (row, space-between, vertically centred): `Your sets` (`section`) left; `Add set` button right (`accent` fill, `onAccent` text `body` weight 600 via the button, radius `radius.control` 12, minimum height 44, horizontal padding `space.xl`, plus icon 16 px stroke 2.5, `space.xs` gap). Opens `/add`.
 - Block 3: `SetsList`, scrolling vertically with the title and header row (the whole column scrolls; the tab bar stays). Cards listed newest added first, gap `space.section`.
@@ -202,7 +207,7 @@ Three tabs in order Sets, Shopping list, Settings; icons ToyBrick, ShoppingCart,
 
 ### Add set modal (`app/src/app/add.tsx`, `presentation: 'fullScreenModal'`; plan 02-02 verifies it covers the tab bar on web, else `'modal'`)
 - Background `bg`; top padding `Math.max(54, insets.top + space.l)`; sideways `space.screenX`; content column capped at `layout.contentMax`.
-- **Header row:** search field (flex 1) then `Cancel`, `space.m` gap. Field: `surface` fill, 1.5 px border `borderStrong` (becomes `accent` on focus), `radius.control` 12, height `size.buttonMedium` 48, horizontal padding `space.l`, text in the input type role (16 px) in `text`, placeholder colour `textMuted`, search icon (16 px, `textMuted`) inside the left edge, `autoFocus`, no autocorrect, no autocapitalise, `returnKeyType="search"`. `Cancel`: text button, `body` weight 600 in `text`, minimum 44 x 44 hit area, no fill. Cancel stays enabled while a download runs.
+- **Header row:** search field (flex 1) then `Cancel`, `space.s` (8) gap between the field and `Cancel` on the same row. Field: `surface` fill, 1.5 px border `borderStrong` (becomes `accent` on focus), `radius.control` 12, height `size.buttonMedium` 48, horizontal padding `space.l`, text in the input type role (16 px) in `text`, placeholder colour `textMuted`, search icon (16 px, `textMuted`) inside the left edge, `autoFocus`, no autocorrect, no autocapitalise, `returnKeyType="search"`. `Cancel`: text button, `body` weight 600 in `text`, minimum 44 x 44 hit area, no fill. Cancel stays enabled while a download runs.
 - **Below the header (`space.l` gap):** one of these, exclusive:
   - hint / loading / no-match / error text in `meta` or `body` as listed in Copywriting (`textMuted`; errors in `danger`), left aligned, with `aria-live="polite"` so changes are announced;
   - the results list.
@@ -291,6 +296,12 @@ Applicable state considerations resolved: 14 covered, 3 backstop, 0 unresolved.
 | Third-party registries | none | not applicable |
 
 npm dependencies are governed by the project rule "ask before adding": plan 02-01's approved list is the complete set, and this contract needs no additional package (only two more lucide icons by deep import, `search` and `chevron-right`, from the already installed `lucide-react-native`).
+
+---
+
+## Accepted Copy
+
+`Retry` (index load failure) and `Back` (set placeholder and spike page) are short generic labels. The user reviewed them and chose not to relabel them (2026-11-28); accepted as is. `Cancel` is recorded in the Copywriting Contract as a user-approved exception.
 
 ---
 
