@@ -4,7 +4,7 @@
 (`csv/DATA_VERSION`). Every test in the pipeline that needs realistic data uses
 it, and Phase 2 loads this fixture and the output built from it. The raw dumps
 (about 148 MB) are never committed; they live in the gitignored `dumps/` folder
-of the main checkout. The slice is about 100 KB.
+of the main checkout. The slice is about 70 KB.
 
 Why a slice of real data and not hand-written rows: the inventory rules (version
 order, nesting, spares, element IDs) only show up in the awkward shapes the real
