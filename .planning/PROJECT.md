@@ -22,13 +22,12 @@ reboots, iOS storage wipes and switching between iPhone and iPad.
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ **Pipeline** — Rust CLI turns Rebrickable CSV dumps into static JSON (families, categories, set index, one file per set), with inventory expansion, colour-family mapping that fails on unmapped colours, and golden tests. *(Spec Part 1)* — Phase 1
 
 ### Active
 
 Grouped by the spec's milestones (all 8 are v1). Details per item are in the spec section named.
 
-- [ ] **Pipeline** — Rust CLI turns Rebrickable CSV dumps into static JSON (families, categories, set index, one file per set), with inventory expansion, colour-family mapping that fails on unmapped colours, and golden tests. *(Spec Part 1)*
 - [ ] **App skeleton + storage spike** — Expo Router tabs, web export, repository interfaces, `expo-sqlite`-web vs Dexie spike measured on a real device, add a set from fixture JSON. *(Spec Part 2, Local storage)*
 - [ ] **Sorting screen** — pile rail, pile view with "Hide found", part tiles with steppers, "Next pile" footer, responsive virtualised grid. *(Spec Part 2, Screens 2)*
 - [ ] **Staging deployment** — fit into the server's existing reverse proxy (probably Traefik), nginx web/image-proxy container, HTTPS, nightly pipeline, deploy workflow. *(Spec Part 4)*
@@ -93,6 +92,10 @@ From the spec — ask before deciding:
 | Rebrickable bulk dumps, not the API | API is rate-limited and would expose the key in the app | — Pending |
 | Sync via an anonymous sync key, last-write-wins per set | No accounts needed; enough for one person with two devices | — Pending |
 | Deploy through `hetzner-deployment` (GHCR images + dispatch), not copy/rsync | That repo owns the server; app repos hold no SSH credentials | — Pending |
+| Spares inside minifig and sub-set inventories fold into the set's `spares`, multiplied (A3) | Keeps the required list honest; spares are never counted as missing | ✓ Good — Phase 1 golden tree confirmed by human review |
+| A dangling inventory reference is a hard error naming set and key (A4) | A silent skip would ship a set file with missing parts | ✓ Good — Phase 1 |
+| Pipeline output is written to a temp dir and swapped in last | A failed run must leave the previous output untouched | ✓ Good — Phase 1 (verified by tree hashes) |
+| Set-number pattern `^[A-Za-z0-9][A-Za-z0-9.-]*$`, 1-64 chars | Shared contract; the Phase 6 sync validator must accept it | — Pending (Phase 6) |
 
 ## Evolution
 
@@ -112,4 +115,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-28 after initialization*
+*Last updated: 2026-11-28 after Phase 1*

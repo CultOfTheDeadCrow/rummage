@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 01
-current_phase_name: Pipeline MVP
-status: verifying
-stopped_at: Completed 01-05-PLAN.md
-last_updated: "2026-11-28T11:16:03.910Z"
+current_phase: 2
+current_phase_name: App Skeleton and Storage Spike
+status: planning
+stopped_at: Phase 01 complete, ready to plan Phase 2
+last_updated: "2026-11-28T11:58:04.216Z"
 last_activity: 2026-11-28
-last_activity_desc: Phase 01 execution started
-state_head: 4bdf758c39466d9b8fb9fa079e63e28b4bfe79ac
+last_activity_desc: Phase 01 complete, transitioned to Phase 2
+state_head: 19eabee8ec9f796478a1b8dbbab8a4b124bfe7fe
 progress:
   total_phases: 8
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 5
   completed_plans: 5
-  percent: 0
+  percent: 13
 milestone: null
 ---
 
@@ -24,21 +24,21 @@ milestone: null
 See: .planning/PROJECT.md (updated 2026-11-28)
 
 **Core value:** Pile-by-pile sorting that is fast and never loses a count.
-**Current focus:** Phase 01 — Pipeline MVP
+**Current focus:** Phase 2 — App Skeleton and Storage Spike
 
 ## Current Position
 
-Phase: 01 (Pipeline MVP) — EXECUTING
-Plan: 5 of 5
-Status: Phase complete — ready for verification
-Last activity: 2026-11-28 — Phase 01 execution started
+Phase: 2 — App Skeleton and Storage Spike
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-28 — Phase 01 complete, transitioned to Phase 2
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [█░░░░░░░░░] 13%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 0
+- Total plans completed: 5
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -46,7 +46,7 @@ Progress: [░░░░░░░░░░] 0%
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 01 | 5 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: none yet
@@ -94,7 +94,9 @@ None yet.
 
 ### Blockers/Concerns
 
-Open questions that need the user, none blocking Phase 1:
+Open questions that need the user:
+
+- [Phase 1]: CR-01 residual: `build --input X/.v1.old --output X/v1` deletes the input because swap::begin removes `.old` unconditionally (contrived misuse); close before Phase 4 automation
 
 - [Phase 2]: Which local storage option (`expo-sqlite` web vs Dexie), asked after the spike; real-device spike needs an HTTPS tunnel because staging only arrives in Phase 4
 - [Phase 3]: FlashList web support is unchecked; fall back to web virtualisation behind the same list component if weak
@@ -114,6 +116,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-28T11:16:03.884Z
-Stopped at: Completed 01-05-PLAN.md
+Last session: 2026-11-28
+Stopped at: Phase 1 complete, ready to plan Phase 2
 Resume file: None

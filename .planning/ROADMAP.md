@@ -12,7 +12,7 @@ Rummage is built in the order the spec lays out, one phase per milestone, becaus
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Pipeline MVP** - Rust CLI turns Rebrickable CSV dumps into static JSON, with golden tests
+- [x] **Phase 1: Pipeline MVP** - Rust CLI turns Rebrickable CSV dumps into static JSON, with golden tests (completed 2026-11-28)
 - [ ] **Phase 2: App Skeleton and Storage Spike** - Expo Router tabs, repositories, storage chosen from a real-device spike, add a set from pipeline data
 - [ ] **Phase 3: Sorting Screen** - Pile rail, pile view with steppers, "Next pile" footer, fast responsive grid
 - [ ] **Phase 4: Staging Deployment** - App, data and image route live over HTTPS on the existing Traefik server, with CI, nightly data and image-based deploy
@@ -35,7 +35,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. A failed run leaves the previous output untouched, because output is written to a temp directory and then swapped in
   5. `cargo test` passes, including unit tests for each rule and golden-file tests that build 2-3 known sets from a small CSV fixture
 **Notes**: Check the real CSV headers before relying on any column; the spec's names are from memory. Check Rebrickable's current data terms while looking at the dumps. The fixture sets and output from this phase are what Phase 2 loads.
-**Plans**: 5/5 plans executed
+**Plans**: 5/5 plans complete
 
 Plans:
 **Wave 1**
@@ -166,7 +166,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Pipeline MVP | 5/5 | In Progress | - |
+| 1. Pipeline MVP | 5/5 | Complete    | 2026-11-28 |
 | 2. App Skeleton and Storage Spike | 0/TBD | Not started | - |
 | 3. Sorting Screen | 0/TBD | Not started | - |
 | 4. Staging Deployment | 0/TBD | Not started | - |
