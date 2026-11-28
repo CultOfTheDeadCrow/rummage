@@ -108,6 +108,17 @@ fn data_file(opts: &BuildOptions, name: &str, built_in: &str) -> Result<String, 
     }
 }
 
+/// Set numbers become file names, so each listed one must be 1-64 ASCII letters,
+/// digits, `.` or `-`, starting with a letter or digit (T-01-07). Two numbers
+/// that differ only in letter case would share a file on a case-insensitive
+/// disk and fail the run.
+pub fn validate_set_numbers<'a>(
+    set_nums: impl IntoIterator<Item = &'a str>,
+) -> Result<(), PipelineError> {
+    let _ = set_nums;
+    Ok(())
+}
+
 pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
     // (a) Load and validate every input.
     let cats = categories::load_categories(&opts.input)?;
@@ -229,6 +240,62 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn real_and_odd_set_numbers_are_valid() {
+        for ok in [
+            "113-2-DBASE-1",
+            "1224.1-1",
+            "BIONICLEMcD-1.2",
+            "4535-1",
+            "0",
+        ] {
+            assert!(validate_set_numbers([ok]).is_ok(), "{ok}");
+        }
+        let longest = "a".repeat(64);
+        assert!(validate_set_numbers([longest.as_str()]).is_ok());
+    }
+
+    #[test]
+    fn unsafe_set_numbers_are_rejected() {
+        let too_long = "a".repeat(65);
+        for bad in [
+            "../x",
+            "a/b",
+            "a\\b",
+            ".hidden",
+            "-1",
+            "",
+            "a b",
+            "a\0b",
+            "caf\u{e9}-1",
+            too_long.as_str(),
+        ] {
+            assert!(
+                matches!(
+                    validate_set_numbers([bad]),
+                    Err(PipelineError::InvalidSetNum { .. })
+                ),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn numbers_that_differ_only_in_case_collide_and_both_are_named() {
+        let err = validate_set_numbers(["abc-1", "ABC-1"]).unwrap_err();
+        assert!(
+            matches!(err, PipelineError::SetNumCaseCollision { .. }),
+            "{err}"
+        );
+        let text = err.to_string();
+        assert!(text.contains("abc-1") && text.contains("ABC-1"), "{text}");
+    }
+
+    #[test]
+    fn distinct_numbers_do_not_collide() {
+        assert!(validate_set_numbers(["abc-1", "abc-2", "ABD-1"]).is_ok());
+    }
 
     fn opts(flag: Option<&str>, file: Option<&str>) -> (tempfile::TempDir, BuildOptions) {
         let dir = tempfile::tempdir().unwrap();

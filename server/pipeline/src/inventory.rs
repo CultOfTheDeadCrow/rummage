@@ -131,10 +131,18 @@ pub fn expand(t: &Tables, set_num: &str) -> Result<Expanded, PipelineError> {
     Ok(out)
 }
 
+/// Indices into `t.sets` of the sets to list: those with at least one non-spare
+/// part after expansion (D-05). A set with no inventory, an empty inventory or
+/// only spares is not listed and is not an error. Single minifigs are not in
+/// `sets.csv`, so they are never listed (D-06).
+pub fn listed(t: &Tables) -> Result<Vec<usize>, PipelineError> {
+    Ok((0..t.sets.len()).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tables::InvPart;
+    use crate::tables::{InvPart, InvRef, SetRow};
 
     fn part(num: &str, color: i32, quantity: u32, is_spare: bool) -> InvPart {
         InvPart {
@@ -306,5 +314,254 @@ mod tests {
     #[test]
     fn non_numeric_ids_are_counted_not_chosen() {
         assert_eq!(pick_element(["abc", "-5", ""].into_iter()), (None, 3));
+    }
+
+    // ---- recursive expansion (Task 2) ----
+
+    /// Adds an inventory `id` (version `version`) for `set` with the given rows.
+    fn inv(t: &mut Tables, set: &str, version: u32, id: u32, rows: Vec<InvPart>) {
+        t.inventories
+            .entry(set.to_string())
+            .or_default()
+            .push((version, id));
+        t.inv_set.insert(id, set.to_string());
+        t.inv_parts.insert(id, rows);
+    }
+
+    fn fig(t: &mut Tables, inv: u32, target: &str, quantity: u32) {
+        t.inv_figs.entry(inv).or_default().push(InvRef {
+            target: target.to_string(),
+            quantity,
+        });
+    }
+
+    fn subset(t: &mut Tables, inv: u32, target: &str, quantity: u32) {
+        t.inv_subsets.entry(inv).or_default().push(InvRef {
+            target: target.to_string(),
+            quantity,
+        });
+    }
+
+    fn key(num: &str, color: i32) -> (String, i32) {
+        (num.to_string(), color)
+    }
+
+    #[test]
+    fn minifig_rows_merge_with_own_rows() {
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![part("P", 1, 1, false)]);
+        inv(&mut t, "fig-1", 1, 2, vec![part("P", 1, 1, false)]);
+        fig(&mut t, 1, "fig-1", 2);
+        let e = expand(&t, "S-1").unwrap();
+        assert_eq!(e.parts[&key("P", 1)], 3);
+        assert_eq!(e.parts.len(), 1);
+    }
+
+    #[test]
+    fn quantities_multiply_at_every_level() {
+        // A sub-set of 3 holding a minifig of 2 holding a part of 2 gives 12.
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![]);
+        inv(&mut t, "B-1", 1, 2, vec![]);
+        inv(&mut t, "fig-1", 1, 3, vec![part("P", 4, 2, false)]);
+        subset(&mut t, 1, "B-1", 3);
+        fig(&mut t, 2, "fig-1", 2);
+        let e = expand(&t, "S-1").unwrap();
+        assert_eq!(e.parts[&key("P", 4)], 12);
+    }
+
+    #[test]
+    fn a_set_with_an_empty_own_inventory_gets_everything_from_sub_sets() {
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![]);
+        inv(&mut t, "A-1", 1, 2, vec![part("P", 1, 5, false)]);
+        inv(&mut t, "B-1", 1, 3, vec![part("Q", 1, 2, false)]);
+        subset(&mut t, 1, "A-1", 1);
+        subset(&mut t, 1, "B-1", 1);
+        let e = expand(&t, "S-1").unwrap();
+        assert_eq!(e.parts_total(), 7);
+    }
+
+    #[test]
+    fn a_sub_set_uses_its_own_highest_version() {
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![]);
+        // Version 12 has the lower inventory id, as in the real 9788325348397-1.
+        inv(&mut t, "B-1", 9, 20, vec![part("OLD", 1, 1, false)]);
+        inv(&mut t, "B-1", 12, 10, vec![part("NEW", 1, 1, false)]);
+        subset(&mut t, 1, "B-1", 1);
+        let e = expand(&t, "S-1").unwrap();
+        assert_eq!(e.parts.keys().collect::<Vec<_>>(), [&key("NEW", 1)]);
+    }
+
+    #[test]
+    fn empty_minifig_and_sub_set_inventories_add_nothing() {
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![part("P", 1, 1, false)]);
+        inv(&mut t, "fig-1", 1, 2, vec![]);
+        inv(&mut t, "B-1", 1, 3, vec![]);
+        fig(&mut t, 1, "fig-1", 4);
+        subset(&mut t, 1, "B-1", 4);
+        let e = expand(&t, "S-1").unwrap();
+        assert_eq!(e.parts_total(), 1);
+        assert!(e.spares.is_empty());
+    }
+
+    #[test]
+    fn the_same_sub_set_twice_is_not_a_cycle() {
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![]);
+        inv(&mut t, "A-1", 1, 2, vec![]);
+        inv(&mut t, "C-1", 1, 3, vec![part("P", 1, 1, false)]);
+        subset(&mut t, 1, "A-1", 1);
+        subset(&mut t, 1, "C-1", 2);
+        subset(&mut t, 2, "C-1", 3);
+        let e = expand(&t, "S-1").unwrap();
+        assert_eq!(e.parts[&key("P", 1)], 5);
+    }
+
+    #[test]
+    fn a_cycle_fails_and_names_the_set() {
+        let mut t = Tables::default();
+        inv(&mut t, "A-1", 1, 1, vec![part("P", 1, 1, false)]);
+        inv(&mut t, "B-1", 1, 2, vec![]);
+        subset(&mut t, 1, "B-1", 1);
+        subset(&mut t, 2, "A-1", 1);
+        let err = expand(&t, "A-1").unwrap_err();
+        assert!(matches!(err, PipelineError::InventoryCycle { .. }), "{err}");
+        let text = err.to_string();
+        assert!(text.contains("A-1") && text.contains("B-1"), "{text}");
+    }
+
+    #[test]
+    fn a_set_that_contains_itself_is_a_cycle() {
+        let mut t = Tables::default();
+        inv(&mut t, "A-1", 1, 1, vec![]);
+        subset(&mut t, 1, "A-1", 1);
+        assert!(matches!(
+            expand(&t, "A-1"),
+            Err(PipelineError::InventoryCycle { .. })
+        ));
+    }
+
+    #[test]
+    fn a_minifig_without_inventory_is_a_hard_error_naming_set_and_key() {
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![part("P", 1, 1, false)]);
+        fig(&mut t, 1, "fig-404", 1);
+        let err = expand(&t, "S-1").unwrap_err();
+        assert!(
+            matches!(err, PipelineError::DanglingInventory { .. }),
+            "{err}"
+        );
+        let text = err.to_string();
+        assert!(text.contains("S-1") && text.contains("fig-404"), "{text}");
+    }
+
+    #[test]
+    fn a_sub_set_without_inventory_is_a_hard_error_naming_set_and_key() {
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![]);
+        subset(&mut t, 1, "GONE-1", 1);
+        let err = expand(&t, "S-1").unwrap_err();
+        let text = err.to_string();
+        assert!(
+            matches!(err, PipelineError::DanglingInventory { .. }) && text.contains("GONE-1"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn spares_in_a_sub_set_fold_into_the_set_spares_multiplied() {
+        // Decision A3 (fold): a spare row of a sub-set of 2 is 2 spares of the set.
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![part("P", 1, 1, true)]);
+        inv(
+            &mut t,
+            "B-1",
+            1,
+            2,
+            vec![part("P", 1, 1, true), part("P", 1, 6, false)],
+        );
+        subset(&mut t, 1, "B-1", 2);
+        let e = expand(&t, "S-1").unwrap();
+        assert_eq!(e.spares[&key("P", 1)], 3);
+        assert_eq!(e.parts[&key("P", 1)], 12, "spares never merge into parts");
+    }
+
+    #[test]
+    fn spares_in_a_minifig_fold_into_the_set_spares() {
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![]);
+        inv(&mut t, "fig-1", 1, 2, vec![part("P", 1, 1, true)]);
+        fig(&mut t, 1, "fig-1", 2);
+        let e = expand(&t, "S-1").unwrap();
+        assert_eq!(e.spares[&key("P", 1)], 2);
+        assert!(e.parts.is_empty());
+    }
+
+    #[test]
+    fn overflow_is_an_error_not_a_wrap() {
+        let mut t = Tables::default();
+        inv(&mut t, "S-1", 1, 1, vec![]);
+        inv(&mut t, "fig-1", 1, 2, vec![part("P", 1, u32::MAX, false)]);
+        fig(&mut t, 1, "fig-1", 2);
+        assert!(matches!(
+            expand(&t, "S-1"),
+            Err(PipelineError::QuantityOverflow { .. })
+        ));
+    }
+
+    #[test]
+    fn summing_past_u32_max_is_an_error() {
+        let mut t = Tables::default();
+        inv(
+            &mut t,
+            "S-1",
+            1,
+            1,
+            vec![part("P", 1, u32::MAX, false), part("P", 1, 1, false)],
+        );
+        assert!(matches!(
+            expand(&t, "S-1"),
+            Err(PipelineError::QuantityOverflow { .. })
+        ));
+    }
+
+    fn set_row(num: &str) -> SetRow {
+        SetRow {
+            set_num: num.to_string(),
+            name: num.to_string(),
+            year: 2000,
+            img_url: String::new(),
+        }
+    }
+
+    #[test]
+    fn only_sets_with_non_spare_parts_are_listed() {
+        let mut t = Tables::default();
+        for n in ["HAS-1", "SPARES-1", "EMPTY-1", "NOINV-1", "VIAFIG-1"] {
+            t.sets.push(set_row(n));
+        }
+        inv(&mut t, "HAS-1", 1, 1, vec![part("P", 1, 1, false)]);
+        inv(&mut t, "SPARES-1", 1, 2, vec![part("P", 1, 4, true)]);
+        inv(&mut t, "EMPTY-1", 1, 3, vec![]);
+        inv(&mut t, "VIAFIG-1", 1, 4, vec![]);
+        inv(&mut t, "fig-1", 1, 5, vec![part("P", 1, 1, false)]);
+        fig(&mut t, 4, "fig-1", 1);
+        let names: Vec<&str> = listed(&t)
+            .unwrap()
+            .into_iter()
+            .map(|i| t.sets[i].set_num.as_str())
+            .collect();
+        assert_eq!(names, ["HAS-1", "VIAFIG-1"]);
+    }
+
+    #[test]
+    fn a_set_whose_only_inventory_is_version_two_is_listed() {
+        let mut t = Tables::default();
+        t.sets.push(set_row("V2-1"));
+        inv(&mut t, "V2-1", 2, 1, vec![part("P", 1, 1, false)]);
+        assert_eq!(listed(&t).unwrap(), vec![0]);
     }
 }
