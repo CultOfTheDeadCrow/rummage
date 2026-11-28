@@ -10,10 +10,10 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 ### Pipeline [Spec Part 1]
 
 - [ ] **PIPE-01**: Pipeline reads the Rebrickable CSV dumps (sets, inventories, inventory_parts, inventory_minifigs, inventory_sets, parts, part_categories, colors, elements) from a local directory and fails clearly if an expected column is missing
-- [ ] **PIPE-02**: A set's inventory uses its highest inventory version
-- [ ] **PIPE-03**: Parts of minifigs and sub-sets are expanded into the set's inventory
-- [ ] **PIPE-04**: Rows with the same `(part_num, color_id)` are merged with summed quantities, and spare parts go to a separate `spares` list
-- [ ] **PIPE-05**: Each part carries a deterministic element ID (highest numeric when several) or null
+- [x] **PIPE-02**: A set's inventory uses its highest inventory version
+- [x] **PIPE-03**: Parts of minifigs and sub-sets are expanded into the set's inventory
+- [x] **PIPE-04**: Rows with the same `(part_num, color_id)` are merged with summed quantities, and spare parts go to a separate `spares` list
+- [x] **PIPE-05**: Each part carries a deterministic element ID (highest numeric when several) or null
 - [x] **PIPE-06**: Every colour maps to one of the 14 colour families via `color_families.toml` (transparent colours → Transparent); an unmapped colour fails the run; each family has a sort order and swatch hex
 - [x] **PIPE-07**: Pipeline writes `meta.json`, `families.json`, `categories.json`, `sets/index.json` (newest first) and one `sets/{setNum}.json` per set, minified, with image URLs rewritten to `/img/...`
 - [x] **PIPE-08**: Output is written atomically (temp directory, then swap)
@@ -130,10 +130,10 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | PIPE-01 | Phase 1 | Pending |
-| PIPE-02 | Phase 1 | Pending |
-| PIPE-03 | Phase 1 | Pending |
-| PIPE-04 | Phase 1 | Pending |
-| PIPE-05 | Phase 1 | Pending |
+| PIPE-02 | Phase 1 | Complete |
+| PIPE-03 | Phase 1 | Complete |
+| PIPE-04 | Phase 1 | Complete |
+| PIPE-05 | Phase 1 | Complete |
 | PIPE-06 | Phase 1 | Complete |
 | PIPE-07 | Phase 1 | Complete |
 | PIPE-08 | Phase 1 | Complete |

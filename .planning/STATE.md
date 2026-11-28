@@ -1,19 +1,20 @@
 ---
 gsd_state_version: "1.0"
-milestone: null
 current_phase: 01
 current_phase_name: Pipeline MVP
 status: executing
-stopped_at: Completed 01-02-PLAN.md
-last_updated: "2026-11-28T11:02:09.765Z"
+stopped_at: Completed 01-04-PLAN.md
+last_updated: "2026-11-28T11:10:53.444Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 01 execution started
-state_head: a7d06da523b64d8cebda0063cae2076786479f5f
+state_head: 66d205123f3142ddfd29cf2fdbcaca96417ddfea
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 5
-  completed_plans: 3
+  completed_plans: 4
+  percent: 0
+milestone: null
 ---
 
 # Project State
@@ -28,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-11-28)
 ## Current Position
 
 Phase: 01 (Pipeline MVP) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-11-28 — Phase 01 execution started
 
@@ -59,6 +60,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P01 | 10 min | 3 tasks | 19 files |
 | Phase 01 P03 | 7 min | 3 tasks | 18 files |
 | Phase 01 P02 | 25min | 3 tasks | 11 files |
+| Phase 01 P04 | 5 min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -78,6 +80,10 @@ Recent decisions affecting current work:
 - [Phase 01]: A2 approved: is_trans colours map to Transparent automatically
 - [Phase 01]: A3 approved: spares inside minifig and sub-set inventories fold into the set's spares, multiplied
 - [Phase 01]: A4 approved: dangling reference is a hard error naming set and key; non-numeric element id skipped and counted in a warning
+- [Phase 01]: A3 fold and A4 hard error implemented as the user answered; DanglingInventory names the parent inventory's set and the missing key
+- [Phase 01]: Zero-quantity rows are dropped in expansion; conflicting image URLs keep the lexicographically smallest
+- [Phase 01]: Set-number pattern ^[A-Za-z0-9][A-Za-z0-9.-]*$ (1-64 chars, case-insensitively unique); Phase 6 sync validator must accept it
+- [Phase 01]: Per-row lookup errors (part, colour, category, image host) surface in the write pass before swap::commit, so the live output stays untouched
 
 ### Pending Todos
 
@@ -105,6 +111,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-28T11:02:09.738Z
-Stopped at: Completed 01-02-PLAN.md
+Last session: 2026-11-28T11:10:53.418Z
+Stopped at: Completed 01-04-PLAN.md
 Resume file: None
