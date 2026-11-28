@@ -33,6 +33,27 @@ pub enum PipelineError {
     },
     #[error("{file}: duplicate key {key}")]
     DuplicateKey { file: String, key: String },
+    #[error(
+        "color_families.toml: {count} colour(s) from colors.csv not mapped to any family: {list}"
+    )]
+    UnmappedColours { count: usize, list: String },
+    #[error(
+        "color_families.toml: colour {id} \"{name}\" is listed in two families: `{first}` and `{second}`"
+    )]
+    ColourInTwoFamilies {
+        id: i32,
+        name: String,
+        first: String,
+        second: String,
+    },
+    #[error(
+        "color_families.toml: colour {id} \"{name}\" is transparent (is_trans = True) but is listed in family `{family}`; transparent colours belong to Transparent only"
+    )]
+    TransInWrongFamily {
+        id: i32,
+        name: String,
+        family: String,
+    },
     #[error("{file}: {msg}")]
     BadDataFile { file: String, msg: String },
     #[error(

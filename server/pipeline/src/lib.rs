@@ -8,6 +8,7 @@ pub mod cli;
 pub mod clock;
 pub mod csvio;
 pub mod error;
+pub mod families;
 pub mod output;
 pub mod swap;
 
@@ -79,21 +80,37 @@ fn is_valid_date(value: &str) -> bool {
     (1..=12).contains(&month) && (1..=31).contains(&day)
 }
 
+/// A hand-maintained data file: the one in `--data-dir` when given, else the built-in text.
+fn data_file(opts: &BuildOptions, name: &str, built_in: &str) -> Result<String, PipelineError> {
+    match &opts.data_dir {
+        Some(dir) => {
+            let path = dir.join(name);
+            std::fs::read_to_string(&path).map_err(|e| PipelineError::CannotRead {
+                file: path.display().to_string(),
+                reason: e.to_string(),
+            })
+        }
+        None => Ok(built_in.to_string()),
+    }
+}
+
 pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
     // (a) Load and validate every input.
     let cats = categories::load_categories(&opts.input)?;
-    let order = match &opts.data_dir {
-        Some(dir) => {
-            let path = dir.join(categories::ORDER_FILE);
-            let text = std::fs::read_to_string(&path).map_err(|e| PipelineError::CannotRead {
-                file: path.display().to_string(),
-                reason: e.to_string(),
-            })?;
-            categories::CategoryOrder::parse(&text)?
-        }
-        None => categories::CategoryOrder::parse(categories::DEFAULT_CATEGORY_ORDER)?,
-    };
+    let order = categories::CategoryOrder::parse(&data_file(
+        opts,
+        categories::ORDER_FILE,
+        categories::DEFAULT_CATEGORY_ORDER,
+    )?)?;
     let (sorted, mut warnings) = categories::assign_sort_order(&cats, &order);
+
+    let colors = families::load_colors(&opts.input)?;
+    let family_map = families::FamilyMap::from_toml_str(&data_file(
+        opts,
+        families::FAMILIES_FILE,
+        families::DEFAULT_COLOR_FAMILIES,
+    )?)?;
+    warnings.extend(family_map.validate(&colors)?);
 
     // (b) Data version.
     let data_version = resolve_data_version(opts)?;
@@ -117,7 +134,18 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
             sort_order: c.sort_order,
         })
         .collect();
+    let family_out: Vec<output::FamilyOut> = family_map
+        .families()
+        .iter()
+        .map(|f| output::FamilyOut {
+            id: f.id.clone(),
+            name: f.name.clone(),
+            swatch_hex: f.swatch_hex.clone(),
+            sort_order: f.sort_order,
+        })
+        .collect();
     let mut bytes_written = output::write_json(tmp.path(), "categories.json", &category_out)?;
+    bytes_written += output::write_json(tmp.path(), "families.json", &family_out)?;
     bytes_written += output::write_json(
         tmp.path(),
         "meta.json",
@@ -130,7 +158,7 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
     // (f) Swap in.
     swap::commit(tmp, &opts.output)?;
     Ok(BuildReport {
-        files_written: 2,
+        files_written: 3,
         bytes_written,
         warnings,
     })

@@ -18,6 +18,15 @@ pub struct CategoryOut {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FamilyOut {
+    pub id: String,
+    pub name: String,
+    pub swatch_hex: String,
+    pub sort_order: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MetaOut {
     pub data_version: String,
     pub generated_at: String,

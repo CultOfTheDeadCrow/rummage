@@ -16,7 +16,7 @@ cargo run --manifest-path server/Cargo.toml -p rummage-pipeline -- build \
 |---|---|
 | `--input <dir>` | Folder holding the Rebrickable CSV files. Required. |
 | `--output <dir>` | Folder to write, for example `out/v1`. Required. |
-| `--data-dir <dir>` | Folder with `category_order.toml` to use instead of the built-in list. |
+| `--data-dir <dir>` | Folder with `category_order.toml` and `color_families.toml` to use instead of the built-in ones. |
 | `--data-version <YYYY-MM-DD>` | The date of the dumps. Overrides the `DATA_VERSION` file. |
 | `-h`, `--help` | Show the usage text. |
 
@@ -71,8 +71,14 @@ Written so far, minified, with no trailing newline:
   curated list in `data/category_order.toml` comes first, then the rest
   alphabetically. A category missing from the list is not an error, and a listed
   id missing from the CSV only prints a warning.
+- `families.json`: the 14 colour families as `{"id", "name", "swatchHex",
+  "sortOrder"}`, in sortOrder. Every colour in `colors.csv` must be listed in
+  `data/color_families.toml`, except colours with `is_trans = True`, which are
+  Transparent automatically. An unmapped colour fails the run and the message
+  lists all of them. A listed id missing from the CSV only prints a warning. The
+  placements and the reasoning are in `data/color_families.review.md`.
 
-Later plans in this phase add families, the set index and the set files.
+Later plans in this phase add the set index and the set files.
 
 ## Safe writes
 

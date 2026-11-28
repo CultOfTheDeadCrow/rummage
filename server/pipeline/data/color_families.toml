@@ -1,0 +1,355 @@
+# Colour -> family mapping (D-01). Hand-maintained; checked against colors.csv on every build.
+#
+# Rules used for the draft, first match wins:
+#   1. is_trans True              -> Transparent (automatic, not listed here)
+#   2. finish beats hue (D-04)    -> Metallic and special (Chrome, Pearl, Metal, Speckle, Glitter, Glow, Foil, Two-tone, ...)
+#   3. tans by lightness (D-02)   -> light tans in Yellows and tans, dark tans and nougats in Browns
+#   4. sand colours by hue (D-03) -> Sand Green in Greens, Sand Blue in Blues, ...
+#   5. neutrals by name           -> Blacks, Whites, Light grays, Dark grays
+#   6. Pink/Magenta/Lavender/Purple/Lilac in the name -> Purples and pinks
+#   7. everything else by hue of rgb, cross-checked against the name
+#   8. -1 and 9999 placeholders   -> No color
+#
+# A colour in colors.csv that is missing here fails the run. A colour id here that is not in
+# colors.csv only warns. Borderline placements are listed in color_families.review.md.
+
+[[family]]
+id = "reds"
+name = "Reds"
+sort_order = 1
+swatch_hex = "C91A09"
+colors = [
+  4, # Red C91A09
+  12, # Salmon F2705E
+  216, # Rust B31004
+  320, # Dark Red 720E0F
+  335, # Sand Red D67572
+  1010, # Vintage Red CA1F08
+  1023, # Modulex Red B52C20
+  1024, # Modulex Pink Red F45C40
+  1113, # HO Dark Red 631314
+  1124, # HO Medium Red C01111
+  1130, # HO Rose D06262
+]
+
+[[family]]
+id = "oranges"
+name = "Oranges"
+sort_order = 2
+swatch_hex = "FE8A18"
+colors = [
+  25, # Orange FE8A18
+  125, # Light Orange F9BA61
+  191, # Bright Light Orange F8BB3D
+  366, # Earth Orange FA9C1C
+  462, # Medium Orange FFA70B
+  1012, # Fabuland Orange EF9121
+  1025, # Modulex Orange F47B30
+  1026, # Modulex Light Orange F7AD63
+  1064, # Fabuland Red FF8014
+  1068, # Bright Reddish Orange EE5434
+  1091, # Warm Yellowish Orange FFCB78
+  1116, # HO Earth Orange BB771B
+  1136, # Reddish Orange CA4C0B
+  1140, # Neon Orange EC4612
+]
+
+[[family]]
+id = "yellows-tans"
+name = "Yellows and tans"
+sort_order = 3
+swatch_hex = "F2CD37"
+colors = [
+  14, # Yellow F2CD37
+  18, # Light Yellow FBE696
+  19, # Tan E4CD9E
+  68, # Very Light Orange F3CF9B
+  78, # Light Nougat F6D7B3
+  226, # Bright Light Yellow FFF03A
+  1011, # Vintage Yellow F3C305
+  1022, # Modulex Buff DEC69C
+  1027, # Modulex Light Yellow FFE371
+  1028, # Modulex Ochre Yellow FED557
+  1029, # Modulex Lemon BDC618
+  1062, # Vibrant Yellow EBD800
+  1066, # Curry DD982E
+  1076, # Duplo Lime FFF230
+  1080, # Light Tan F3C988
+  1089, # Warm Tan CCA373
+  1100, # Clikits Yellow FFCF0B
+  1117, # HO Gold B4A774
+  1120, # HO Light Gold CDC298
+  1121, # HO Light Tan F9F1C7
+  1122, # HO Light Yellow F5FAB7
+  1133, # HO Tan E4CD9E
+  1145, # Ochre Yellow DD9E47
+]
+
+[[family]]
+id = "greens"
+name = "Greens"
+sort_order = 4
+swatch_hex = "237841"
+colors = [
+  2, # Green 237841
+  10, # Bright Green 4B9F4A
+  17, # Light Green C2DAB8
+  27, # Lime BBE90B
+  74, # Medium Green 73DCA1
+  115, # Medium Lime C7D23C
+  120, # Light Lime D9E4A7
+  158, # Yellowish Green DFEEA5
+  288, # Dark Green 184632
+  326, # Olive Green 9B9A5A
+  378, # Sand Green A0BCAC
+  1009, # Vintage Green 1E601E
+  1030, # Modulex Pastel Green 7DB538
+  1031, # Modulex Olive Green 7C9051
+  1077, # Fabuland Lime 78FC78
+  1078, # Duplo Medium Green 468A5F
+  1079, # Duplo Light Green 60BA76
+  1111, # HO Dark Green 184632
+  1112, # HO Dark Lime B2B955
+  1114, # HO Dark Sand Green 627A62
+  1129, # HO Olive Green 9B9A5A
+  1132, # HO Sand Green A0BCAC
+  1141, # Neon Green D2FC43
+  1142, # Dark Olive Green 5D5C36
+]
+
+[[family]]
+id = "blues"
+name = "Blues"
+sort_order = 5
+swatch_hex = "0055BF"
+colors = [
+  1, # Blue 0055BF
+  3, # Dark Turquoise 008F9B
+  9, # Light Blue B4D2E3
+  11, # Light Turquoise 55A5AF
+  20, # Light Violet C9CAE2
+  23, # Dark Blue-Violet 2032B0
+  73, # Medium Blue 5A93DB
+  89, # Royal Blue 4C61DB
+  110, # Violet 4354A3
+  112, # Medium Bluish Violet 6874CA
+  118, # Aqua B3D7D1
+  212, # Bright Light Blue 9FC3E9
+  232, # Sky Blue 7DBFDD
+  272, # Dark Blue 0A3463
+  313, # Maersk Blue 3592C3
+  321, # Dark Azure 078BC9
+  322, # Medium Azure 36AEBF
+  323, # Light Aqua ADC3C0
+  379, # Sand Blue 6074A1
+  1001, # Medium Violet 9391E4
+  1008, # Vintage Blue 039CBD
+  1032, # Modulex Aqua Green 27867E
+  1033, # Modulex Teal Blue 467083
+  1034, # Modulex Tile Blue 0057A6
+  1035, # Modulex Medium Blue 61AFFF
+  1036, # Modulex Pastel Blue 68AECE
+  1051, # Pastel Blue 5AC4DA
+  1074, # Duplo Blue 009ECE
+  1075, # Duplo Medium Blue 3E95B6
+  1090, # Duplo Turquoise 3FB69E
+  1104, # HO Aqua B3D7D1
+  1105, # HO Azure 1591CB
+  1106, # HO Blue-gray 354E5A
+  1107, # HO Cyan 5B98B3
+  1108, # HO Dark Aqua A7DCCF
+  1109, # HO Dark Blue 0A3463
+  1115, # HO Dark Turquoise 10929D
+  1118, # HO Light Aqua A3D1C0
+  1123, # HO Medium Blue 7396C8
+  1131, # HO Sand Blue 6E8AA6
+  1147, # Blue Violet A3A9FF
+]
+
+[[family]]
+id = "purples-pinks"
+name = "Purples and pinks"
+sort_order = 6
+swatch_hex = "923978"
+colors = [
+  5, # Dark Pink C870A0
+  13, # Pink FC97AC
+  22, # Purple 81007B
+  26, # Magenta 923978
+  29, # Bright Pink E4ADC8
+  30, # Medium Lavender AC78BA
+  31, # Lavender E1D5ED
+  69, # Light Purple CD6298
+  77, # Light Pink FECCCF
+  85, # Dark Purple 3F3691
+  100, # Light Salmon FEBABD
+  351, # Medium Dark Pink F785B1
+  373, # Sand Purple 845E84
+  1007, # Reddish Lilac 8E5597
+  1037, # Modulex Violet BD7D85
+  1038, # Modulex Pink F785B1
+  1050, # Coral FF698F
+  1082, # Clikits Pink FE78B0
+  1087, # Duplo Pink FF879C
+  1093, # Light Lilac 9195CA
+  1101, # Duplo Dark Purple 5F27AA
+  1146, # Warm Pink F6B7BF
+]
+
+[[family]]
+id = "browns"
+name = "Browns"
+sort_order = 7
+swatch_hex = "582A12"
+colors = [
+  6, # Brown 583927
+  28, # Dark Tan 958A73
+  70, # Reddish Brown 582A12
+  84, # Medium Nougat AA7D55
+  86, # Light Brown 7C503A
+  92, # Nougat D09168
+  308, # Dark Brown 352100
+  450, # Fabuland Brown B67B50
+  484, # Dark Orange A95500
+  1019, # Modulex Tile Brown 330000
+  1020, # Modulex Terracotta 5C5030
+  1021, # Modulex Brown 907450
+  1067, # Dark Nougat AD6140
+  1081, # Rust Orange 872B17
+  1088, # Medium Brown 755945
+  1119, # HO Light Brown 965336
+  1137, # Sienna Brown 915C3C
+  1138, # Umber Brown 5E3F33
+]
+
+[[family]]
+id = "whites"
+name = "Whites"
+sort_order = 8
+swatch_hex = "FFFFFF"
+colors = [
+  15, # White FFFFFF
+  79, # Milky White FFFFFF
+  1013, # Modulex White F4F4F4
+  1039, # Modulex Clear FFFFFF
+]
+
+[[family]]
+id = "light-grays"
+name = "Light grays"
+sort_order = 9
+swatch_hex = "A0A5A9"
+colors = [
+  7, # Light Gray 9BA19D
+  71, # Light Bluish Gray A0A5A9
+  151, # Very Light Bluish Gray E6E3E0
+  503, # Very Light Gray E6E3DA
+  1014, # Modulex Light Bluish Gray AFB5C7
+  1015, # Modulex Light Gray 9C9C9C
+]
+
+[[family]]
+id = "dark-grays"
+name = "Dark grays"
+sort_order = 10
+swatch_hex = "6C6E68"
+colors = [
+  8, # Dark Gray 6D6E5C
+  72, # Dark Bluish Gray 6C6E68
+  1016, # Modulex Charcoal Gray 595D60
+  1017, # Modulex Tile Gray 6B5A5A
+  1110, # HO Dark Gray 6D6E5C
+  1134, # HO Titanium 616161
+]
+
+[[family]]
+id = "blacks"
+name = "Blacks"
+sort_order = 11
+swatch_hex = "05131D"
+colors = [
+  0, # Black 05131D
+  1018, # Modulex Black 4D4C52
+]
+
+[[family]]
+id = "transparent"
+name = "Transparent"
+sort_order = 12
+swatch_hex = "FCFCFC"
+# Every colour with is_trans = True is Transparent automatically (so a new transparent colour never fails the run).
+colors = []
+
+[[family]]
+id = "metallic-special"
+name = "Metallic and special"
+sort_order = 13
+swatch_hex = "AA7F2E"
+colors = [
+  21, # Glow In Dark Opaque D4D5C9
+  60, # Chrome Antique Brass 645A4C
+  61, # Chrome Blue 6C96BF
+  62, # Chrome Green 3CB371
+  63, # Chrome Pink AA4D8E
+  64, # Chrome Black 1B2A34
+  75, # Speckle Black-Copper 05131D
+  76, # Speckle DBGray-Silver 6C6E68
+  80, # Metallic Silver A5A9B4
+  81, # Metallic Green 899B5F
+  82, # Metallic Gold DBAC34
+  132, # Speckle Black-Silver 05131D
+  133, # Speckle Black-Gold 05131D
+  134, # Copper AE7A59
+  135, # Pearl Light Gray 9CA3A8
+  137, # Pearl Sand Blue 7988A1
+  142, # Pearl Light Gold DCBC81
+  148, # Pearl Dark Gray 575857
+  150, # Pearl Very Light Gray ABADAC
+  178, # Flat Dark Gold B48455
+  179, # Flat Silver 898788
+  183, # Pearl White F2F3F2
+  297, # Pearl Gold AA7F2E
+  334, # Chrome Gold BBA53D
+  383, # Chrome Silver E0E0E0
+  1000, # Glow in Dark White D9D9D9
+  1040, # Modulex Foil Dark Gray 595D60
+  1041, # Modulex Foil Light Gray 9C9C9C
+  1042, # Modulex Foil Dark Green 006400
+  1043, # Modulex Foil Light Green 7DB538
+  1044, # Modulex Foil Dark Blue 0057A6
+  1045, # Modulex Foil Light Blue 68AECE
+  1046, # Modulex Foil Violet 4B0082
+  1047, # Modulex Foil Red 8B0000
+  1048, # Modulex Foil Yellow FED557
+  1049, # Modulex Foil Orange F7AD63
+  1063, # Pearl Copper B46A00
+  1065, # Reddish Gold AC8247
+  1069, # Pearl Red D60026
+  1070, # Pearl Blue 0059A3
+  1071, # Pearl Green 008E3C
+  1072, # Pearl Brown 57392C
+  1073, # Pearl Black 0A1327
+  1083, # Two-tone Copper 945148
+  1084, # Two-tone Gold AB673A
+  1085, # Two-tone Silver 737271
+  1086, # Pearl Lime 6A7944
+  1092, # Metallic Copper 764D3B
+  1103, # Pearl Titanium 3E3C39
+  1125, # HO Metallic Blue 0D4763
+  1126, # HO Metallic Dark Gray 5E5E5E
+  1127, # HO Metallic Green 879867
+  1128, # HO Metallic Sand Blue 5F7D8C
+  1135, # Metal A5ADB4
+  1143, # Glitter Milky White FFFFFF
+  1144, # Chrome Red CE3021
+]
+
+[[family]]
+id = "no-color"
+name = "No color"
+sort_order = 14
+swatch_hex = "8A8A8A"
+colors = [
+  -1, # [Unknown] 0033B2
+  9999, # [No Color/Any Color] 05131D
+]

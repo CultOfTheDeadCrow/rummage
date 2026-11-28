@@ -130,6 +130,16 @@ impl Row<'_> {
         }
     }
 
+    /// Exactly six hex digits (no `#`), returned upper-cased.
+    pub fn hex6(&self, i: usize) -> Result<String, PipelineError> {
+        let value = self.get(i);
+        if value.len() == 6 && value.bytes().all(|b| b.is_ascii_hexdigit()) {
+            Ok(value.to_ascii_uppercase())
+        } else {
+            Err(self.bad_value(i, "six hex digits"))
+        }
+    }
+
     fn parse<T: FromStr>(&self, i: usize, expected: &str) -> Result<T, PipelineError> {
         self.get(i)
             .parse::<T>()

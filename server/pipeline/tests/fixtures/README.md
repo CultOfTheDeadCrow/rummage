@@ -51,8 +51,8 @@ Copper), an empty set, a minifig inventory and a part with no image anywhere.
 
 These two are **full real files**, not slices, so the real colour-family mapping
 and the full category list are exercised. `part_categories.csv` is in `csv/`
-already. `colors.csv` is added by the colour-family work and is not written by
-the slicer.
+already, and so is `colors.csv` (a byte-for-byte copy of the 2026-11-28 dump,
+275 colours). Neither is written by the slicer.
 
 ## Regenerating
 
