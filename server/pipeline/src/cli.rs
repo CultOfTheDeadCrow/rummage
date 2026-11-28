@@ -8,6 +8,7 @@ use crate::BuildOptions;
 pub const USAGE: &str = "\
 Usage:
   pipeline build --input <dir> --output <dir> [--data-dir <dir>] [--data-version <YYYY-MM-DD>]
+  pipeline fetch --dir <dir> [--force]
   pipeline --help
 
 build  reads the Rebrickable CSV files in <input> and writes the static JSON
@@ -16,11 +17,24 @@ build  reads the Rebrickable CSV files in <input> and writes the static JSON
 The data version (the date of the dumps) comes from --data-version, else from a
 DATA_VERSION file in <input> holding a YYYY-MM-DD date. With neither, the build
 fails before writing anything.
+
+fetch  downloads the nine Rebrickable dumps into <dir> (unpacked, with a
+       DATA_VERSION file), swapping them in only when all are complete. It skips
+       the download when every file is less than 24 hours old; --force
+       downloads again.
 ";
+
+/// Options for `pipeline fetch`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchOptions {
+    pub dir: PathBuf,
+    pub force: bool,
+}
 
 #[derive(Debug)]
 pub enum Command {
     Build(BuildOptions),
+    Fetch(FetchOptions),
     Help,
 }
 
@@ -34,6 +48,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, String>
         None => Err(usage_error("no command given")),
         Some("-h" | "--help") => Ok(Command::Help),
         Some("build") => parse_build(args),
+        Some("fetch") => parse_fetch(args),
         Some(other) => Err(usage_error(&format!("unknown command `{other}`"))),
     }
 }
@@ -76,6 +91,27 @@ fn parse_build(mut args: impl Iterator<Item = String>) -> Result<Command, String
         return Err(usage_error("missing required flag `--output`"));
     }
     Ok(Command::Build(opts))
+}
+
+fn parse_fetch(args: impl Iterator<Item = String>) -> Result<Command, String> {
+    let mut args = args;
+    let mut dir = None;
+    let mut force = false;
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "-h" | "--help" => return Ok(Command::Help),
+            "--force" => force = true,
+            "--dir" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| usage_error("flag `--dir` needs a value"))?;
+                dir = Some(PathBuf::from(value));
+            }
+            other => return Err(usage_error(&format!("unknown flag `{other}`"))),
+        }
+    }
+    let dir = dir.ok_or_else(|| usage_error("missing required flag `--dir`"))?;
+    Ok(Command::Fetch(FetchOptions { dir, force }))
 }
 
 #[cfg(test)]
@@ -123,5 +159,29 @@ mod tests {
     fn help() {
         assert!(matches!(parse(args("--help")), Ok(Command::Help)));
         assert!(matches!(parse(args("-h")), Ok(Command::Help)));
+    }
+
+    #[test]
+    fn parses_fetch() {
+        let Command::Fetch(o) = parse(args("fetch --dir dumps")).unwrap() else {
+            panic!("expected fetch")
+        };
+        assert_eq!(o.dir, PathBuf::from("dumps"));
+        assert!(!o.force);
+    }
+
+    #[test]
+    fn parses_fetch_force() {
+        let Command::Fetch(o) = parse(args("fetch --force --dir dumps")).unwrap() else {
+            panic!("expected fetch")
+        };
+        assert!(o.force);
+    }
+
+    #[test]
+    fn fetch_requires_dir() {
+        let err = parse(args("fetch --force")).unwrap_err();
+        assert!(err.contains("--dir"));
+        assert!(err.contains("Usage:"));
     }
 }

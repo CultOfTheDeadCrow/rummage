@@ -1,0 +1,200 @@
+//! `pipeline fetch`: downloads the nine Rebrickable dumps and unpacks them.
+//!
+//! This module belongs to the binary only (`mod fetch;` in main.rs), so the
+//! library and `pipeline build` never touch the network and every library test
+//! runs offline.
+//!
+//! Only the nine fixed file URLs on the Rebrickable CDN are ever requested,
+//! over HTTPS, with redirects off. Web pages on rebrickable.com are never
+//! requested: scraping them is against the terms.
+
+use std::fs::{self, File};
+use std::io::{BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use rummage_pipeline::cli::FetchOptions;
+use rummage_pipeline::clock;
+use rummage_pipeline::swap;
+
+pub const CDN_BASE: &str = "https://cdn.rebrickable.com/media/downloads/";
+
+pub const FILES: [&str; 9] = [
+    "sets",
+    "inventories",
+    "inventory_parts",
+    "inventory_minifigs",
+    "inventory_sets",
+    "parts",
+    "part_categories",
+    "colors",
+    "elements",
+];
+
+#[derive(Debug, thiserror::Error)]
+pub enum FetchError {
+    #[error("{file}.csv.gz: download failed ({msg})")]
+    Http { file: String, msg: String },
+    #[error("{file}.csv.gz: not a complete gzip file ({msg})")]
+    Gzip { file: String, msg: String },
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("{0}")]
+    Swap(String),
+}
+
+impl FetchError {
+    fn io(path: &Path, source: std::io::Error) -> Self {
+        FetchError::Io {
+            path: path.display().to_string(),
+            source,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct FetchReport {
+    pub lines: Vec<String>,
+    /// True when the once-a-day guard skipped the download. Asserted in tests.
+    #[allow(dead_code)]
+    pub skipped: bool,
+}
+
+/// Downloads all nine dumps into a sibling temp folder and swaps it in as
+/// `opts.dir` only when every file and DATA_VERSION are complete. Any failure
+/// earlier drops the temp folder and leaves the old dumps untouched.
+pub fn run(opts: &FetchOptions) -> Result<FetchReport, FetchError> {
+    let (tmp, warnings) = swap::begin(&opts.dir).map_err(|e| FetchError::Swap(e.to_string()))?;
+    let mut lines: Vec<String> = warnings
+        .into_iter()
+        .map(|w| format!("fetch: {w}"))
+        .collect();
+
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(600)))
+        .https_only(true)
+        .max_redirects(0)
+        .build()
+        .into();
+
+    let mut last_modified: Vec<String> = Vec::new();
+    for name in FILES {
+        let url = format!("{CDN_BASE}{name}.csv.gz");
+        let response = agent.get(&url).call().map_err(|e| FetchError::Http {
+            file: name.to_string(),
+            msg: e.to_string(),
+        })?;
+        if let Some(value) = response
+            .headers()
+            .get("last-modified")
+            .and_then(|v| v.to_str().ok())
+        {
+            last_modified.push(value.to_string());
+        }
+        // The body is streamed through a reader. `read_to_vec` and
+        // `read_to_string` stop at 10 MB, and inventory_parts.csv.gz is 14 MB.
+        let reader = response.into_body().into_reader();
+        let bytes = gunzip_to_file(reader, &tmp.path().join(format!("{name}.csv")), name)?;
+        lines.push(format!("fetch: {name}.csv {bytes} bytes"));
+    }
+
+    let version = newest_version(&last_modified, clock::now_unix());
+    let version_path: PathBuf = tmp.path().join("DATA_VERSION");
+    fs::write(&version_path, format!("{version}\n"))
+        .map_err(|e| FetchError::io(&version_path, e))?;
+
+    swap::commit(tmp, &opts.dir).map_err(|e| FetchError::Swap(e.to_string()))?;
+    lines.push(format!(
+        "fetch: wrote {} files to {}; data version {version}",
+        FILES.len(),
+        opts.dir.display()
+    ));
+    Ok(FetchReport {
+        lines,
+        skipped: false,
+    })
+}
+
+/// Unpacks a gzip stream into `path` without holding it in memory. A decoder
+/// error, which includes the CRC check at the end of the stream, is `Gzip`.
+pub fn gunzip_to_file(reader: impl Read, path: &Path, file: &str) -> Result<u64, FetchError> {
+    let mut decoder = flate2::read::GzDecoder::new(reader);
+    let out = File::create(path).map_err(|e| FetchError::io(path, e))?;
+    let mut out = BufWriter::new(out);
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut total: u64 = 0;
+    loop {
+        let n = decoder.read(&mut buf).map_err(|e| FetchError::Gzip {
+            file: file.to_string(),
+            msg: e.to_string(),
+        })?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buf[..n])
+            .map_err(|e| FetchError::io(path, e))?;
+        total += n as u64;
+    }
+    out.flush().map_err(|e| FetchError::io(path, e))?;
+    Ok(total)
+}
+
+/// The newest `Last-Modified` date as YYYY-MM-DD; today's UTC date when no
+/// header gave a usable date.
+pub fn newest_version(last_modified: &[String], now_unix: i64) -> String {
+    last_modified
+        .iter()
+        .filter_map(|s| http_date_to_ymd(s))
+        .max()
+        .unwrap_or_else(|| clock::utc_date(now_unix))
+}
+
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+fn days_in_month(year: u32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        _ if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        _ => 28,
+    }
+}
+
+/// Parses the IMF-fixdate form `Fri, 27 Nov 2026 17:38:22 GMT` into
+/// `2026-11-27`. Anything else is `None`.
+pub fn http_date_to_ymd(s: &str) -> Option<String> {
+    let parts: Vec<&str> = s.split_whitespace().collect();
+    let [weekday, day, month, year, time, zone] = parts.as_slice() else {
+        return None;
+    };
+    if !weekday.ends_with(',') || *zone != "GMT" {
+        return None;
+    }
+    let digits = |t: &str, len: usize| t.len() == len && t.bytes().all(|b| b.is_ascii_digit());
+    if !digits(day, 2) || !digits(year, 4) {
+        return None;
+    }
+    let day: u32 = day.parse().ok()?;
+    let year: u32 = year.parse().ok()?;
+    let month = MONTHS.iter().position(|m| m == month)? as u32 + 1;
+    if day == 0 || day > days_in_month(year, month) {
+        return None;
+    }
+    let clock: Vec<&str> = time.split(':').collect();
+    let [h, m, sec] = clock.as_slice() else {
+        return None;
+    };
+    if !digits(h, 2) || !digits(m, 2) || !digits(sec, 2) {
+        return None;
+    }
+    if h.parse::<u32>().ok()? > 23 || m.parse::<u32>().ok()? > 59 || sec.parse::<u32>().ok()? > 60 {
+        return None;
+    }
+    Some(format!("{year:04}-{month:02}-{day:02}"))
+}

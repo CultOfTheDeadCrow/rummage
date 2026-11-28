@@ -6,3 +6,5 @@ target/
 .env
 .env.*
 /dumps/
+/.dumps.tmp-*/
+/.dumps.old/
