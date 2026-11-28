@@ -1,0 +1,315 @@
+// Contract cases that every repository implementation must pass: memory in Jest here, both spike
+// engines in a browser page (plan 02-05), and the chosen engine (plan 02-08). No Jest, no Node
+// APIs, so a browser page can run them too (SQLite cannot run in Jest, RESEARCH Open Question 5).
+
+import type { ProgressRepository, Repositories, SetsRepository } from '../repositories';
+import type { SetFile, SetFilePart } from '../types';
+
+/** What the spike engines implement (D-05): add a set, load a set, write a tap. */
+export type SubsetTarget = {
+  sets: Pick<SetsRepository, 'addSet' | 'getSet' | 'loadParts'>;
+  progress: ProgressRepository;
+};
+
+export type ContractCase<T> = { name: string; run(target: T): Promise<void> };
+
+export type CaseResult = { name: string; ok: boolean; error?: string };
+
+const T1 = '2026-11-28T10:00:00.000Z';
+const T2 = '2026-11-28T10:05:00.000Z';
+const T3 = '2026-11-28T10:10:00.000Z';
+
+function check(condition: unknown, message: string): void {
+  if (!condition) throw new Error(message);
+}
+
+function checkEqual(actual: unknown, expected: unknown, label: string): void {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+}
+
+function part(partNum: string, colorId: number, quantity: number): SetFilePart {
+  return {
+    partNum,
+    name: `Part ${partNum}`,
+    colorId,
+    colorName: `Colour ${colorId}`,
+    colorHex: 'FFFFFF',
+    isTrans: false,
+    familyId: 'whites',
+    categoryId: 1,
+    elementId: null,
+    sizeKey: null,
+    quantity,
+    imgUrl: null,
+  };
+}
+
+function file(
+  setNum: string,
+  name: string,
+  parts: SetFilePart[],
+  spares: SetFilePart[] = [],
+): SetFile {
+  return { setNum, name, year: 2020, imgUrl: null, dataVersion: '2026-11-28', parts, spares };
+}
+
+// Parts out of order on purpose: string ordering gives '10' < '3001' < '9', then colour ascending.
+function test1(): SetFile {
+  return file(
+    'TEST1-1',
+    'Test Set',
+    [part('9', 1, 1), part('3001', 5, 2), part('10', 1, 3), part('3001', 1, 1)],
+    [part('3022', 0, 1)],
+  );
+}
+
+function test2(): SetFile {
+  return file('TEST2-1', 'Test Set', [part('3001', 1, 1)]);
+}
+
+// 20 distinct parts, quantity 3 each.
+function burst(): SetFile {
+  return file(
+    'BURST-1',
+    'Burst Set',
+    Array.from({ length: 20 }, (_, i) => part(`P${String(i).padStart(2, '0')}`, 1, 3)),
+  );
+}
+
+const REQUIRED_TEST1 = 7;
+
+export const subsetCases: ContractCase<SubsetTarget>[] = [
+  {
+    name: 'addSet stores the set row with the required total and a fresh state',
+    async run({ sets }) {
+      checkEqual(await sets.addSet(test1(), T1), 'added', 'addSet result');
+      const set = await sets.getSet('TEST1-1');
+      check(set !== null, 'getSet returned null after addSet');
+      checkEqual(set!.partsRequired, REQUIRED_TEST1, 'partsRequired');
+      checkEqual(set!.partsFound, 0, 'partsFound');
+      checkEqual(set!.addedAt, T1, 'addedAt');
+      checkEqual(set!.updatedAt, T1, 'updatedAt');
+      checkEqual(set!.deletedAt, null, 'deletedAt');
+      checkEqual(set!.onShoppingList, false, 'onShoppingList');
+      checkEqual(set!.currentPile, null, 'currentPile');
+      checkEqual(set!.name, 'Test Set', 'name');
+      checkEqual(set!.dataVersion, '2026-11-28', 'dataVersion');
+    },
+  },
+  {
+    name: 'loadParts orders by partNum then colorId and leaves out spares',
+    async run({ sets }) {
+      await sets.addSet(test1(), T1);
+      const rows = await sets.loadParts('TEST1-1');
+      checkEqual(
+        rows.map((r) => [r.partNum, r.colorId]),
+        [
+          ['10', 1],
+          ['3001', 1],
+          ['3001', 5],
+          ['9', 1],
+        ],
+        'row order',
+      );
+      check(!rows.some((r) => r.partNum === '3022'), 'a spare was stored as a part');
+      check(
+        rows.every((r) => r.found === 0),
+        'a fresh part row has found > 0',
+      );
+      checkEqual(rows[0].required, 3, 'required comes from quantity');
+    },
+  },
+  {
+    name: 'addSet twice gives added then already-present and keeps found counts',
+    async run({ sets, progress }) {
+      checkEqual(await sets.addSet(test1(), T1), 'added', 'first addSet');
+      checkEqual(await progress.setFound('TEST1-1', '10', 1, 2, T2), 2, 'setFound');
+      checkEqual(await sets.addSet(test1(), T3), 'already-present', 'second addSet');
+
+      const rows = await sets.loadParts('TEST1-1');
+      checkEqual(rows.length, 4, 'row count (no duplicates)');
+      checkEqual(rows.find((r) => r.partNum === '10')!.found, 2, 'found survives');
+      const set = await sets.getSet('TEST1-1');
+      checkEqual(set!.addedAt, T1, 'addedAt unchanged');
+      checkEqual(set!.partsFound, 2, 'partsFound unchanged');
+    },
+  },
+  {
+    name: 'unknown set and unknown part: null, [] and no change',
+    async run({ sets, progress }) {
+      checkEqual(await sets.getSet('NOPE-1'), null, 'getSet of an unknown set');
+      checkEqual(await sets.loadParts('NOPE-1'), [], 'loadParts of an unknown set');
+      checkEqual(await progress.setFound('NOPE-1', '10', 1, 1, T2), null, 'setFound, unknown set');
+
+      await sets.addSet(test1(), T1);
+      const before = await sets.getSet('TEST1-1');
+      checkEqual(
+        await progress.setFound('TEST1-1', '10', 99, 1, T2),
+        null,
+        'setFound, unknown part',
+      );
+      checkEqual(await sets.getSet('TEST1-1'), before, 'set row after a failed setFound');
+    },
+  },
+  {
+    name: 'setFound clamps to 0..required and moves partsFound and updatedAt',
+    async run({ sets, progress }) {
+      await sets.addSet(test1(), T1);
+
+      checkEqual(await progress.setFound('TEST1-1', '10', 1, 3, T2), 3, 'a count within range');
+      checkEqual((await sets.getSet('TEST1-1'))!.partsFound, 3, 'partsFound after the first tap');
+
+      checkEqual(await progress.setFound('TEST1-1', '3001', 5, 99, T2), 2, 'above required');
+      checkEqual((await sets.getSet('TEST1-1'))!.partsFound, 5, 'partsFound after clamping up');
+
+      checkEqual(await progress.setFound('TEST1-1', '3001', 5, -5, T3), 0, 'below zero');
+      const set = await sets.getSet('TEST1-1');
+      const rows = await sets.loadParts('TEST1-1');
+      checkEqual(
+        rows.find((r) => r.partNum === '3001' && r.colorId === 5)!.found,
+        0,
+        'stored found after clamping down',
+      );
+      checkEqual(
+        set!.partsFound,
+        rows.reduce((sum, r) => sum + r.found, 0),
+        'partsFound is the sum',
+      );
+      checkEqual(set!.updatedAt, T3, 'updatedAt is the tap timestamp');
+    },
+  },
+  {
+    name: 'a part row that cannot be written leaves no set row and no part rows',
+    async run({ sets }) {
+      const bad = test1();
+      (bad.parts[1] as unknown as { colorId: unknown }).colorId = null;
+      let rejected = false;
+      try {
+        await sets.addSet(bad, T1);
+      } catch {
+        rejected = true;
+      }
+      check(rejected, 'addSet resolved although a part has no colorId');
+      checkEqual(await sets.getSet('TEST1-1'), null, 'getSet after the failed addSet');
+      checkEqual(await sets.loadParts('TEST1-1'), [], 'loadParts after the failed addSet');
+    },
+  },
+  {
+    name: '20 setFound calls fired without awaiting all land',
+    async run({ sets, progress }) {
+      await sets.addSet(burst(), T1);
+      const rows = await sets.loadParts('BURST-1');
+      checkEqual(rows.length, 20, 'burst set row count');
+
+      const results = await Promise.all(
+        rows.map((r, i) => progress.setFound('BURST-1', r.partNum, r.colorId, (i % 3) + 1, T2)),
+      );
+      checkEqual(
+        results,
+        rows.map((_, i) => (i % 3) + 1),
+        'returned values',
+      );
+
+      const after = await sets.loadParts('BURST-1');
+      const sum = after.reduce((total, r) => total + r.found, 0);
+      checkEqual(
+        sum,
+        results.reduce((total: number, n) => total + (n ?? 0), 0),
+        'sum of found',
+      );
+      checkEqual((await sets.getSet('BURST-1'))!.partsFound, sum, 'partsFound equals the sum');
+    },
+  },
+];
+
+export const fullCases: ContractCase<Repositories>[] = [
+  {
+    name: 'listSets on an empty store is []',
+    async run({ sets }) {
+      checkEqual(await sets.listSets(), [], 'listSets');
+    },
+  },
+  {
+    name: 'listSets orders by addedAt descending, then setNum ascending',
+    async run({ sets }) {
+      await sets.addSet(test2(), T1); // TEST2-1 first, older
+      await sets.addSet(test1(), T2);
+      await sets.addSet(burst(), T2); // same addedAt as TEST1-1
+      checkEqual(
+        (await sets.listSets()).map((s) => s.setNum),
+        ['BURST-1', 'TEST1-1', 'TEST2-1'],
+        'order: newest first, then setNum ascending',
+      );
+    },
+  },
+  {
+    name: 'two sets with the same name both appear',
+    async run({ sets }) {
+      await sets.addSet(test1(), T1);
+      await sets.addSet(test2(), T1);
+      const list = await sets.listSets();
+      checkEqual(list.length, 2, 'both sets listed');
+      checkEqual(
+        list.map((s) => s.name),
+        ['Test Set', 'Test Set'],
+        'names',
+      );
+    },
+  },
+  {
+    name: 'syncState.get on an empty store is all null',
+    async run({ syncState }) {
+      checkEqual(
+        await syncState.get(),
+        { syncKey: null, lastSyncedAt: null, lastError: null },
+        'empty sync state',
+      );
+    },
+  },
+  {
+    name: 'syncState.update returns and stores the merged state',
+    async run({ syncState }) {
+      const returned = await syncState.update({ lastError: 'x' });
+      const expected = { syncKey: null, lastSyncedAt: null, lastError: 'x' };
+      checkEqual(returned, expected, 'update result');
+      checkEqual(await syncState.get(), expected, 'get after update');
+    },
+  },
+];
+
+/**
+ * Runs the cases one by one. makeTarget() is called fresh for every case and disposeTarget (when
+ * given) afterwards, so each case starts from an empty store. A failing case is reported, not thrown.
+ */
+export async function runCases<T>(
+  cases: ContractCase<T>[],
+  makeTarget: () => Promise<T>,
+  disposeTarget?: (target: T) => Promise<void>,
+): Promise<CaseResult[]> {
+  const results: CaseResult[] = [];
+  for (const c of cases) {
+    let target: T | undefined;
+    try {
+      target = await makeTarget();
+      await c.run(target);
+      results.push({ name: c.name, ok: true });
+    } catch (e) {
+      results.push({ name: c.name, ok: false, error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (disposeTarget && target !== undefined) {
+        try {
+          await disposeTarget(target);
+        } catch (e) {
+          results.push({
+            name: `${c.name} (dispose)`,
+            ok: false,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
+      }
+    }
+  }
+  return results;
+}
