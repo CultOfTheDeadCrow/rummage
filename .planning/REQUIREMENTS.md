@@ -14,10 +14,10 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 - [ ] **PIPE-03**: Parts of minifigs and sub-sets are expanded into the set's inventory
 - [ ] **PIPE-04**: Rows with the same `(part_num, color_id)` are merged with summed quantities, and spare parts go to a separate `spares` list
 - [ ] **PIPE-05**: Each part carries a deterministic element ID (highest numeric when several) or null
-- [ ] **PIPE-06**: Every colour maps to one of the 14 colour families via `color_families.toml` (transparent colours → Transparent); an unmapped colour fails the run; each family has a sort order and swatch hex
-- [ ] **PIPE-07**: Pipeline writes `meta.json`, `families.json`, `categories.json`, `sets/index.json` (newest first) and one `sets/{setNum}.json` per set, minified, with image URLs rewritten to `/img/...`
+- [x] **PIPE-06**: Every colour maps to one of the 14 colour families via `color_families.toml` (transparent colours → Transparent); an unmapped colour fails the run; each family has a sort order and swatch hex
+- [x] **PIPE-07**: Pipeline writes `meta.json`, `families.json`, `categories.json`, `sets/index.json` (newest first) and one `sets/{setNum}.json` per set, minified, with image URLs rewritten to `/img/...`
 - [x] **PIPE-08**: Output is written atomically (temp directory, then swap)
-- [ ] **PIPE-09**: Unit tests cover version picking, expansion, merging, spares, family coverage and URL rewriting; golden-file tests build 2–3 sets from a CSV fixture
+- [x] **PIPE-09**: Unit tests cover version picking, expansion, merging, spares, family coverage and URL rewriting; golden-file tests build 2–3 sets from a CSV fixture
 
 ### App foundation [Spec Part 2: Stack, Local storage, Data model]
 
@@ -134,10 +134,10 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | PIPE-03 | Phase 1 | Pending |
 | PIPE-04 | Phase 1 | Pending |
 | PIPE-05 | Phase 1 | Pending |
-| PIPE-06 | Phase 1 | Pending |
-| PIPE-07 | Phase 1 | Pending |
+| PIPE-06 | Phase 1 | Complete |
+| PIPE-07 | Phase 1 | Complete |
 | PIPE-08 | Phase 1 | Complete |
-| PIPE-09 | Phase 1 | Pending |
+| PIPE-09 | Phase 1 | Complete |
 | APP-01 | Phase 2 | Pending |
 | APP-02 | Phase 2 | Pending |
 | APP-03 | Phase 2 | Pending |

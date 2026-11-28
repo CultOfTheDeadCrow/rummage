@@ -4,16 +4,16 @@ milestone: v3.7
 current_phase: 01
 current_phase_name: Pipeline MVP
 status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-11-28T09:25:13.536Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-11-28T11:02:09.765Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 01 execution started
-state_head: 505e9ffcbb098fc14f7c9a31c77418a7d3d6dfae
+state_head: a7d06da523b64d8cebda0063cae2076786479f5f
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 5
-  completed_plans: 2
+  completed_plans: 3
 ---
 
 # Project State
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-28)
 ## Current Position
 
 Phase: 01 (Pipeline MVP) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Ready to execute
 Last activity: 2026-11-28 — Phase 01 execution started
 
@@ -58,6 +58,7 @@ Progress: [░░░░░░░░░░] 0%
 |------|----------|-------|-------|
 | Phase 01 P01 | 10 min | 3 tasks | 19 files |
 | Phase 01 P03 | 7 min | 3 tasks | 18 files |
+| Phase 01 P02 | 25min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -73,6 +74,10 @@ Recent decisions affecting current work:
 - [Phase 01]: Server CI (fmt, clippy -D warnings, test --locked) added in Phase 1 using actions/checkout@v7; Phase 4 still owns app lint and web-export jobs
 - [Phase 01]: Fetch uses an HTTPS-only ureq agent with redirects off and a 600 s timeout; a CDN redirect fails loudly instead of being followed
 - [Phase 01]: Fixture sliced with --subset-spares fold; facts in fixture_facts.json come from an independent Python expansion (plan 01-04 re-slices with drop if the user chooses that)
+- [Phase 01]: Family ids are the proposed short ids (reds ... no-color), locked by families_ids_are_the_confirmed_contract
+- [Phase 01]: A2 approved: is_trans colours map to Transparent automatically
+- [Phase 01]: A3 approved: spares inside minifig and sub-set inventories fold into the set's spares, multiplied
+- [Phase 01]: A4 approved: dangling reference is a hard error naming set and key; non-numeric element id skipped and counted in a warning
 
 ### Pending Todos
 
@@ -100,6 +105,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-28T09:25:13.512Z
-Stopped at: Completed 01-03-PLAN.md
+Last session: 2026-11-28T11:02:09.738Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None
