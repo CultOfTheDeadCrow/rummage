@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: App Skeleton and Storage Spike
 status: executing
-stopped_at: Phase 2 context gathered
-last_updated: "2026-11-28T15:57:40.940Z"
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-11-28T16:38:46.898Z"
 last_activity: 2026-11-28
-last_activity_desc: Phase 01 complete, transitioned to Phase 2
-state_head: 6d86aae4bba714ffb5a54b7732c76996f88099d7
+last_activity_desc: Phase 02 execution started
+state_head: e74020d8acb6794fb10fef78b1511bde68d21b68
 progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 13
-  completed_plans: 5
+  completed_plans: 6
   percent: 13
 milestone: null
 ---
@@ -24,14 +24,14 @@ milestone: null
 See: .planning/PROJECT.md (updated 2026-11-28)
 
 **Core value:** Pile-by-pile sorting that is fast and never loses a count.
-**Current focus:** Phase 2 — App Skeleton and Storage Spike
+**Current focus:** Phase 02 — App Skeleton and Storage Spike
 
 ## Current Position
 
-Phase: 02 (App Skeleton and Storage Spike) — READY TO EXECUTE
-Plan: Not started
+Phase: 02 (App Skeleton and Storage Spike) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-11-28 — Phase 01 complete, transitioned to Phase 2
+Last activity: 2026-11-28 — Phase 02 execution started
 
 Progress: [█░░░░░░░░░] 13%
 
@@ -62,6 +62,7 @@ Progress: [█░░░░░░░░░] 13%
 | Phase 01 P02 | 25min | 3 tasks | 11 files |
 | Phase 01 P04 | 5 min | 2 tasks | 10 files |
 | Phase 01 P05 | 4 min | 3 tasks | 7 files |
+| Phase 02 P01 | 11 min | 3 tasks | 31 files |
 
 ## Accumulated Context
 
@@ -87,6 +88,9 @@ Recent decisions affecting current work:
 - [Phase 01]: Per-row lookup errors (part, colour, category, image host) surface in the write pass before swap::commit, so the live output stays untouched
 - [Phase 01]: A comma directly after a dimension is punctuation for sizeKey: 306 real part names such as 'Plate Special 1 x 2, Top Clip' parse instead of giving null
 - [Phase 01]: Full real-data build: 21,387 listed sets, 21,391 files, 449 MB, index 2.37 MB raw / 420 KB gzipped (within D-07), 6.4 s, about 220-265 MB peak memory
+- [Phase 02]: /data/v1/ is served by one shared middleware (Metro + test server), directory chosen by RUMMAGE_DATA fixture|real|spike or RUMMAGE_DATA_DIR
+- [Phase 02]: Settings shows EXPO_PUBLIC_BUILD_ID (dev when unset) as the build stamp for the app-update survival test
+- [Phase 02]: @types/node is used for tests through the hoisted transitive copy, not declared; user to decide whether to declare it
 
 ### Pending Todos
 
@@ -116,6 +120,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-28T12:48:13.393Z
-Stopped at: Phase 2 context gathered
-Resume file: .planning/phases/02-app-skeleton-and-storage-spike/02-CONTEXT.md
+Last session: 2026-11-28T16:38:46.850Z
+Stopped at: Completed 02-01-PLAN.md
+Resume file: None

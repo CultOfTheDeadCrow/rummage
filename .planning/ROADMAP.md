@@ -64,11 +64,11 @@ Plans:
   5. The chosen storage writes a tap in under 16 ms, loads a 1,500-part set in under 300 ms, and keeps its data across closing the app, rebooting and an app update
 **Open decisions (ask first)**: Which storage option, after the spike results are in. Do not adopt either option before the user picks. If `expo-sqlite` on web wins, COOP/COEP headers are needed on every route (Phase 4 sets them in one Traefik middleware).
 **Notes**: Real-device testing as an installed app needs HTTPS, but staging does not exist until Phase 4. Use a tunnel for the spike, and ask before installing any tooling for it. Check `expo-sqlite` web maturity and header needs as part of the spike. Settings and Shopping list tabs may be placeholders here; their content arrives in Phases 5-7.
-**Plans**: 8 plans
+**Plans**: 1/8 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — App shell: dependency approval (checkpoint), static export with three themed tabs, /data/v1/ dev and test serving, fonts, icons, ESLint guards, Jest, Playwright, CI app job
+- [x] 02-01-PLAN.md — App shell: dependency approval (checkpoint), static export with three themed tabs, /data/v1/ dev and test serving, fonts, icons, ESLint guards, Jest, Playwright, CI app job
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-02-PLAN.md — Add a set: repository interfaces, memory repositories, shared contract cases, catalog fetch/validate/search, Add set modal, Sets list
@@ -188,7 +188,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Pipeline MVP | 5/5 | Complete    | 2026-11-28 |
-| 2. App Skeleton and Storage Spike | 0/8 | Planned | - |
+| 2. App Skeleton and Storage Spike | 1/8 | In Progress | - |
 | 3. Sorting Screen | 0/TBD | Not started | - |
 | 4. Staging Deployment | 0/TBD | Not started | - |
 | 5. PWA and Offline | 0/TBD | Not started | - |
