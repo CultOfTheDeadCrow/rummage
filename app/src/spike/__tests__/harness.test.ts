@@ -151,7 +151,7 @@ function reportInput(): ReportInput {
     scores: Object.fromEntries(variants.map((v, i) => [v, scoreVariant(results[i])])),
     launch: { dexie: [{ setNum: 'S-1', ms: 20 }] },
     survival: { dexie: { sets: 2, found: 20, checksum: 'abcd0123' } },
-    contract: { dexie: [{ name: 'a case', ok: true }] },
+    contract: { dexie: [{ name: 'a case', ok: false, error: 'boom' }] },
   };
 }
 
@@ -194,7 +194,8 @@ describe('report.toMarkdown', () => {
     expect(md).toContain('Test phone, OS 1');
     expect(md).toContain('TestAgent/1.0');
     expect(md).toContain('abcd0123');
-    expect(md).toContain('a case');
+    expect(md).toContain('dexie: 0/1 passed');
+    expect(md).toContain('FAIL a case: boom');
   });
 });
 
