@@ -10,6 +10,13 @@ use std::str::FromStr;
 
 use crate::error::PipelineError;
 
+/// 1-based line of a record, with the header on line 1. The csv crate's own
+/// `line()` is one too low on CRLF files (the real dumps), so count records
+/// instead. This is exact unless a quoted field contains a line break.
+fn line_of(position: &csv::Position) -> u64 {
+    position.record() + 1
+}
+
 pub struct Table {
     file: &'static str,
     reader: csv::Reader<File>,
@@ -39,6 +46,11 @@ impl Table {
                 msg: e.to_string(),
             })?
             .clone();
+        if headers.is_empty() {
+            return Err(PipelineError::NoDataRows {
+                file: file.to_string(),
+            });
+        }
         let mut idx = Vec::with_capacity(required.len());
         for column in required {
             match headers.iter().position(|h| h == *column) {
@@ -70,7 +82,7 @@ impl Table {
         for record in self.reader.records() {
             let record = record.map_err(|e| PipelineError::Csv {
                 file: self.file.to_string(),
-                line: e.position().map_or(0, csv::Position::line),
+                line: e.position().map_or(0, line_of),
                 msg: e.to_string(),
             })?;
             let row = Row {
@@ -127,7 +139,7 @@ impl Row<'_> {
     fn bad_value(&self, i: usize, expected: &str) -> PipelineError {
         PipelineError::BadValue {
             file: self.file.to_string(),
-            line: self.record.position().map_or(0, csv::Position::line),
+            line: self.record.position().map_or(0, line_of),
             column: self.columns[i].clone(),
             value: self.get(i).to_string(),
             expected: expected.to_string(),

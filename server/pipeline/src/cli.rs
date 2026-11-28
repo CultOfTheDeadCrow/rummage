@@ -12,6 +12,10 @@ Usage:
 
 build  reads the Rebrickable CSV files in <input> and writes the static JSON
        into <output>, swapping it in atomically.
+
+The data version (the date of the dumps) comes from --data-version, else from a
+DATA_VERSION file in <input> holding a YYYY-MM-DD date. With neither, the build
+fails before writing anything.
 ";
 
 #[derive(Debug)]

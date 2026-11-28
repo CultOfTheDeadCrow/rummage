@@ -71,7 +71,19 @@ pub fn begin(target: &Path) -> Result<(TempOutput, Vec<String>), PipelineError> 
             ),
         ));
     }
-    let warnings = Vec::new();
+    let mut warnings = Vec::new();
+
+    // An interrupted swap can leave the last good output only as `.old`. Put it
+    // back before anything else, and never delete `.old` while the target is missing.
+    let old = old_path(target)?;
+    if old.exists() {
+        if target.exists() {
+            fs::remove_dir_all(&old).map_err(|e| PipelineError::io(&old, e))?;
+        } else {
+            fs::rename(&old, target).map_err(|e| PipelineError::io(&old, e))?;
+            warnings.push("recovered previous output from an interrupted run".to_string());
+        }
+    }
 
     let stale_prefix = format!(".{name}.tmp-");
     let entries = fs::read_dir(parent).map_err(|e| PipelineError::io(parent, e))?;

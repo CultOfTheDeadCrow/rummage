@@ -44,11 +44,39 @@ impl fmt::Display for BuildReport {
     }
 }
 
-/// The data version: `--data-version`, else the `DATA_VERSION` file in the input folder.
+/// The data version: `--data-version`, else the `DATA_VERSION` file in the input
+/// folder. Either way it must be a `YYYY-MM-DD` date.
 pub fn resolve_data_version(opts: &BuildOptions) -> Result<String, PipelineError> {
-    opts.data_version
-        .clone()
-        .ok_or(PipelineError::MissingDataVersion)
+    let value = match &opts.data_version {
+        Some(v) => v.clone(),
+        None => match std::fs::read_to_string(opts.input.join("DATA_VERSION")) {
+            Ok(text) => text.trim().to_string(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(PipelineError::MissingDataVersion);
+            }
+            Err(e) => return Err(PipelineError::io(&opts.input.join("DATA_VERSION"), e)),
+        },
+    };
+    if is_valid_date(&value) {
+        Ok(value)
+    } else {
+        Err(PipelineError::BadDataVersion { value })
+    }
+}
+
+/// Ten characters, `YYYY-MM-DD`, month 01-12, day 01-31.
+fn is_valid_date(value: &str) -> bool {
+    let b = value.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    if !(digits(0..4) && digits(5..7) && digits(8..10)) {
+        return false;
+    }
+    let month: u32 = value[5..7].parse().unwrap_or(0);
+    let day: u32 = value[8..10].parse().unwrap_or(0);
+    (1..=12).contains(&month) && (1..=31).contains(&day)
 }
 
 pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
