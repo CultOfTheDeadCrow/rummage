@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../../components/AppText';
 import { Icon } from '../../components/Icon';
+import { SetsList } from '../../components/SetsList';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import type { SetRecord } from '../../data/types';
-import { formatCount } from '../../format';
 import { fontFamily } from '../../theme/fonts';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -68,23 +68,10 @@ export default function SetsScreen() {
           </AppText>
         </Pressable>
       </View>
-      {(stored ?? []).map((set) => (
-        <View
-          key={set.setNum}
-          style={{
-            backgroundColor: color.surface,
-            borderRadius: radius.card,
-            padding: space.xxl,
-          }}
-        >
-          <AppText variant="cardTitle" numberOfLines={2}>
-            {set.name}
-          </AppText>
-          <AppText variant="meta" color="textMuted" style={{ marginTop: space.tight }}>
-            {`${set.setNum} · ${formatCount(set.partsRequired)} parts`}
-          </AppText>
-        </View>
-      ))}
+      {/* Until the first load resolves, nothing, so the empty state never flashes. */}
+      {stored ? (
+        <SetsList sets={stored} onOpen={(setNum) => router.push(`/set/${setNum}`)} />
+      ) : null}
     </ScrollView>
   );
 }
