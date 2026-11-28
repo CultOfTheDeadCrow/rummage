@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Pipeline MVP
-status: executing
-stopped_at: Completed 01-04-PLAN.md
-last_updated: "2026-11-28T11:10:53.444Z"
+status: verifying
+stopped_at: Completed 01-05-PLAN.md
+last_updated: "2026-11-28T11:16:03.910Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 01 execution started
-state_head: 66d205123f3142ddfd29cf2fdbcaca96417ddfea
+state_head: 4bdf758c39466d9b8fb9fa079e63e28b4bfe79ac
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 5
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 milestone: null
 ---
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-28)
 
 Phase: 01 (Pipeline MVP) — EXECUTING
 Plan: 5 of 5
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-28 — Phase 01 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -61,6 +61,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P03 | 7 min | 3 tasks | 18 files |
 | Phase 01 P02 | 25min | 3 tasks | 11 files |
 | Phase 01 P04 | 5 min | 2 tasks | 10 files |
+| Phase 01 P05 | 4 min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -84,6 +85,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Zero-quantity rows are dropped in expansion; conflicting image URLs keep the lexicographically smallest
 - [Phase 01]: Set-number pattern ^[A-Za-z0-9][A-Za-z0-9.-]*$ (1-64 chars, case-insensitively unique); Phase 6 sync validator must accept it
 - [Phase 01]: Per-row lookup errors (part, colour, category, image host) surface in the write pass before swap::commit, so the live output stays untouched
+- [Phase 01]: A comma directly after a dimension is punctuation for sizeKey: 306 real part names such as 'Plate Special 1 x 2, Top Clip' parse instead of giving null
+- [Phase 01]: Full real-data build: 21,387 listed sets, 21,391 files, 449 MB, index 2.37 MB raw / 420 KB gzipped (within D-07), 6.4 s, about 220-265 MB peak memory
 
 ### Pending Todos
 
@@ -111,6 +114,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-28T11:10:53.418Z
-Stopped at: Completed 01-04-PLAN.md
+Last session: 2026-11-28T11:16:03.884Z
+Stopped at: Completed 01-05-PLAN.md
 Resume file: None

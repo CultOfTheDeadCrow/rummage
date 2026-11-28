@@ -9,7 +9,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 
 ### Pipeline [Spec Part 1]
 
-- [ ] **PIPE-01**: Pipeline reads the Rebrickable CSV dumps (sets, inventories, inventory_parts, inventory_minifigs, inventory_sets, parts, part_categories, colors, elements) from a local directory and fails clearly if an expected column is missing
+- [x] **PIPE-01**: Pipeline reads the Rebrickable CSV dumps (sets, inventories, inventory_parts, inventory_minifigs, inventory_sets, parts, part_categories, colors, elements) from a local directory and fails clearly if an expected column is missing
 - [x] **PIPE-02**: A set's inventory uses its highest inventory version
 - [x] **PIPE-03**: Parts of minifigs and sub-sets are expanded into the set's inventory
 - [x] **PIPE-04**: Rows with the same `(part_num, color_id)` are merged with summed quantities, and spare parts go to a separate `spares` list
@@ -129,7 +129,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PIPE-01 | Phase 1 | Pending |
+| PIPE-01 | Phase 1 | Complete |
 | PIPE-02 | Phase 1 | Complete |
 | PIPE-03 | Phase 1 | Complete |
 | PIPE-04 | Phase 1 | Complete |

@@ -35,7 +35,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. A failed run leaves the previous output untouched, because output is written to a temp directory and then swapped in
   5. `cargo test` passes, including unit tests for each rule and golden-file tests that build 2-3 known sets from a small CSV fixture
 **Notes**: Check the real CSV headers before relying on any column; the spec's names are from memory. Check Rebrickable's current data terms while looking at the dumps. The fixture sets and output from this phase are what Phase 2 loads.
-**Plans**: 4/5 plans executed
+**Plans**: 5/5 plans executed
 
 Plans:
 **Wave 1**
@@ -49,7 +49,7 @@ Plans:
 - [x] 01-04-PLAN.md — Set files and index.json: highest version, minifig/sub-set expansion, merging, spares, element IDs, `/img/` URLs, listing rules
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 01-05-PLAN.md — sizeKey parser, byte-exact golden tests and shuffle determinism, full real-data run report (D-15)
+- [x] 01-05-PLAN.md — sizeKey parser, byte-exact golden tests and shuffle determinism, full real-data run report (D-15)
 
 ### Phase 2: App Skeleton and Storage Spike
 **Goal**: The app runs as a static web export, users can find a set and add it into local storage, and the storage engine is picked from real-device measurements rather than guesswork.
@@ -166,7 +166,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Pipeline MVP | 4/5 | In Progress | - |
+| 1. Pipeline MVP | 5/5 | In Progress | - |
 | 2. App Skeleton and Storage Spike | 0/TBD | Not started | - |
 | 3. Sorting Screen | 0/TBD | Not started | - |
 | 4. Staging Deployment | 0/TBD | Not started | - |
