@@ -117,3 +117,123 @@ pub fn commit(mut tmp: TempOutput, target: &Path) -> Result<(), PipelineError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn target_in(tmp: &tempfile::TempDir) -> PathBuf {
+        tmp.path().join("out").join("v1")
+    }
+
+    #[test]
+    fn commit_into_missing_target() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        let (out, warnings) = begin(&target).unwrap();
+        assert!(warnings.is_empty());
+        fs::write(out.path().join("a.txt"), "new").unwrap();
+        commit(out, &target).unwrap();
+        assert_eq!(fs::read_to_string(target.join("a.txt")).unwrap(), "new");
+        assert_eq!(names_in(target.parent().unwrap()), vec!["v1"]);
+    }
+
+    #[test]
+    fn commit_replaces_existing_target() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("old.txt"), "old").unwrap();
+        let (out, _) = begin(&target).unwrap();
+        fs::write(out.path().join("new.txt"), "new").unwrap();
+        commit(out, &target).unwrap();
+        assert_eq!(names_in(&target), vec!["new.txt"]);
+        assert_eq!(names_in(target.parent().unwrap()), vec!["v1"]);
+    }
+
+    #[test]
+    fn rollback_restores_target_when_rename_in_fails() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("keep.txt"), "original").unwrap();
+        let (out, _) = begin(&target).unwrap();
+        fs::remove_dir_all(out.path()).unwrap();
+        assert!(commit(out, &target).is_err());
+        assert_eq!(
+            fs::read_to_string(target.join("keep.txt")).unwrap(),
+            "original"
+        );
+        assert_eq!(names_in(target.parent().unwrap()), vec!["v1"]);
+    }
+
+    #[test]
+    fn begin_recovers_old_when_target_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        let old = target.parent().unwrap().join(".v1.old");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("keep.txt"), "last good").unwrap();
+        let (_out, warnings) = begin(&target).unwrap();
+        assert_eq!(
+            warnings,
+            vec!["recovered previous output from an interrupted run".to_string()]
+        );
+        assert_eq!(
+            fs::read_to_string(target.join("keep.txt")).unwrap(),
+            "last good"
+        );
+        assert!(!old.exists());
+    }
+
+    #[test]
+    fn begin_removes_old_when_target_present() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        let old = target.parent().unwrap().join(".v1.old");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("keep.txt"), "current").unwrap();
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("stale.txt"), "stale").unwrap();
+        let (_out, warnings) = begin(&target).unwrap();
+        assert!(warnings.is_empty());
+        assert!(!old.exists());
+        assert_eq!(
+            fs::read_to_string(target.join("keep.txt")).unwrap(),
+            "current"
+        );
+    }
+
+    #[test]
+    fn begin_removes_stale_tmp_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        let parent = target.parent().unwrap();
+        let stale = parent.join(".v1.tmp-123");
+        fs::create_dir_all(stale.join("inner")).unwrap();
+        let (out, _) = begin(&target).unwrap();
+        assert!(!stale.exists());
+        let expected = format!(".v1.tmp-{}", std::process::id());
+        assert_eq!(out.path().file_name().unwrap().to_string_lossy(), expected);
+    }
+
+    #[test]
+    fn temp_dir_removed_on_drop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        let (out, _) = begin(&target).unwrap();
+        let path = out.path().to_path_buf();
+        assert!(path.is_dir());
+        drop(out);
+        assert!(!path.exists());
+    }
+}

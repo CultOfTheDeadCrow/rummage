@@ -134,3 +134,126 @@ impl Row<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FILE: &str = "part_categories.csv";
+
+    fn table_with(
+        content: &str,
+        required: &[&str],
+    ) -> (tempfile::TempDir, Result<Table, PipelineError>) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(FILE), content).unwrap();
+        let table = Table::open(dir.path(), FILE, required);
+        (dir, table)
+    }
+
+    #[test]
+    fn missing_file_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = Table::open(dir.path(), FILE, &["id"]).err().unwrap();
+        assert!(matches!(err, PipelineError::CannotRead { .. }));
+        assert!(
+            err.to_string()
+                .starts_with("part_categories.csv: cannot read")
+        );
+    }
+
+    #[test]
+    fn empty_file_is_named() {
+        let (_dir, table) = table_with("", &["id", "name"]);
+        let err = table
+            .and_then(|mut t| t.for_each_row(|_| Ok(())))
+            .unwrap_err();
+        assert!(matches!(err, PipelineError::NoDataRows { .. }), "{err}");
+        assert!(err.to_string().contains(FILE));
+    }
+
+    #[test]
+    fn header_only_file_is_rejected() {
+        let (_dir, table) = table_with("id,name\r\n", &["id", "name"]);
+        let err = table.unwrap().for_each_row(|_| Ok(())).unwrap_err();
+        assert!(matches!(err, PipelineError::NoDataRows { .. }));
+        assert_eq!(err.to_string(), "part_categories.csv: no data rows");
+    }
+
+    #[test]
+    fn near_match_header_is_rejected() {
+        let (_dir, table) = table_with("id,Name\r\n1,Bricks\r\n", &["id", "name"]);
+        let err = table.err().unwrap();
+        assert_eq!(
+            err.to_string(),
+            "part_categories.csv: missing column `name` (found: id,Name)"
+        );
+    }
+
+    #[test]
+    fn extra_columns_are_ignored() {
+        let (_dir, table) = table_with("name,extra,id\r\nBricks,x,11\r\n", &["id", "name"]);
+        let mut seen = Vec::new();
+        let n = table
+            .unwrap()
+            .for_each_row(|row| {
+                seen.push((row.u32(0)?, row.get(1).to_string()));
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(seen, vec![(11, "Bricks".to_string())]);
+    }
+
+    #[test]
+    fn bad_integer_is_named() {
+        let (_dir, table) =
+            table_with("id,name\r\n1,Baseplates\r\nabc,Bricks\r\n", &["id", "name"]);
+        let err = table
+            .unwrap()
+            .for_each_row(|row| row.u32(0).map(|_| ()))
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "part_categories.csv line 3: column `id` is `abc`, expected a whole number"
+        );
+    }
+
+    #[test]
+    fn bool_accepts_true_false_only() {
+        let (_dir, table) = table_with(
+            "flag\r\nTrue\r\nFalse\r\ntrue\r\nFALSE\r\nyes\r\n",
+            &["flag"],
+        );
+        let mut seen = Vec::new();
+        let err = table
+            .unwrap()
+            .for_each_row(|row| {
+                seen.push(row.bool(0)?);
+                Ok(())
+            })
+            .unwrap_err();
+        assert_eq!(seen, vec![true, false, true, false]);
+        assert_eq!(
+            err.to_string(),
+            "part_categories.csv line 6: column `flag` is `yes`, expected True or False"
+        );
+    }
+
+    #[test]
+    fn crlf_and_quoted_commas_parse() {
+        let (_dir, table) = table_with(
+            "id,name\r\n4,\"Duplo, Quatro and Primo\"\r\n5,Bricks Special\r\n",
+            &["id", "name"],
+        );
+        let mut names = Vec::new();
+        table
+            .unwrap()
+            .for_each_row(|row| {
+                names.push(row.get(1).to_string());
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(names, vec!["Duplo, Quatro and Primo", "Bricks Special"]);
+    }
+}

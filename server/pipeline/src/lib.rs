@@ -107,3 +107,74 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
         warnings,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts(flag: Option<&str>, file: Option<&str>) -> (tempfile::TempDir, BuildOptions) {
+        let dir = tempfile::tempdir().unwrap();
+        if let Some(text) = file {
+            std::fs::write(dir.path().join("DATA_VERSION"), text).unwrap();
+        }
+        let opts = BuildOptions {
+            input: dir.path().to_path_buf(),
+            data_version: flag.map(str::to_string),
+            ..BuildOptions::default()
+        };
+        (dir, opts)
+    }
+
+    #[test]
+    fn file_is_used_when_no_flag() {
+        let (_dir, o) = opts(None, Some("2026-11-27\n"));
+        assert_eq!(resolve_data_version(&o).unwrap(), "2026-11-27");
+    }
+
+    #[test]
+    fn flag_wins_over_file() {
+        let (_dir, o) = opts(Some("2026-11-28"), Some("2026-11-27\n"));
+        assert_eq!(resolve_data_version(&o).unwrap(), "2026-11-28");
+    }
+
+    #[test]
+    fn neither_flag_nor_file_is_an_error() {
+        let (_dir, o) = opts(None, None);
+        assert!(matches!(
+            resolve_data_version(&o),
+            Err(PipelineError::MissingDataVersion)
+        ));
+    }
+
+    #[test]
+    fn malformed_dates_are_rejected() {
+        for bad in [
+            "2026-13-01",
+            "latest",
+            "2026-1-1",
+            "2026-11-32",
+            "2026-00-10",
+            "2026-11-00",
+            "2026/11/28",
+            "",
+        ] {
+            let (_dir, o) = opts(Some(bad), None);
+            assert!(
+                matches!(
+                    resolve_data_version(&o),
+                    Err(PipelineError::BadDataVersion { .. })
+                ),
+                "{bad:?} should be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_date_in_file_is_rejected() {
+        let (_dir, o) = opts(None, Some("latest\n"));
+        assert!(matches!(
+            resolve_data_version(&o),
+            Err(PipelineError::BadDataVersion { .. })
+        ));
+    }
+}

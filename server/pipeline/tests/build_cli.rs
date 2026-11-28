@@ -79,3 +79,106 @@ fn build_writes_categories_and_meta() {
 
     assert_eq!(names_in(&tmp.path().join("out")), vec!["v1"]);
 }
+
+fn snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut files = Vec::new();
+    for name in names_in(dir) {
+        let path = dir.join(&name);
+        assert!(path.is_file(), "unexpected entry {name}");
+        files.push((name, fs::read(&path).unwrap()));
+    }
+    files
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+#[test]
+fn failed_build_keeps_previous_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    let output = tmp.path().join("out/v1");
+
+    let first = build(&input, &output, &["--data-version", "2026-11-28"]);
+    assert!(first.status.success(), "{}", stderr(&first));
+    let before = snapshot(&output);
+
+    let csv = input.join("part_categories.csv");
+    let broken = fs::read_to_string(&csv)
+        .unwrap()
+        .replacen("id,name", "id,title", 1);
+    fs::write(&csv, broken).unwrap();
+
+    let second = build(&input, &output, &["--data-version", "2026-11-28"]);
+    assert_eq!(second.status.code(), Some(1));
+    assert!(
+        stderr(&second).contains("part_categories.csv: missing column `name`"),
+        "{}",
+        stderr(&second)
+    );
+    assert_eq!(snapshot(&output), before);
+    assert_eq!(names_in(&tmp.path().join("out")), vec!["v1"]);
+}
+
+#[test]
+fn missing_input_file_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    fs::remove_file(input.join("part_categories.csv")).unwrap();
+
+    let result = build(
+        &input,
+        &tmp.path().join("out/v1"),
+        &["--data-version", "2026-11-28"],
+    );
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        stderr(&result).contains("part_categories.csv"),
+        "{}",
+        stderr(&result)
+    );
+    assert!(!tmp.path().join("out").exists());
+}
+
+#[test]
+fn data_version_from_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    fs::write(input.join("DATA_VERSION"), "2026-11-27\n").unwrap();
+    let output = tmp.path().join("out/v1");
+
+    let result = build(&input, &output, &[]);
+    assert!(result.status.success(), "{}", stderr(&result));
+    let meta: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(output.join("meta.json")).unwrap()).unwrap();
+    assert_eq!(meta["dataVersion"], "2026-11-27");
+}
+
+#[test]
+fn missing_data_version_fails_before_writing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    let _ = fs::remove_file(input.join("DATA_VERSION"));
+    let output = tmp.path().join("out/v1");
+
+    let result = build(&input, &output, &[]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        stderr(&result).contains("no data version"),
+        "{}",
+        stderr(&result)
+    );
+    assert!(!tmp.path().join("out").exists());
+}
+
+#[test]
+fn usage_error_exits_2() {
+    let result = run(&["build", "--bogus"]);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(stderr(&result).contains("Usage:"));
+}
