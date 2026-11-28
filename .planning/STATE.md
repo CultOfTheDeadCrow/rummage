@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
 milestone: v3.7
-current_phase: 1
+current_phase: 01
 current_phase_name: Pipeline MVP
 status: executing
-stopped_at: Phase 1 context gathered
-last_updated: "2026-11-28T09:02:01.847Z"
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-11-28T09:18:10.756Z"
 last_activity: 2026-11-28
-last_activity_desc: Roadmap created (8 phases, 64/64 v1 requirements mapped)
-state_head: ad6a59ef4a7618ce5030f10dad77e4f47a50f346
+last_activity_desc: Phase 01 execution started
+state_head: 7407ebec002e1501797d5b886fd90569eba7aa07
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 5
-  completed_plans: 0
+  completed_plans: 1
 ---
 
 # Project State
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-28)
 
 **Core value:** Pile-by-pile sorting that is fast and never loses a count.
-**Current focus:** Phase 1 - Pipeline MVP
+**Current focus:** Phase 01 — Pipeline MVP
 
 ## Current Position
 
-Phase: 1 (Pipeline MVP) — READY TO EXECUTE
-Plan: 0 of TBD in current phase
+Phase: 01 (Pipeline MVP) — EXECUTING
+Plan: 2 of 5
 Status: Ready to execute
-Last activity: 2026-11-28 — Roadmap created (8 phases, 64/64 v1 requirements mapped)
+Last activity: 2026-11-28 — Phase 01 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -52,6 +52,11 @@ Progress: [░░░░░░░░░░] 0%
 - Trend: -
 
 *Updated after each plan completion*
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 01 P01 | 10 min | 3 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -63,6 +68,8 @@ Recent decisions affecting current work:
 - [Roadmap]: One phase per spec milestone, in the spec's order (8 phases, above the usual standard range because the spec's milestones are deliberate)
 - [Roadmap]: Requirements placed where first needed end-to-end: SETS-01/03 in Phase 2, SETS-02 in Phase 3, SETS-04/05 in Phase 5, SETT-01 in Phase 6
 - [Infra]: The edge proxy is Traefik v3.7 (verified); deployment is image-based through the `hetzner-deployment` repo's reusable workflow, with no SSH or rsync from this repo
+- [Phase 01]: CSV error line numbers come from the record index (header = line 1) because the csv crate's Position::line() is one low on CRLF dumps
+- [Phase 01]: Server CI (fmt, clippy -D warnings, test --locked) added in Phase 1 using actions/checkout@v7; Phase 4 still owns app lint and web-export jobs
 
 ### Pending Todos
 
@@ -90,6 +97,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-28T08:08:19.587Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-pipeline-mvp/01-CONTEXT.md
+Last session: 2026-11-28T09:18:10.733Z
+Stopped at: Completed 01-01-PLAN.md
+Resume file: None

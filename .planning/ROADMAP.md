@@ -35,11 +35,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. A failed run leaves the previous output untouched, because output is written to a temp directory and then swapped in
   5. `cargo test` passes, including unit tests for each rule and golden-file tests that build 2-3 known sets from a small CSV fixture
 **Notes**: Check the real CSV headers before relying on any column; the spec's names are from memory. Check Rebrickable's current data terms while looking at the dumps. The fixture sets and output from this phase are what Phase 2 loads.
-**Plans**: 5 plans
+**Plans**: 1/5 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 01-01-PLAN.md — Walking skeleton: Rust toolchain, `/server` workspace, `pipeline build` writes categories.json + meta.json atomically, named CSV errors, crash-safe swap, server CI
+- [x] 01-01-PLAN.md — Walking skeleton: Rust toolchain, `/server` workspace, `pipeline build` writes categories.json + meta.json atomically, named CSV errors, crash-safe swap, server CI
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-02-PLAN.md — Colour families: color_families.toml for every colour, fail-loud validation, families.json; user confirms family ids, borderline colours and A2-A4 (checkpoint)
@@ -166,7 +166,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Pipeline MVP | 0/5 | Not started | - |
+| 1. Pipeline MVP | 1/5 | In Progress | - |
 | 2. App Skeleton and Storage Spike | 0/TBD | Not started | - |
 | 3. Sorting Screen | 0/TBD | Not started | - |
 | 4. Staging Deployment | 0/TBD | Not started | - |
