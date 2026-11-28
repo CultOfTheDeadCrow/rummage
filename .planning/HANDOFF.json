@@ -1,0 +1,44 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-11-28T18:39:15.631Z",
+  "phase": "02",
+  "phase_name": "App Skeleton and Storage Spike",
+  "phase_dir": ".planning/phases/02-app-skeleton-and-storage-spike",
+  "plan": 6,
+  "task": 0,
+  "total_tasks": 0,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": "02-01", "name": "App shell and quality gates", "status": "done", "commit": "6b06e98"},
+    {"id": "02-02", "name": "Repositories, catalog search and Add set", "status": "done", "commit": "4a8381b"},
+    {"id": "02-03", "name": "Spike image and dispatch route", "status": "done", "commit": "c5cb090"},
+    {"id": "02-04", "name": "Sets screen with SetCard, ProgressRing and set screen", "status": "done", "commit": "da532ee"},
+    {"id": "02-05", "name": "Storage spike engines and in-app benchmark", "status": "done", "commit": "4df1774"}
+  ],
+  "remaining_tasks": [
+    {"id": "02-06", "name": "Worst-case synthetic set, spike data, deploy and on-device spike (wave 4, autonomous: false)", "status": "not_started"},
+    {"id": "02-07", "name": "Round-1 results in docs/storage-spike.md, D-07 update deploy, user picks engine (wave 5, autonomous: false)", "status": "not_started"},
+    {"id": "02-08", "name": "Adopt the chosen engine behind createRepositories (wave 6)", "status": "not_started"}
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Add DNS A record for rummage-spike.infinite-sidequests.dev", "context": "Spike dispatch route (02-03 decision); needed before the 02-06 deploy", "blocking": true},
+    {"action": "Allow the rummage repo under hetzner-deployment Settings -> Actions -> Access", "context": "spike-deploy.yml calls hetzner-deployment build-and-deploy.yml", "blocking": true},
+    {"action": "Create fine-grained PAT (Contents read/write on hetzner-deployment) and save it as this repo's INFRA_DISPATCH_TOKEN secret", "context": "Dispatch route", "blocking": true},
+    {"action": "Make the GHCR package rummage-spike public after the first workflow run", "context": "Server pulls the image", "blocking": true},
+    {"action": "Push hetzner-deployment commit a12fae5 at go-live (02-06); push needs the user's terminal if signing/credentials prompt", "context": "Infra commit made by the user; intentionally not pushed yet", "blocking": true},
+    {"action": "Kill stray static server on port 8101 (pid 174718) if still running", "context": "Left by the 02-05 executor; harmless, but the permission system denied killing it", "blocking": false},
+    {"action": "Human visual check of Sets screen and Add set modal vs docs/design/mockups/Main.dc.html (incl. 640 px iPad column) and iOS Safari keyboard/autofocus/fullScreenModal", "context": "Deferred to end-of-phase verification", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "Spike route: dispatch through hetzner-deployment", "rationale": "Same image + dispatch pattern as Phase 4; one-click deploys, no SSH", "phase": "02"},
+    {"decision": "Spike host: rummage-spike.infinite-sidequests.dev", "rationale": "Matches careshift.* shape, keeps production name free", "phase": "02"},
+    {"decision": "Spike data deploy/spike/data/v1/ is committed (by plan 02-06, not 02-03)", "rationale": "CI builds from a clean checkout; required by dispatch route", "phase": "02"},
+    {"decision": "worktree.baseRef = head in .claude/settings.local.json", "rationale": "Keeps worktree isolation when local main is ahead of origin; verified working in wave 3", "phase": "02"},
+    {"decision": "Push main to origin after each phase completes (standing user approval)", "rationale": "User request; recorded in auto-memory", "phase": "02"}
+  ],
+  "uncommitted_files": ["?? .planning/state.json"],
+  "next_action": "Run /gsd-execute-phase 02 — it skips the 5 summarized plans and resumes at wave 4 (02-06). Before 02-06 deploys, confirm the human actions above (DNS, repo access, PAT, GHCR visibility) with the user.",
+  "context_notes": "Phase 02 execution paused after wave 3 merged and passed the post-merge gate (lint, tsc, prettier, 133 Jest, export, 26 Playwright). Tracking committed in 1d8612e. Requirements: APP-01 and APP-05 complete; SETS-01, SETS-03, APP-02, APP-03, APP-04 held by the shared-ID gate until their remaining declaring plans finish. main is 60 commits ahead of origin/main and will be pushed when phase 02 completes."
+}
