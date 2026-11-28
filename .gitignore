@@ -8,3 +8,8 @@ target/
 /dumps/
 /.dumps.tmp-*/
 /.dumps.old/
+app/dist/
+app/.expo/
+app/expo-env.d.ts
+app/playwright-report/
+app/test-results/

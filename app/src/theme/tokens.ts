@@ -1,0 +1,84 @@
+// Design tokens from docs/design/DESIGN.md ("Design tokens"), copied verbatim and wrapped in
+// a theme object (CONTEXT D-09). Components read colours through useTheme(), never from here
+// directly, so a light palette later is one more entry in `themes`.
+// Hex literals are allowed only in this folder (ESLint no-restricted-syntax).
+
+export const darkPalette = {
+  bg: '#111214', // screen background
+  surface: '#1B1D21', // cards, sections
+  surfaceRaised: '#24272C', // tiles' image area, secondary buttons, selected chip
+  border: '#2E3238', // dividers, progress-track background
+  borderStrong: '#3A3F47', // outlined buttons, banner border
+  barBg: '#16171A', // tab bar and footer
+  text: '#F3F2EF',
+  textMuted: '#A3A7AE', // secondary text, at least 4.5:1 on bg and surface
+  textSoft: '#C9CCD1',
+  accent: '#F5B13D', // primary actions, progress, "to find"
+  onAccent: '#1A1305', // text and icons on accent
+  accentSoftBg: '#3A2E16', // accent pills ("16 parts on your shopping list")
+  success: '#7FD6B8', // complete, synced, "All found"
+  successSoftBg: '#173A30',
+  successBorder: '#2E5B4D', // border of a complete part tile
+  danger: '#FF8A7A', // destructive text ("Start over with a new key")
+  disabled: '#6B7079',
+} as const;
+
+export type Palette = Record<keyof typeof darkPalette, string>;
+
+export const font = {
+  display: 'Space Grotesk', // headings and numbers: weight 700 (500 available)
+  body: 'Inter', // everything else: weights 400, 500, 600
+  mono: 'JetBrains Mono', // only the sync key, weight 500
+} as const;
+
+export const type = {
+  screenTitle: { family: 'display', size: 30, weight: 700, letterSpacing: -0.5 },
+  title: { family: 'display', size: 22, weight: 700 }, // sorting screen header
+  section: { family: 'display', size: 20, weight: 700 }, // "Your sets", pile name
+  number: { family: 'display', size: 17, weight: 700 }, // stepper count, quantities (18)
+  cardTitle: { family: 'body', size: 17, weight: 600 },
+  body: { family: 'body', size: 15, weight: 500 },
+  bodySmall: { family: 'body', size: 14, weight: 400 },
+  meta: { family: 'body', size: 13, weight: 400 }, // usually textMuted
+  caption: { family: 'body', size: 12, weight: 500 },
+  micro: { family: 'body', size: 11, weight: 600 }, // stepper status line
+} as const;
+
+export const radius = {
+  pill: 999,
+  card: 18,
+  tile: 16,
+  chip: 16,
+  button: 14,
+  control: 12,
+  small: 10,
+  inner: 8,
+} as const;
+
+export const space = {
+  screenX: 20,
+  screenTop: 60,
+  tight: 4,
+  xs: 6,
+  s: 8,
+  m: 10,
+  l: 12,
+  xl: 14,
+  xxl: 16,
+  section: 18,
+} as const;
+
+export const size = { touch: 44, buttonPrimary: 52, buttonMedium: 48, tabBarBottomInset: 30 } as const;
+
+export const darkTheme = {
+  color: darkPalette as Palette,
+  font,
+  type,
+  radius,
+  space,
+  size,
+};
+
+export type Theme = typeof darkTheme;
+
+export const themes = { dark: darkTheme };

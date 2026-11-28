@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Rummage",
+    "slug": "rummage",
+    "scheme": "rummage",
+    "userInterfaceStyle": "dark",
+    "plugins": ["expo-router"],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "Rummage – Parts Checklist",
+      "shortName": "Rummage",
+      "backgroundColor": "#111214",
+      "themeColor": "#111214"
+    }
+  }
+}
