@@ -64,7 +64,7 @@ Plans:
   5. The chosen storage writes a tap in under 16 ms, loads a 1,500-part set in under 300 ms, and keeps its data across closing the app, rebooting and an app update
 **Open decisions (ask first)**: Which storage option, after the spike results are in. Do not adopt either option before the user picks. If `expo-sqlite` on web wins, COOP/COEP headers are needed on every route (Phase 4 sets them in one Traefik middleware).
 **Notes**: Real-device testing as an installed app needs HTTPS, but staging does not exist until Phase 4. Use a tunnel for the spike, and ask before installing any tooling for it. Check `expo-sqlite` web maturity and header needs as part of the spike. Settings and Shopping list tabs may be placeholders here; their content arrives in Phases 5-7.
-**Plans**: 3/8 plans executed
+**Plans**: 5/8 plans executed
 
 Plans:
 **Wave 1**
@@ -75,8 +75,8 @@ Plans:
 - [x] 02-03-PLAN.md — Spike image: Dockerfile + nginx with COOP/COEP, local header checks; user picks route, hostname and data commit (checkpoint); route setup
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-04-PLAN.md — Sets screen look: ProgressRing, SetCard, empty state, set screen
-- [ ] 02-05-PLAN.md — Storage candidates: Dexie and expo-sqlite spike engines, /spike benchmark, contract, survival and Markdown export
+- [x] 02-04-PLAN.md — Sets screen look: ProgressRing, SetCard, empty state, set screen
+- [x] 02-05-PLAN.md — Storage candidates: Dexie and expo-sqlite spike engines, /spike benchmark, contract, survival and Markdown export
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 02-06-PLAN.md — Spike live: synthetic 1,500-row set and spike data, go-live (human action), device round 1 on iPhone 14 and iPad A16 (human action)
@@ -188,7 +188,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Pipeline MVP | 5/5 | Complete    | 2026-11-28 |
-| 2. App Skeleton and Storage Spike | 3/8 | In Progress | - |
+| 2. App Skeleton and Storage Spike | 5/8 | In Progress | - |
 | 3. Sorting Screen | 0/TBD | Not started | - |
 | 4. Staging Deployment | 0/TBD | Not started | - |
 | 5. PWA and Offline | 0/TBD | Not started | - |

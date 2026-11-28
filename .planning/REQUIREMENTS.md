@@ -25,7 +25,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 - [ ] **APP-02**: All data access goes through `SetsRepository`, `ProgressRepository` and `SyncStateRepository`; platform-specific code lives in `*.web.ts` / `*.native.ts` files
 - [ ] **APP-03**: A storage spike compares `expo-sqlite` on web and Dexie on a real installed iPhone and iPad, records results in `/docs/storage-spike.md`, and the user picks one before it is adopted
 - [ ] **APP-04**: The chosen storage writes a tap in under 16 ms, loads a 1,500-part set in under 300 ms, and keeps data across app close, reboot and app update
-- [ ] **APP-05**: The UI follows `/docs/design/DESIGN.md` with an original look, dark mode first and light mode supported
+- [x] **APP-05**: The UI follows `/docs/design/DESIGN.md` with an original look, dark mode first and light mode supported
 
 ### Sets [Spec Part 2: Screens 1]
 
@@ -142,7 +142,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | APP-02 | Phase 2 | Pending |
 | APP-03 | Phase 2 | Pending |
 | APP-04 | Phase 2 | Pending |
-| APP-05 | Phase 2 | Pending |
+| APP-05 | Phase 2 | Complete |
 | SETS-01 | Phase 2 | Pending |
 | SETS-02 | Phase 3 | Pending |
 | SETS-03 | Phase 2 | Pending |
