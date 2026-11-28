@@ -1,5 +1,5 @@
 # CI for Rummage. This file starts with the /server lint and test gate.
-# Phase 4 (DEPL-05) adds the app lint and web-export jobs here.
+# It also runs the /app lint, unit tests and the web-export smoke test; Phase 4 (DEPL-05) extends it.
 name: CI
 
 # Push runs are for main only. Branches get their run from the pull request,
@@ -56,3 +56,45 @@ jobs:
         run: rustup toolchain install 1.85 --profile minimal
       - name: Check on the declared minimum Rust version
         run: cargo +1.85 check --workspace --all-targets --locked
+
+  # The Expo app: lint, types, unit tests, the static web export and the Playwright smoke
+  # suite, which serves the export plus the golden fixture at /data/v1/.
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    env:
+      RUMMAGE_DATA: fixture
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # actions/setup-node v7.1.0, pinned to its commit.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Export the web app
+        run: npm run export:test
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Playwright
+        run: npm run e2e
+      # actions/upload-artifact v7.0.2, pinned to its commit.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report
+          path: app/playwright-report
+          retention-days: 7

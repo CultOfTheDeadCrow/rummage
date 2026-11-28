@@ -1,6 +1,7 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppText } from '../../components/AppText';
 import { useTheme } from '../../theme/ThemeProvider';
 
 // Inlined at export time. Shows which build is running, so a new deploy is visible on the
@@ -8,7 +9,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 const BUILD_ID = process.env.EXPO_PUBLIC_BUILD_ID ?? 'dev';
 
 export default function SettingsScreen() {
-  const { color, type, space, radius } = useTheme();
+  const { color, space, radius } = useTheme();
   const insets = useSafeAreaInsets();
   const rowStyle = {
     flexDirection: 'row',
@@ -24,16 +25,7 @@ export default function SettingsScreen() {
         paddingTop: Math.max(space.screenTop, insets.top + space.l),
       }}
     >
-      <Text
-        style={{
-          color: color.text,
-          fontSize: type.screenTitle.size,
-          fontWeight: String(type.screenTitle.weight) as '700',
-          letterSpacing: type.screenTitle.letterSpacing,
-        }}
-      >
-        Settings
-      </Text>
+      <AppText variant="screenTitle">Settings</AppText>
       <View
         style={{
           backgroundColor: color.surface,
@@ -43,13 +35,17 @@ export default function SettingsScreen() {
         }}
       >
         <View style={rowStyle}>
-          <Text style={{ color: color.text, fontSize: type.body.size }}>Build</Text>
-          <Text style={{ color: color.textMuted, fontSize: type.body.size }}>{BUILD_ID}</Text>
+          <AppText variant="body">Build</AppText>
+          <AppText variant="body" color="textMuted">
+            {BUILD_ID}
+          </AppText>
         </View>
         <View style={{ height: 1, backgroundColor: color.border }} />
         <View style={rowStyle}>
-          <Text style={{ color: color.text, fontSize: type.body.size }}>Set data</Text>
-          <Text style={{ color: color.textMuted, fontSize: type.body.size }}>Rebrickable</Text>
+          <AppText variant="body">Set data</AppText>
+          <AppText variant="body" color="textMuted">
+            Rebrickable
+          </AppText>
         </View>
       </View>
     </View>

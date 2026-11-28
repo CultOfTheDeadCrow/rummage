@@ -68,7 +68,12 @@ export const space = {
   section: 18,
 } as const;
 
-export const size = { touch: 44, buttonPrimary: 52, buttonMedium: 48, tabBarBottomInset: 30 } as const;
+export const size = {
+  touch: 44,
+  buttonPrimary: 52,
+  buttonMedium: 48,
+  tabBarBottomInset: 30,
+} as const;
 
 export const darkTheme = {
   color: darkPalette as Palette,

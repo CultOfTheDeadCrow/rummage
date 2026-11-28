@@ -1,10 +1,11 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppText } from '../../components/AppText';
 import { useTheme } from '../../theme/ThemeProvider';
 
 export default function ShoppingScreen() {
-  const { color, type, space } = useTheme();
+  const { color, space } = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -15,19 +16,10 @@ export default function ShoppingScreen() {
         paddingTop: Math.max(space.screenTop, insets.top + space.l),
       }}
     >
-      <Text
-        style={{
-          color: color.text,
-          fontSize: type.screenTitle.size,
-          fontWeight: String(type.screenTitle.weight) as '700',
-          letterSpacing: type.screenTitle.letterSpacing,
-        }}
-      >
-        Shopping list
-      </Text>
-      <Text style={{ color: color.textMuted, fontSize: type.bodySmall.size, marginTop: space.l }}>
+      <AppText variant="screenTitle">Shopping list</AppText>
+      <AppText variant="bodySmall" color="textMuted" style={{ marginTop: space.l }}>
         Missing parts from your sets will show up here.
-      </Text>
+      </AppText>
     </View>
   );
 }
