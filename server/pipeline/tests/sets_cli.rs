@@ -323,16 +323,185 @@ fn uses_highest_version() {
     let (_tmp, out) = built();
     let facts = facts();
     let fact = &facts["sets"]["9788325348397-1"];
+    // Version 12 has a lower inventory id than version 11 and sorts below "9" as text.
     assert_eq!(fact["latestVersion"], 12);
     let inventory_id = fact["latestInventoryId"].as_u64().unwrap();
 
     let set = read_json(&out.join("sets/9788325348397-1.json"));
-    // Version 12 has a lower inventory id than version 11 and sorts below "9" as text.
     let own = own_rows(inventory_id, false);
     assert!(!own.is_empty());
+    let built_rows = as_rows(&set, "parts");
     for (key, quantity) in &own {
-        assert_eq!(as_rows(&set, "parts").get(key), Some(quantity), "{key:?}");
+        // The set's own rows of version 12 are in the file; its minifig adds more.
+        assert!(
+            built_rows.get(key).is_some_and(|q| q >= quantity),
+            "{key:?}"
+        );
     }
+    assert_eq!(
+        sum_quantity(&set["parts"]),
+        fact["nonSpareTotal"].as_u64().unwrap(),
+        "version 12 with its minifig expanded"
+    );
+}
+
+#[test]
+fn totals_match_fixture_facts() {
+    let (_tmp, out) = built();
+    let sets = out.join("sets");
+    let index: BTreeMap<String, Value> = read_json(&sets.join("index.json"))
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["setNum"].as_str().unwrap().to_string(), e.clone()))
+        .collect();
+    let facts = facts();
+    let sets_facts = facts["sets"].as_object().unwrap();
+    assert!(sets_facts.len() >= 12);
+    for (set_num, fact) in sets_facts {
+        let file = sets.join(format!("{set_num}.json"));
+        let listed = fact["listed"].as_bool().unwrap();
+        assert_eq!(
+            index.contains_key(set_num),
+            listed,
+            "{set_num}: index entry"
+        );
+        assert_eq!(file.is_file(), listed, "{set_num}: set file");
+        if !listed {
+            continue;
+        }
+        let set = read_json(&file);
+        let non_spare = fact["nonSpareTotal"].as_u64().unwrap();
+        assert_eq!(sum_quantity(&set["parts"]), non_spare, "{set_num}: parts");
+        assert_eq!(
+            sum_quantity(&set["spares"]),
+            fact["spareTotal"].as_u64().unwrap(),
+            "{set_num}: spares"
+        );
+        assert_eq!(
+            index[set_num]["numParts"].as_u64().unwrap(),
+            non_spare,
+            "{set_num}: numParts"
+        );
+        assert_eq!(
+            set["parts"].as_array().unwrap().len() as u64,
+            fact["distinctParts"].as_u64().unwrap(),
+            "{set_num}: distinct parts"
+        );
+        assert_eq!(
+            set["spares"].as_array().unwrap().len() as u64,
+            fact["distinctSpares"].as_u64().unwrap(),
+            "{set_num}: distinct spares"
+        );
+    }
+    // The three golden sets from the plan, and the sets the oracle marks listed, are all there.
+    for golden in ["4535-1", "9788325348397-1", "65415-1"] {
+        assert!(index.contains_key(golden), "{golden} must be listed");
+    }
+    assert_eq!(index["4535-1"]["numParts"], 770);
+    assert_eq!(index["65415-1"]["numParts"], 54);
+}
+
+#[test]
+fn no_fig_files() {
+    let (_tmp, out) = built();
+    let names: Vec<String> = fs::read_dir(out.join("sets"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(names.iter().all(|n| !n.starts_with("fig-")), "{names:?}");
+    let index = read_json(&out.join("sets/index.json"));
+    assert!(
+        index
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| !e["setNum"].as_str().unwrap().starts_with("fig-"))
+    );
+}
+
+#[test]
+fn empty_set_not_listed() {
+    let (_tmp, out) = built();
+    assert!(!out.join("sets/022-2.json").exists());
+    let index = read_json(&out.join("sets/index.json"));
+    assert!(
+        index
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["setNum"] != "022-2")
+    );
+}
+
+/// Copies the fixture, lets `edit` change it, and runs the build; returns the
+/// output of the run and the folder it wrote to (which may not exist).
+fn build_edited(edit: impl FnOnce(&Path)) -> (tempfile::TempDir, Output, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    edit(&input);
+    let output = tmp.path().join("out/v1");
+    let result = run_build(&input, &output);
+    (tmp, result, output)
+}
+
+fn replace_in(file: &Path, from: &str, to: &str) {
+    let text = fs::read_to_string(file).unwrap();
+    assert!(text.contains(from), "{from} not in {}", file.display());
+    fs::write(file, text.replace(from, to)).unwrap();
+}
+
+#[test]
+fn unsafe_set_number_fails_before_writing() {
+    let (_tmp, result, output) = build_edited(|input| {
+        replace_in(&input.join("sets.csv"), "1403-1,", "../1403-1,");
+        replace_in(&input.join("inventories.csv"), ",1403-1", ",../1403-1");
+    });
+    assert_eq!(result.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("../1403-1"), "{stderr}");
+    assert!(!output.exists(), "nothing may be written");
+}
+
+#[test]
+fn dangling_minifig_fails_naming_set_and_key() {
+    let (_tmp, result, output) = build_edited(|input| {
+        // Drop the inventory of one minifig that 4535-1 reaches.
+        let path = input.join("inventories.csv");
+        let text = fs::read_to_string(&path).unwrap();
+        let kept: Vec<&str> = text
+            .lines()
+            .filter(|l| !l.ends_with(",fig-000253"))
+            .collect();
+        assert!(kept.len() < text.lines().count());
+        fs::write(&path, kept.join("\r\n") + "\r\n").unwrap();
+    });
+    assert_eq!(result.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("4186875-1") && stderr.contains("fig-000253"),
+        "{stderr}"
+    );
+    assert!(!output.exists());
+}
+
+#[test]
+fn foreign_image_host_fails_the_run() {
+    let (_tmp, result, output) = build_edited(|input| {
+        replace_in(
+            &input.join("sets.csv"),
+            "https://cdn.rebrickable.com/media/sets/1403-1.jpg",
+            "https://example.com/1403-1.jpg",
+        );
+    });
+    assert_eq!(result.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("https://example.com/1403-1.jpg"),
+        "{stderr}"
+    );
+    assert!(!output.exists());
 }
 
 #[test]

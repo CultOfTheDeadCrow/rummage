@@ -121,12 +121,63 @@ fn add_own_rows(
     Ok(())
 }
 
-/// The merged part rows of a set's highest inventory. A set without any
-/// inventory gives an empty result, not an error (D-05).
+fn set_of(t: &Tables, inv: u32) -> String {
+    t.inv_set
+        .get(&inv)
+        .cloned()
+        .unwrap_or_else(|| format!("inventory {inv}"))
+}
+
+/// Adds inventory `inv` times `mult` and everything it reaches. `path` holds
+/// the inventories being expanded right now, so meeting one again is a cycle;
+/// the same sub-set reached twice by different routes is not.
+fn expand_inv(
+    t: &Tables,
+    root: &str,
+    inv: u32,
+    mult: u32,
+    out: &mut Expanded,
+    path: &mut Vec<u32>,
+) -> Result<(), PipelineError> {
+    if path.contains(&inv) {
+        let names: Vec<String> = path
+            .iter()
+            .chain(std::iter::once(&inv))
+            .map(|id| set_of(t, *id))
+            .collect();
+        return Err(PipelineError::InventoryCycle {
+            set: root.to_string(),
+            path: names.join(" -> "),
+        });
+    }
+    path.push(inv);
+    add_own_rows(t, root, inv, mult, out)?;
+    // Minifigs, then sub-sets; both multiply by their quantity. Spare rows found
+    // inside them fold into the set's spares (decision A3).
+    for refs in [t.inv_figs.get(&inv), t.inv_subsets.get(&inv)] {
+        for r in refs.into_iter().flatten() {
+            let child = latest_inventory(t, &r.target).ok_or_else(|| {
+                // Decision A4: a reference without an inventory is a hard error.
+                PipelineError::DanglingInventory {
+                    set: set_of(t, inv),
+                    missing: r.target.clone(),
+                }
+            })?;
+            let child_mult = mult.checked_mul(r.quantity).ok_or_else(|| overflow(root))?;
+            expand_inv(t, root, child, child_mult, out, path)?;
+        }
+    }
+    path.pop();
+    Ok(())
+}
+
+/// The merged part rows of a set's highest inventory, minifigs and sub-sets
+/// included (PIPE-02, PIPE-03, PIPE-04). A set without any inventory gives an
+/// empty result, not an error (D-05).
 pub fn expand(t: &Tables, set_num: &str) -> Result<Expanded, PipelineError> {
     let mut out = Expanded::default();
     if let Some(inv) = latest_inventory(t, set_num) {
-        add_own_rows(t, set_num, inv, 1, &mut out)?;
+        expand_inv(t, set_num, inv, 1, &mut out, &mut Vec::new())?;
     }
     Ok(out)
 }
@@ -136,7 +187,13 @@ pub fn expand(t: &Tables, set_num: &str) -> Result<Expanded, PipelineError> {
 /// only spares is not listed and is not an error. Single minifigs are not in
 /// `sets.csv`, so they are never listed (D-06).
 pub fn listed(t: &Tables) -> Result<Vec<usize>, PipelineError> {
-    Ok((0..t.sets.len()).collect())
+    let mut indices = Vec::new();
+    for (i, set) in t.sets.iter().enumerate() {
+        if expand(t, &set.set_num)?.parts_total() > 0 {
+            indices.push(i);
+        }
+    }
+    Ok(indices)
 }
 
 #[cfg(test)]

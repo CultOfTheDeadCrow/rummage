@@ -17,7 +17,7 @@ pub mod swap;
 pub mod tables;
 
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
 
@@ -115,7 +115,25 @@ fn data_file(opts: &BuildOptions, name: &str, built_in: &str) -> Result<String, 
 pub fn validate_set_numbers<'a>(
     set_nums: impl IntoIterator<Item = &'a str>,
 ) -> Result<(), PipelineError> {
-    let _ = set_nums;
+    let mut seen: BTreeMap<String, &'a str> = BTreeMap::new();
+    for set_num in set_nums {
+        let b = set_num.as_bytes();
+        let valid = (1..=64).contains(&b.len())
+            && b[0].is_ascii_alphanumeric()
+            && b.iter()
+                .all(|c| c.is_ascii_alphanumeric() || *c == b'.' || *c == b'-');
+        if !valid {
+            return Err(PipelineError::InvalidSetNum {
+                set: set_num.to_string(),
+            });
+        }
+        if let Some(first) = seen.insert(set_num.to_ascii_lowercase(), set_num) {
+            return Err(PipelineError::SetNumCaseCollision {
+                first: first.to_string(),
+                second: set_num.to_string(),
+            });
+        }
+    }
     Ok(())
 }
 
@@ -140,6 +158,12 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
     let (tables, table_warnings) = tables::load_tables(&opts.input)?;
     warnings.extend(table_warnings);
     let category_ids: BTreeSet<u32> = cats.iter().map(|(id, _)| *id).collect();
+
+    // Which sets are listed (D-05) and whether their numbers are safe file names
+    // (T-01-07). Expanding here also surfaces cycles and dangling references
+    // before anything is written.
+    let listed = inventory::listed(&tables)?;
+    validate_set_numbers(listed.iter().map(|i| tables.sets[*i].set_num.as_str()))?;
 
     // (b) Data version.
     let data_version = resolve_data_version(opts)?;
@@ -196,13 +220,10 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
     let mut files_written = 3usize;
     let mut index: Vec<output::IndexEntry> = Vec::new();
     let mut largest_set: Option<(String, u64)> = None;
-    for set in &tables.sets {
+    for i in &listed {
+        let set = &tables.sets[*i];
         let exp = inventory::expand(&tables, &set.set_num)?;
         let num_parts = exp.parts_total();
-        if num_parts == 0 {
-            // D-05: no inventory, or nothing but spares: not listed, no file.
-            continue;
-        }
         let file = assemble::assemble_set(set, &exp, &lookup)?;
         let bytes = output::write_json(tmp.path(), &format!("sets/{}.json", set.set_num), &file)?;
         bytes_written += bytes;
