@@ -64,6 +64,12 @@ Everything is downloaded into a sibling folder `.dumps.tmp-<pid>` and swapped in
 only when all nine files and `DATA_VERSION` are complete. A failed fetch (network
 error, cut-off or corrupt gzip file) leaves the old dumps untouched.
 
+Each unpacked file is also checked before the swap: it must be at least a
+minimum size (about a tenth of the real size), carry every column `build` reads,
+have a data row and stay under 1 GiB. A response that fails any of these (an empty
+or error-page download, say) is an error and the old dumps are kept. A zero-byte
+file in `<dir>` never counts as fresh for the once-a-day guard.
+
 `fetch` replaces `<dir>` as a whole, so it refuses a non-empty `<dir>` that holds
 anything other than the nine `.csv` files and `DATA_VERSION`. An absent or empty
 folder is fine.

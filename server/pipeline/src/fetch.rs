@@ -33,12 +33,56 @@ pub const FILES: [&str; 9] = [
     "elements",
 ];
 
+/// Most bytes one dump may unpack to. The biggest, inventory_parts, is about
+/// 135 MB. The cap stops a hostile or broken response from filling the disk.
+pub const MAX_UNPACKED: u64 = 1 << 30;
+
+/// Per dump: the header columns `build` reads and a floor on the unpacked size.
+/// The floors are roughly a tenth of the real sizes (2026-11), so a truncated
+/// or near-empty download is refused while normal growth never trips them.
+const DUMP_CHECKS: [(&str, &[&str], u64); 9] = [
+    ("sets", &["set_num", "name", "year", "img_url"], 250_000),
+    ("inventories", &["id", "version", "set_num"], 80_000),
+    (
+        "inventory_parts",
+        &[
+            "inventory_id",
+            "part_num",
+            "color_id",
+            "quantity",
+            "is_spare",
+            "img_url",
+        ],
+        10_000_000,
+    ),
+    (
+        "inventory_minifigs",
+        &["inventory_id", "fig_num", "quantity"],
+        40_000,
+    ),
+    (
+        "inventory_sets",
+        &["inventory_id", "set_num", "quantity"],
+        8_000,
+    ),
+    ("parts", &["part_num", "name", "part_cat_id"], 500_000),
+    ("part_categories", &["id", "name"], 500),
+    ("colors", &["id", "name", "rgb", "is_trans"], 4_000),
+    ("elements", &["element_id", "part_num", "color_id"], 250_000),
+];
+
 #[derive(Debug, thiserror::Error)]
 pub enum FetchError {
     #[error("{file}.csv.gz: download failed ({msg})")]
     Http { file: String, msg: String },
     #[error("{file}.csv.gz: not a complete gzip file ({msg})")]
     Gzip { file: String, msg: String },
+    #[error("{file}.csv.gz: unpacks to more than {limit} bytes; refusing to write it")]
+    TooLarge { file: String, limit: u64 },
+    #[error(
+        "{file}.csv.gz: the download does not look like the real dump ({msg}); the existing dumps were kept"
+    )]
+    Implausible { file: String, msg: String },
     #[error("{path}: {source}")]
     Io {
         path: String,
@@ -131,7 +175,9 @@ pub fn run(opts: &FetchOptions) -> Result<FetchReport, FetchError> {
         // The body is streamed through a reader. `read_to_vec` and
         // `read_to_string` stop at 10 MB, and inventory_parts.csv.gz is 14 MB.
         let reader = response.into_body().into_reader();
-        let bytes = gunzip_to_file(reader, &tmp.path().join(format!("{name}.csv")), name)?;
+        let path = tmp.path().join(format!("{name}.csv"));
+        let bytes = gunzip_to_file(reader, &path, name, MAX_UNPACKED)?;
+        check_dump(&path, name, bytes)?;
         lines.push(format!("fetch: {name}.csv {bytes} bytes"));
     }
 
@@ -154,7 +200,13 @@ pub fn run(opts: &FetchOptions) -> Result<FetchReport, FetchError> {
 
 /// Unpacks a gzip stream into `path` without holding it in memory. A decoder
 /// error, which includes the CRC check at the end of the stream, is `Gzip`.
-pub fn gunzip_to_file(reader: impl Read, path: &Path, file: &str) -> Result<u64, FetchError> {
+/// More than `limit` unpacked bytes is `TooLarge`.
+pub fn gunzip_to_file(
+    reader: impl Read,
+    path: &Path,
+    file: &str,
+    limit: u64,
+) -> Result<u64, FetchError> {
     let mut decoder = flate2::read::GzDecoder::new(reader);
     let out = File::create(path).map_err(|e| FetchError::io(path, e))?;
     let mut out = BufWriter::new(out);
@@ -168,12 +220,51 @@ pub fn gunzip_to_file(reader: impl Read, path: &Path, file: &str) -> Result<u64,
         if n == 0 {
             break;
         }
+        total += n as u64;
+        if total > limit {
+            return Err(FetchError::TooLarge {
+                file: file.to_string(),
+                limit,
+            });
+        }
         out.write_all(&buf[..n])
             .map_err(|e| FetchError::io(path, e))?;
-        total += n as u64;
     }
     out.flush().map_err(|e| FetchError::io(path, e))?;
     Ok(total)
+}
+
+/// A complete gzip stream can still hold nothing useful, such as zero bytes or an
+/// error page. Requires the unpacked file to be at least the floor for its dump,
+/// to carry every column `build` reads, and to have a data row.
+fn check_dump(path: &Path, file: &str, bytes: u64) -> Result<(), FetchError> {
+    let bad = |msg: String| FetchError::Implausible {
+        file: file.to_string(),
+        msg,
+    };
+    let Some((_, columns, floor)) = DUMP_CHECKS.iter().find(|(name, _, _)| *name == file) else {
+        return Err(bad("no checks defined for this file".to_string()));
+    };
+    if bytes == 0 {
+        return Err(bad("it unpacks to an empty file".to_string()));
+    }
+    if bytes < *floor {
+        return Err(bad(format!(
+            "it unpacks to only {bytes} bytes; at least {floor} are expected"
+        )));
+    }
+    let mut reader = csv::Reader::from_path(path).map_err(|e| bad(e.to_string()))?;
+    let headers = reader.headers().map_err(|e| bad(e.to_string()))?.clone();
+    for column in *columns {
+        if !headers.iter().any(|h| h == *column) {
+            return Err(bad(format!("the header has no `{column}` column")));
+        }
+    }
+    match reader.records().next() {
+        Some(Ok(_)) => Ok(()),
+        Some(Err(e)) => Err(bad(e.to_string())),
+        None => Err(bad("it has a header but no data rows".to_string())),
+    }
 }
 
 /// The newest `Last-Modified` date as YYYY-MM-DD; today's UTC date when no
@@ -188,14 +279,17 @@ pub fn newest_version(last_modified: &[String], now_unix: i64) -> String {
 
 /// Downloads are allowed at most once a day (Rebrickable: "You may automate
 /// downloading these archives at most once a day"). True when all nine files
-/// and DATA_VERSION are present and every file is less than 24 hours old.
+/// and DATA_VERSION are present and every file is non-empty and less than 24
+/// hours old.
 pub fn should_skip(now: SystemTime, dir: &Path) -> bool {
     let files: Vec<Option<SystemTime>> = FILES
         .iter()
         .map(|name| {
+            // An empty file is never fresh: it is what a bad download leaves behind.
             fs::metadata(dir.join(format!("{name}.csv")))
-                .and_then(|m| m.modified())
                 .ok()
+                .filter(|m| m.len() > 0)
+                .and_then(|m| m.modified().ok())
         })
         .collect();
     fresh_enough(&files, dir.join("DATA_VERSION").is_file(), now)
@@ -280,7 +374,8 @@ mod tests {
     fn populated_dir(age: Duration) -> tempfile::TempDir {
         let tmp = tempfile::tempdir().unwrap();
         for name in FILES {
-            let f = File::create(tmp.path().join(format!("{name}.csv"))).unwrap();
+            let mut f = File::create(tmp.path().join(format!("{name}.csv"))).unwrap();
+            f.write_all(b"id\r\n1\r\n").unwrap();
             f.set_modified(now() - age).unwrap();
         }
         fs::write(tmp.path().join("DATA_VERSION"), "2026-11-28\n").unwrap();
@@ -372,7 +467,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("x.csv");
         let original = b"a,b\r\n1,2\r\n".repeat(1000);
-        let n = gunzip_to_file(&gz(&original)[..], &path, "x").unwrap();
+        let n = gunzip_to_file(&gz(&original)[..], &path, "x", MAX_UNPACKED).unwrap();
         assert_eq!(n, original.len() as u64);
         assert_eq!(fs::read(&path).unwrap(), original);
     }
@@ -382,7 +477,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let packed = gz(&b"a,b\r\n1,2\r\n".repeat(5000));
         let cut = &packed[..packed.len() / 2];
-        let err = gunzip_to_file(cut, &tmp.path().join("x.csv"), "x").unwrap_err();
+        let err = gunzip_to_file(cut, &tmp.path().join("x.csv"), "x", MAX_UNPACKED).unwrap_err();
         assert!(
             matches!(err, FetchError::Gzip { ref file, .. } if file == "x"),
             "{err}"
@@ -416,5 +511,77 @@ mod tests {
             "{err}"
         );
         assert!(dir.join("readme.md").is_file() && dir.join("app").is_dir());
+    }
+
+    #[test]
+    fn an_empty_file_is_never_fresh() {
+        let tmp = populated_dir(Duration::from_secs(60));
+        assert!(should_skip(now(), tmp.path()));
+        File::create(tmp.path().join("parts.csv")).unwrap();
+        assert!(!should_skip(now(), tmp.path()));
+    }
+
+    #[test]
+    fn dump_checks_cover_every_file_in_order() {
+        let names: Vec<&str> = DUMP_CHECKS.iter().map(|(n, _, _)| *n).collect();
+        assert_eq!(names, FILES);
+    }
+
+    #[test]
+    fn gunzip_of_an_empty_stream_is_ok_zero_but_check_dump_refuses_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("parts.csv");
+        let n = gunzip_to_file(&gz(b"")[..], &path, "parts", MAX_UNPACKED).unwrap();
+        assert_eq!(n, 0);
+        let err = check_dump(&path, "parts", n).unwrap_err();
+        assert!(
+            matches!(err, FetchError::Implausible { ref msg, .. } if msg.contains("empty")),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn check_dump_refuses_small_headerless_and_rowless_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("part_categories.csv");
+        let floor = 500usize;
+        let check = |text: &str| {
+            fs::write(&path, text).unwrap();
+            check_dump(&path, "part_categories", text.len() as u64)
+        };
+        let message = |r: Result<(), FetchError>| match r.unwrap_err() {
+            FetchError::Implausible { msg, .. } => msg,
+            other => panic!("{other}"),
+        };
+
+        assert!(message(check("id,name\r\n1,Baseplates\r\n")).contains("only"));
+
+        let pad = "x".repeat(floor);
+        let html = format!("<html><body>{pad}</body></html>\r\n<p>x</p>");
+        assert!(message(check(&html)).contains("no `id` column"));
+
+        let header_only = format!("id,name,{pad}\r\n");
+        assert!(message(check(&header_only)).contains("no data rows"));
+
+        let rows = format!("id,name\r\n1,{pad}\r\n");
+        assert!(check(&rows).is_ok());
+    }
+
+    #[test]
+    fn gunzip_stops_at_the_size_cap() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("x.csv");
+        let big = vec![b'a'; 1_000_000];
+        let err = gunzip_to_file(&gz(&big)[..], &path, "x", 100_000).unwrap_err();
+        assert!(
+            matches!(err, FetchError::TooLarge { ref file, limit } if file == "x" && limit == 100_000),
+            "{err}"
+        );
+        assert!(fs::metadata(&path).unwrap().len() <= 100_000);
+        // Exactly at the cap is allowed.
+        assert_eq!(
+            gunzip_to_file(&gz(&big[..100_000])[..], &path, "x", 100_000).unwrap(),
+            100_000
+        );
     }
 }
