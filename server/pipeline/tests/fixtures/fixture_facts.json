@@ -1,0 +1,228 @@
+{
+  "chosenSets": [
+    "4535-1",
+    "9788325348397-1",
+    "65415-1",
+    "022-2",
+    "1403-1"
+  ],
+  "closure": [
+    "022-2",
+    "1403-1",
+    "4186868-1",
+    "4186870-1",
+    "4186872-1",
+    "4186874-1",
+    "4186875-1",
+    "4535-1",
+    "65415-1",
+    "8608-1",
+    "8611-1",
+    "9788325348397-1",
+    "fig-000253",
+    "fig-001818",
+    "fig-002131",
+    "fig-002148",
+    "fig-004780",
+    "fig-004786",
+    "fig-004787",
+    "fig-004788",
+    "fig-006174",
+    "fig-006190",
+    "fig-010515",
+    "fig-011221",
+    "fig-011356",
+    "fig-011746",
+    "fig-013100",
+    "fig-013195"
+  ],
+  "dataVersion": "2026-11-28",
+  "rulesCovered": {
+    "all-parts-via-subsets": true,
+    "duplicate-merge": true,
+    "empty-set": true,
+    "fig-inventory": true,
+    "finish-colour": true,
+    "minifigs": true,
+    "multi-element-ids": true,
+    "multiple-versions": true,
+    "null-element-id": true,
+    "null-img-url": true,
+    "spare-and-nonspare-same-key": true,
+    "spares": true,
+    "sub-sets": true,
+    "transparent-colour": true,
+    "version-text-trap": true
+  },
+  "sets": {
+    "022-2": {
+      "distinctParts": 0,
+      "distinctSpares": 0,
+      "latestInventoryId": 205121,
+      "latestVersion": 1,
+      "listed": false,
+      "nonSpareTotal": 0,
+      "ownNonSpareTotal": 0,
+      "spareTotal": 0,
+      "versions": [
+        1
+      ]
+    },
+    "1403-1": {
+      "distinctParts": 3,
+      "distinctSpares": 0,
+      "latestInventoryId": 26615,
+      "latestVersion": 1,
+      "listed": true,
+      "nonSpareTotal": 3,
+      "ownNonSpareTotal": 3,
+      "spareTotal": 0,
+      "versions": [
+        1
+      ]
+    },
+    "4186868-1": {
+      "distinctParts": 58,
+      "distinctSpares": 3,
+      "latestInventoryId": 10157,
+      "latestVersion": 1,
+      "listed": true,
+      "nonSpareTotal": 204,
+      "ownNonSpareTotal": 204,
+      "spareTotal": 3,
+      "versions": [
+        1
+      ]
+    },
+    "4186870-1": {
+      "distinctParts": 26,
+      "distinctSpares": 0,
+      "latestInventoryId": 2159,
+      "latestVersion": 1,
+      "listed": true,
+      "nonSpareTotal": 121,
+      "ownNonSpareTotal": 121,
+      "spareTotal": 0,
+      "versions": [
+        1
+      ]
+    },
+    "4186872-1": {
+      "distinctParts": 39,
+      "distinctSpares": 3,
+      "latestInventoryId": 2905,
+      "latestVersion": 1,
+      "listed": true,
+      "nonSpareTotal": 194,
+      "ownNonSpareTotal": 194,
+      "spareTotal": 3,
+      "versions": [
+        1
+      ]
+    },
+    "4186874-1": {
+      "distinctParts": 52,
+      "distinctSpares": 3,
+      "latestInventoryId": 1907,
+      "latestVersion": 1,
+      "listed": true,
+      "nonSpareTotal": 170,
+      "ownNonSpareTotal": 170,
+      "spareTotal": 3,
+      "versions": [
+        1
+      ]
+    },
+    "4186875-1": {
+      "distinctParts": 37,
+      "distinctSpares": 1,
+      "latestInventoryId": 6542,
+      "latestVersion": 1,
+      "listed": true,
+      "nonSpareTotal": 47,
+      "ownNonSpareTotal": 26,
+      "spareTotal": 1,
+      "versions": [
+        1
+      ]
+    },
+    "4535-1": {
+      "distinctParts": 167,
+      "distinctSpares": 6,
+      "latestInventoryId": 87431,
+      "latestVersion": 2,
+      "listed": true,
+      "nonSpareTotal": 770,
+      "ownNonSpareTotal": 34,
+      "spareTotal": 10,
+      "versions": [
+        1,
+        2
+      ]
+    },
+    "65415-1": {
+      "distinctParts": 18,
+      "distinctSpares": 3,
+      "latestInventoryId": 178584,
+      "latestVersion": 1,
+      "listed": true,
+      "nonSpareTotal": 54,
+      "ownNonSpareTotal": 0,
+      "spareTotal": 3,
+      "versions": [
+        1
+      ]
+    },
+    "8608-1": {
+      "distinctParts": 13,
+      "distinctSpares": 0,
+      "latestInventoryId": 7177,
+      "latestVersion": 1,
+      "listed": true,
+      "nonSpareTotal": 27,
+      "ownNonSpareTotal": 27,
+      "spareTotal": 0,
+      "versions": [
+        1
+      ]
+    },
+    "8611-1": {
+      "distinctParts": 13,
+      "distinctSpares": 3,
+      "latestInventoryId": 6856,
+      "latestVersion": 1,
+      "listed": true,
+      "nonSpareTotal": 27,
+      "ownNonSpareTotal": 27,
+      "spareTotal": 3,
+      "versions": [
+        1
+      ]
+    },
+    "9788325348397-1": {
+      "distinctParts": 8,
+      "distinctSpares": 1,
+      "latestInventoryId": 369259,
+      "latestVersion": 12,
+      "listed": true,
+      "nonSpareTotal": 8,
+      "ownNonSpareTotal": 4,
+      "spareTotal": 1,
+      "versions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    }
+  },
+  "subsetSpares": "fold"
+}
