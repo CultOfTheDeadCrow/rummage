@@ -415,7 +415,9 @@ Document:
 
 One Hetzner server and one domain.
 
-**Reverse proxy: probably Traefik.** The existing server setup most likely already runs Traefik. **Check this first** (milestone 4) and fit into the setup that's there: don't install a second edge proxy. If it turns out not to be Traefik, adapt this section and ask.
+**The server already exists and is managed from a separate repo, `~/Coding/hetzner-deployment`.** It is the single source of truth for what runs on the VPS (Hetzner CX22, Ubuntu 24.04, Podman). Fit into it, following its `docs/ONBOARDING-NEW-APP.md`; don't install a second edge proxy.
+
+**Reverse proxy: Traefik v3** (verified: `hetzner-deployment/compose/edge.yml`). It owns ports 80/443, gets certificates through the `letsencrypt` ACME resolver, and routes containers that join the shared `edge` network and opt in with `traefik.enable=true` labels. Uptime Kuma monitoring and restic backups to Cloudflare R2 also already run there. Other apps use subdomains of `infinite-sidequests.dev`.
 
 Split of responsibilities:
 
@@ -441,12 +443,14 @@ Routes:
 - TLS through Traefik's existing ACME setup.
 - If the storage spike decides it, set the COOP/COEP headers in a Traefik middleware, in one place for all routes.
 - The staging and production routers are separate Traefik routers with their own host rules.
-- **GitHub Actions:**
+- **Deploy flow (from `hetzner-deployment`):** this repo never SSHes into the server or rsyncs to it, and holds no deploy credentials. Its CI builds container images, pushes them to GHCR (`:latest` and `:sha-<short>`), and calls the infra repo's reusable workflow `.github/workflows/build-and-deploy.yml` (secret: a scoped `INFRA_DISPATCH_TOKEN`). That dispatches `{service, tag}`, and the infra repo pulls and restarts the service. Rollback is a re-dispatch with an older `sha-` tag.
+- **In `hetzner-deployment`:** a `compose/rummage.yml` stack with its own bridge network, the web and sync containers joining `edge` with Traefik labels (catch-all web router at priority 1, a higher-priority `PathPrefix(/api)` router for sync), `secrets/rummage_*.txt.example` templates, DNS, the Makefile `STACK` entry, Uptime Kuma monitors (the public HTTPS check plus `/api/v1/health`), and the sync SQLite backups plugged into the existing restic setup.
+- **GitHub Actions (this repo):**
   - **CI** on every push: lint and tests for the app and `/server`, and a build of the web export.
-  - **Nightly:** download the dumps, run the pipeline, rsync `/out` to the server. If the pipeline fails, the old data stays in place.
-  - **Deploy** on push to `main`: copy the web build to the server, then build and restart the sync container.
+  - **Nightly:** download the dumps, run the pipeline, and publish the output through the image flow. **Decide in milestone 4** where the data lives (for example a data image rebuilt nightly and dispatched, or a volume). If the pipeline fails, the old data stays in place.
+  - **Deploy** on push to `main`: build the web image (and the sync image once it exists), push to GHCR, and dispatch the deploy.
 - **Staging:** a second subdomain on the same server, used for testing on real devices.
-- Write operations notes (deploy, backup restore, rotating logs) to `/docs/operations.md`.
+- Write operations notes (deploy, backup restore, rotating logs) to `/docs/operations.md`; link to the infra repo's runbooks rather than repeating them.
 
 ## Constraints and conventions
 
@@ -472,7 +476,7 @@ Routes:
 1. **Pipeline MVP:** the CLI builds `families.json`, `categories.json`, `sets/index.json` and the set files from local CSVs, with golden tests.
 2. **App skeleton + storage spike:** Expo Router tabs, web export running, repository interfaces, the spike comparing `expo-sqlite` web and Dexie (results in `/docs/storage-spike.md`, **then ask which to use**), add a set from a local fixture JSON.
 3. **Sorting screen:** pile rail, pile view with "Hide found", tiles with steppers, "Next pile" footer, responsive grid.
-4. **Staging deployment:** check the existing reverse-proxy setup (probably Traefik) and fit into it. Then the web container (nginx) with all routes behind it, HTTPS, nightly pipeline, deploy workflow. Needed for testing on real devices.
+4. **Staging deployment:** onboard Rummage into `hetzner-deployment` (Traefik). Then the web container (nginx) with all routes behind it, HTTPS, nightly pipeline, and the image-based deploy workflow. Needed for testing on real devices.
 5. **PWA and offline:** manifest, service worker, image prefetch when a set is added, `persist()`, install banner. Tested on a real iPhone and iPad as installed apps in airplane mode, including after a reboot.
 6. **Sync:** the Rust service with tests, the client sync with key handling, the Settings screen. Tested: restore on a freshly installed app with the key, and iPhone ↔ iPad.
 7. **Shopping list:** per-set switches, grouping by color family, merging across sets, BrickLink XML and CSV export via Web Share.
@@ -484,5 +488,6 @@ Ask before deciding these:
 
 - Which storage option, after the spike in milestone 2?
 - Should native builds get sync too, once they exist?
-- Which domain? (The name Rummage is decided for now. The domain isn't yet.)
-- Is the existing reverse proxy on the server Traefik? Check it, and ask if not.
+- Which domain? (The name Rummage is decided for now. The domain isn't yet; `rummage.infinite-sidequests.dev` would match the other apps.)
+- Where does the nightly pipeline output live in the image-based deploy flow?
+- ~~Is the existing reverse proxy on the server Traefik?~~ Yes, Traefik v3 (see Part 4).

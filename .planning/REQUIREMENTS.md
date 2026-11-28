@@ -50,13 +50,13 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 
 ### Deployment [Spec Part 4]
 
-- [ ] **DEPL-01**: The server's existing reverse proxy is checked and the app fits into it (Traefik expected; the user is asked if it's something else)
+- [ ] **DEPL-01**: The app fits into the server's existing reverse proxy without a second edge proxy (verified as Traefik v3.7 with a `letsencrypt` resolver and a shared `edge` network), with a `compose/rummage.yml` stack added in the `hetzner-deployment` repo
 - [ ] **DEPL-02**: An nginx web container serves the app (SPA fallback, long cache on hashed bundles, `no-cache` on `index.html`, manifest and service worker) and `/data/v1/` (long cache on set files, short on `meta.json`, gzip/brotli)
 - [ ] **DEPL-03**: `/img/` is a caching proxy to the Rebrickable image CDN if their terms allow it; otherwise the pipeline downloads the needed images and serves them as static files
-- [ ] **DEPL-04**: Staging runs on its own subdomain over HTTPS through the existing ACME setup, with separate staging and production routers
+- [ ] **DEPL-04**: Staging runs on its own subdomain over HTTPS through the existing ACME resolver, with separate staging and production routers and an Uptime Kuma monitor
 - [ ] **DEPL-05**: CI runs lint (ESLint + Prettier, clippy + rustfmt) and tests for app and server plus a web-export build on every push
-- [ ] **DEPL-06**: A nightly workflow downloads the dumps, runs the pipeline and rsyncs the output; on failure the old data stays in place
-- [ ] **DEPL-07**: Pushing to `main` deploys the web build and rebuilds and restarts the sync container
+- [ ] **DEPL-06**: A nightly workflow downloads the dumps, runs the pipeline and publishes the output through the image-based deploy flow (no rsync); on failure the old data stays in place
+- [ ] **DEPL-07**: Pushing to `main` builds the web image (and the sync image once it exists), pushes to GHCR and dispatches the deploy through the `hetzner-deployment` reusable workflow; this repo never uses SSH or rsync
 - [ ] **DEPL-08**: `/docs/operations.md` documents deploy, backup restore and log rotation
 
 ### Offline / PWA [Spec Part 2: Offline]
@@ -80,7 +80,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 - [ ] **SYNC-08**: The client syncs on start, about 5 s after the last change, when going to the background (`keepalive`) and when coming back online; being offline is not an error; Settings shows last synced time and last error
 - [ ] **SYNC-09**: The service validates input strictly (`deny_unknown_fields`, 512 KB body limit, limits on sets and parts, set-number format) and rate-limits new-key PUTs and failed GETs per IP
 - [ ] **SYNC-10**: The key and `Authorization` header are never logged (only the first 8 characters of the key hash), including in Traefik and nginx access logs; only the SHA-256 key hash is stored; the service is reachable only through the proxy on the internal network
-- [ ] **SYNC-11**: Documents unused for 18 months are deleted daily, and a nightly `VACUUM INTO` backup keeps 14 days
+- [ ] **SYNC-11**: Documents unused for 18 months are deleted daily, and a nightly `VACUUM INTO` backup keeps 14 days and is picked up by the existing restic backup to Cloudflare R2
 - [ ] **SYNC-12**: Integration tests cover create, merge, unknown key, oversized body, unknown fields and rate limit; restore on a freshly installed app and iPhone ↔ iPad sync are verified on devices
 
 ### Settings [Spec Part 2: Screens 4]
@@ -129,12 +129,76 @@ Which phases cover which requirements. Filled in during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| PIPE-01 | Phase 1 | Pending |
+| PIPE-02 | Phase 1 | Pending |
+| PIPE-03 | Phase 1 | Pending |
+| PIPE-04 | Phase 1 | Pending |
+| PIPE-05 | Phase 1 | Pending |
+| PIPE-06 | Phase 1 | Pending |
+| PIPE-07 | Phase 1 | Pending |
+| PIPE-08 | Phase 1 | Pending |
+| PIPE-09 | Phase 1 | Pending |
+| APP-01 | Phase 2 | Pending |
+| APP-02 | Phase 2 | Pending |
+| APP-03 | Phase 2 | Pending |
+| APP-04 | Phase 2 | Pending |
+| APP-05 | Phase 2 | Pending |
+| SETS-01 | Phase 2 | Pending |
+| SETS-02 | Phase 3 | Pending |
+| SETS-03 | Phase 2 | Pending |
+| SETS-04 | Phase 5 | Pending |
+| SETS-05 | Phase 5 | Pending |
+| SORT-01 | Phase 3 | Pending |
+| SORT-02 | Phase 3 | Pending |
+| SORT-03 | Phase 3 | Pending |
+| SORT-04 | Phase 3 | Pending |
+| SORT-05 | Phase 3 | Pending |
+| SORT-06 | Phase 3 | Pending |
+| SORT-07 | Phase 3 | Pending |
+| SORT-08 | Phase 3 | Pending |
+| SORT-09 | Phase 3 | Pending |
+| SORT-10 | Phase 3 | Pending |
+| DEPL-01 | Phase 4 | Pending |
+| DEPL-02 | Phase 4 | Pending |
+| DEPL-03 | Phase 4 | Pending |
+| DEPL-04 | Phase 4 | Pending |
+| DEPL-05 | Phase 4 | Pending |
+| DEPL-06 | Phase 4 | Pending |
+| DEPL-07 | Phase 4 | Pending |
+| DEPL-08 | Phase 4 | Pending |
+| OFFL-01 | Phase 5 | Pending |
+| OFFL-02 | Phase 5 | Pending |
+| OFFL-03 | Phase 5 | Pending |
+| OFFL-04 | Phase 5 | Pending |
+| OFFL-05 | Phase 5 | Pending |
+| OFFL-06 | Phase 5 | Pending |
+| SYNC-01 | Phase 6 | Pending |
+| SYNC-02 | Phase 6 | Pending |
+| SYNC-03 | Phase 6 | Pending |
+| SYNC-04 | Phase 6 | Pending |
+| SYNC-05 | Phase 6 | Pending |
+| SYNC-06 | Phase 6 | Pending |
+| SYNC-07 | Phase 6 | Pending |
+| SYNC-08 | Phase 6 | Pending |
+| SYNC-09 | Phase 6 | Pending |
+| SYNC-10 | Phase 6 | Pending |
+| SYNC-11 | Phase 6 | Pending |
+| SYNC-12 | Phase 6 | Pending |
+| SETT-01 | Phase 6 | Pending |
+| SHOP-01 | Phase 7 | Pending |
+| SHOP-02 | Phase 7 | Pending |
+| SHOP-03 | Phase 7 | Pending |
+| SHOP-04 | Phase 7 | Pending |
+| SHOP-05 | Phase 7 | Pending |
+| SHOP-06 | Phase 7 | Pending |
+| REFR-01 | Phase 8 | Pending |
+| REFR-02 | Phase 8 | Pending |
 
 **Coverage:**
 - v1 requirements: 64 total
-- Mapped to phases: 0
-- Unmapped: 64 ⚠️
+- Mapped to phases: 64
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-11-28*
-*Last updated: 2026-11-28 after initial definition*
+*Last updated: 2026-11-28 after roadmap creation (traceability filled in; DEPL and SYNC-11 wording adapted to the verified Traefik and image-based deploy setup)*

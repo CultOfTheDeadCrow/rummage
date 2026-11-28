@@ -52,6 +52,8 @@ Grouped by the spec's milestones (all 8 are v1). Details per item are in the spe
 - Greenfield. Monorepo: `/app` (Expo, TypeScript), `/server` (Cargo workspace: `pipeline`, `sync`), `/deploy`, `/docs`, `/.github`.
 - Data comes from Rebrickable bulk CSV dumps, not their API. Column names in the spec are from memory, so check the real headers first.
 - Hosting is one Hetzner server under one domain, same-origin for the app, data, image proxy and API (no CORS).
+- **The server already exists and is managed from a separate repo, `~/Coding/hetzner-deployment`** (Hetzner CX22, Ubuntu 24.04, Podman). It runs a shared Traefik v3 edge proxy (Let's Encrypt resolver `letsencrypt`, shared `edge` network), Uptime Kuma, and restic backups to Cloudflare R2. Other apps live on subdomains of `infinite-sidequests.dev`.
+- **Deploy pattern there (overrides the spec's copy/rsync approach):** app repos never SSH into the server. App CI builds container images, pushes them to GHCR (`:latest` + `:sha-<short>`), and calls the infra repo's reusable `build-and-deploy.yml`, which dispatches `{service, tag}` so the infra repo pulls and restarts that service. Adding an app follows `hetzner-deployment/docs/ONBOARDING-NEW-APP.md` (a `compose/rummage.yml` with Traefik labels, secrets templates, DNS, Makefile `STACK`, Kuma monitors, backups).
 - iOS specifics drive much of the design: the installed home-screen app has storage separate from Safari, Safari tabs lose data after 7 days unused, there's no Vibration API, and service workers need HTTPS.
 - Design mockups are in `/docs/design/mockups/`. The look must be original, not modelled on other parts-checklist apps.
 
@@ -75,8 +77,9 @@ From the spec — ask before deciding:
 
 - Which local storage option, after the milestone 2 spike?
 - Should native builds get sync too, once they exist?
-- Which domain? (The name Rummage is decided; the domain isn't.)
-- Is the server's existing reverse proxy Traefik? Check, and ask if not.
+- Which domain? (The name Rummage is decided; the domain isn't. `rummage.infinite-sidequests.dev` would match the other apps.)
+- Where does the nightly pipeline output live in the image-based deploy flow (e.g. a data image rebuilt nightly, or a volume)? Decide in the deployment phase.
+- ~~Is the server's existing reverse proxy Traefik?~~ Yes: Traefik v3.7, see `hetzner-deployment/compose/edge.yml`.
 
 ## Key Decisions
 
@@ -89,6 +92,7 @@ From the spec — ask before deciding:
 | Part key is `(partNum, colorId)`, not element ID | Element IDs can be null | — Pending |
 | Rebrickable bulk dumps, not the API | API is rate-limited and would expose the key in the app | — Pending |
 | Sync via an anonymous sync key, last-write-wins per set | No accounts needed; enough for one person with two devices | — Pending |
+| Deploy through `hetzner-deployment` (GHCR images + dispatch), not copy/rsync | That repo owns the server; app repos hold no SSH credentials | — Pending |
 
 ## Evolution
 
