@@ -1,3 +1,5 @@
+import { Dexie } from 'dexie';
+
 import { createDexieEngine } from '../data/engines/dexie/DexieEngine';
 import { createSqliteEngine } from '../data/engines/sqlite/SqliteEngine';
 import type { SpikeEngine } from '../data/engines/types';
@@ -41,3 +43,23 @@ export const SPIKE_VARIANTS: SpikeVariant[] = [
     survival: null,
   },
 ];
+
+const SPIKE_DB_PREFIX = 'rummage-spike';
+
+/**
+ * Clear all data (D-14): deletes every survival, benchmark and contract database of every variant.
+ * contractCount is how many contract databases the page created, so leftovers of an interrupted
+ * contract run go too. Dexie databases are found by name; SQLite files are deleted by their names.
+ */
+export async function destroyAllSpikeData(contractCount: number): Promise<void> {
+  for (const variant of SPIKE_VARIANTS) {
+    await variant.bench().destroy();
+    await variant.survival?.().destroy();
+    for (let i = 0; i < contractCount; i++) {
+      await variant.contract(`rummage-spike-contract-${variant.id}-${i}`).destroy();
+    }
+  }
+  for (const name of await Dexie.getDatabaseNames()) {
+    if (name.startsWith(SPIKE_DB_PREFIX)) await Dexie.delete(name);
+  }
+}

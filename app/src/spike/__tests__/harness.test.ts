@@ -2,6 +2,7 @@ import type { SetPartRecord } from '../../data/types';
 import type { SetResult, VariantResult } from '../bench';
 import type { DeviceContext } from '../deviceContext';
 import { fingerprint } from '../fingerprint';
+import { DEFAULT_SETS, parseCount, parseSets } from '../params';
 import { mulberry32 } from '../rng';
 import { toMarkdown, type ReportInput } from '../report';
 import { BUDGETS, scoreVariant } from '../scorecard';
@@ -240,5 +241,29 @@ describe('fingerprint', () => {
     const after = fingerprint({ 'S-1': [part('3001', 1, 3), part('10', 1, 1)] });
     expect(after.checksum).not.toBe(before.checksum);
     expect(after.found).toBe(before.found + 1);
+  });
+});
+
+describe('params (T-02-08: the address bar is untrusted)', () => {
+  it('keeps only valid set numbers, de-duplicated, in request order', () => {
+    expect(parseSets('4535-1, 4186868-1,4535-1,../etc/passwd,a b,')).toEqual([
+      '4535-1',
+      '4186868-1',
+    ]);
+  });
+
+  it('falls back to the default sets when nothing valid is requested', () => {
+    expect(parseSets(undefined)).toEqual(DEFAULT_SETS);
+    expect(parseSets('../x,;;')).toEqual(DEFAULT_SETS);
+  });
+
+  it('caps taps and warm and ignores anything that is not a positive integer', () => {
+    expect(parseCount('5000', 100, 1000)).toBe(1000);
+    expect(parseCount('20', 100, 1000)).toBe(20);
+    expect(parseCount('0', 100, 1000)).toBe(100);
+    expect(parseCount('-5', 100, 1000)).toBe(100);
+    expect(parseCount('1e9', 100, 1000)).toBe(100);
+    expect(parseCount('99999999999', 100, 1000)).toBe(100);
+    expect(parseCount(undefined, 100, 1000)).toBe(100);
   });
 });

@@ -134,6 +134,38 @@ export async function runBench(options: BenchOptions): Promise<VariantResult> {
       if (tapSamples.length === 0) result.error = 'no part could be tapped';
       else result.tap = summarize(tapSamples);
     }
+
+    if (!result.error) {
+      // Burst: BURST_SIZE taps on distinct incomplete parts started without awaiting, timed until
+      // the last one resolves. This exposes queueing that sequential taps hide (Pitfall 13).
+      onStatus?.(`${variant}: ${file.setNum} burst`);
+      const burstIndices = order.filter((i) => found[i] < rows[i].required).slice(0, BURST_SIZE);
+      if (burstIndices.length > 0) {
+        const start = now();
+        const stored = await Promise.all(
+          burstIndices.map((i) =>
+            engine.progress.setFound(
+              file.setNum,
+              rows[i].partNum,
+              rows[i].colorId,
+              found[i] + 1,
+              new Date().toISOString(),
+            ),
+          ),
+        );
+        result.burstMs = now() - start;
+
+        // Consistency: the set row's partsFound must equal the sum of found over a fresh load.
+        const after = await engine.sets.loadParts(file.setNum);
+        const sum = after.reduce((total, r) => total + r.found, 0);
+        const setRow = await engine.sets.getSet(file.setNum);
+        const storedAsAsked = stored.every((value, n) => value === found[burstIndices[n]] + 1);
+        result.burstConsistent = setRow?.partsFound === sum && storedAsAsked;
+        if (!result.burstConsistent) {
+          result.error = `burst left partsFound ${String(setRow?.partsFound)} but the rows sum to ${sum}`;
+        }
+      }
+    }
     sets.push(result);
   }
 
