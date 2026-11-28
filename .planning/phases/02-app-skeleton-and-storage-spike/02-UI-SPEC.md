@@ -1,7 +1,7 @@
 ---
 phase: "02"
 slug: app-skeleton-and-storage-spike
-status: draft
+status: approved
 shadcn_initialized: false
 preset: none
 created: "2026-11-28"
@@ -257,27 +257,64 @@ A utility page held to the same tokens and accessibility rules, nothing more pol
 
 ## UI Considerations
 
-Applicable state considerations resolved: 14 covered, 3 backstop, 0 unresolved.
+Probe run 2026-11-28 (`ui-consideration-probe.cjs`, 10 elements E1–E10, E10 kind overridden to `static-content` with user confirmation). 60 applicable considerations: **36 covered, 5 backstop, 4 unresolved, 15 dismissed**. Plus 1 additional backstop not raised by the probe (iPad width). Empty- and error-state copy lives in the Copywriting Contract; rows here reference it, they do not restate it.
 
-| Category | Element(s) | Status | Resolution / Reason |
-|----------|------------|--------|---------------------|
-| empty | Sets list | ✅ covered | With zero stored sets the list shows the documented empty-state line and the `Add set` button stays visible; the line is not shown before the first `listSets()` resolves |
-| loading | Sets list | ✅ covered | While `listSets()` is pending only the `bg` is rendered, so no empty-state flash |
-| loading | Add set modal index load | ✅ covered | `Loading sets…` is shown in `textMuted` until the index resolves; the search field is already usable and focused |
-| error | Add set modal index load | ✅ covered | An offline or HTTP failure and a damaged index each show their documented message with a `Retry` button that reloads (copy in Copywriting Contract) |
-| error | Add set download | ✅ covered | A failed set download keeps the modal open and shows the documented message naming the set; nothing is stored |
-| error | Local storage open | ✅ covered | A failed storage open shows `Couldn't open local storage.` plus the error message instead of the app |
-| empty | Add set results | ✅ covered | An empty query shows the hint; a query with no match shows `No sets match “<query>”` (copy in Copywriting Contract) |
-| overflow | Add set results | ✅ covered | More than 50 matches render the first 50 and the documented cap line under the list; the list scrolls and the keyboard dismisses on drag |
-| long-text | Set card name, result row name | ✅ covered | Names wrap to 2 lines then ellipsis (`numberOfLines={2}`); the meta line is a single line with ellipsis; the ring and the `Added` marker never shrink (flex none) |
-| zero-one-many | Sets list | ✅ covered | One set and many sets use the same card at the same gap; "N parts" uses the formatted count; the list is ordered newest first then by set number |
-| partial | Set card | ✅ covered | A set with 0 found shows `Not started` and a 0% ring (track only); a set with some found shows no state line until Phase 3 defines it; the percentage floors so 1,499 of 1,500 reads 99% |
-| populated | Set card, result rows | ✅ covered | A set with a long accented or punctuated name (e.g. "Sagrada Família") renders verbatim; two sets with the same name show different set numbers |
-| zero-one-many | Add set rows already stored | ✅ covered | A stored set shows `Added` with the check icon and is disabled; tapping it does nothing |
-| overflow | Spike results table | ✅ covered | The table scrolls horizontally inside its card instead of widening the page |
-| long-text | Settings footnote | 🧪 backstop | Footnote wraps over 3 or more lines at 320 px width without clipping; needs a held-out visual check at a narrow viewport |
-| overflow | iPad width | 🧪 backstop | On an 820 px wide viewport the content column stays at 640 px and centred, cards do not stretch; needs a visual check on the installed iPad (CONTEXT D-08) |
-| long-text | Spike page cells on iPhone | 🧪 backstop | Variant and metric names stay legible at 390 px with the horizontal scroll; needs the on-device check in plan 02-06 |
+| ID | Element | Category | Status | Resolution / Reason |
+|----|---------|----------|--------|---------------------|
+| E1 | Sets list | empty | ✅ covered | Zero stored sets show the documented empty-state line, and the `Add set` button stays visible. The line is not shown before the first `listSets()` resolves |
+| E1 | Sets list | loading | ✅ covered | While `listSets()` is pending, only the `bg` is rendered, so the empty state never flashes |
+| E1 | Sets list | error | ✅ covered | If `listSets()` rejects, the screen shows the same storage error as E10 (`Couldn't open local storage.` plus the error message) instead of an empty list |
+| E1 | Sets list | populated | ✅ covered | Cards are listed newest added first, then by set number, with a `space.section` gap |
+| E1 | Sets list | overflow | ✅ covered | The whole column (title, header row and list) scrolls, the tab bar stays fixed, and there is 24 px of bottom padding so the last card clears the tab bar |
+| E1 | Sets list | zero-one-many | ✅ covered | One set and many sets use the same card at the same gap. There is no "1 set" or "N sets" counter in this phase |
+| E2 | SetCard | empty | ✅ covered | A set with 0 found shows `Not started` and a 0% ring (track only, plus "0%") |
+| E2 | SetCard | populated | ✅ covered | Long accented or punctuated names (e.g. "Sagrada Família") render verbatim. Two sets with the same name are told apart by their set number in the meta line |
+| E2 | SetCard | partial | ✅ covered | The percentage floors, so 1,499 of 1,500 reads 99%. The arc turns `success` only when found >= required > 0. Partially found sets show no state line until Phase 3 |
+| E2 | SetCard | overflow | ✅ covered | The name wraps to 2 lines then ellipsis, the meta line is 1 line with ellipsis, and the ring never shrinks (flex none, left column minWidth 0) |
+| E2 | SetCard | zero-one-many | ✅ covered | The meta line uses the formatted count and singular for one: `1 part`, `1,500 parts` |
+| E3 | Add set button | long-text | 🧪 backstop | At the largest iOS text size the button grows in height rather than clipping the label, and the `Your sets` row wraps instead of overlapping. Needs a visual check with Larger Text on |
+| E4 | Search field | empty | ✅ covered | An empty query shows the hint text (Copywriting) |
+| E4 | Search field | loading | ✅ covered | The field is focused and accepts typing while `Loading sets…` shows. Results appear once the index resolves, without retyping |
+| E4 | Search field | error | ✅ covered | An index load failure shows its documented message with `Retry`, and the field keeps its text |
+| E4 | Search field | partial | ✅ covered | Results update on every keystroke through `useDeferredValue`, so a partly typed number or name shows live matches |
+| E4 | Search field | overflow | ✅ covered | A long query scrolls horizontally inside the single-line field. The no-match message that quotes it wraps |
+| E4 | Search field | long-text | ✅ covered | Field text is 16 px (`type.input`), so iOS Safari does not zoom. The placeholder fits on one line at 320 px |
+| E5 | Add set results | empty | ✅ covered | A query with no match shows `No sets match “<query>”` (Copywriting) |
+| E5 | Add set results | loading | ✅ covered | `Loading sets…` in `textMuted`, with a polite live region |
+| E5 | Add set results | error | ✅ covered | Index failure: documented message plus `Retry`. Download failure: the failure banner names the set, the modal stays open, nothing is stored |
+| E5 | Add set results | populated | ✅ covered | Text-only rows on `bg` with 1 px dividers, each with an accessible label `<name>, <setNum>, <year>, <n> parts` |
+| E5 | Add set results | partial | ✅ covered | While one set downloads, its row shows `Adding…` and every row is disabled, with no pressed state. Cancel stays enabled |
+| E5 | Add set results | overflow | ✅ covered | More than 50 matches render the first 50 plus the cap line. The list scrolls, and dragging dismisses the keyboard |
+| E5 | Add set results | zero-one-many | ✅ covered | One match and many use the same row. Stored sets show `Added` plus a check icon and `accessibilityState.disabled`, and tapping does nothing |
+| E5 | Add set results | long-text | ✅ covered | Names wrap to 2 lines then ellipsis. The `Added` or `Adding…` marker never wraps or shrinks |
+| E6 | Set placeholder | loading | ✅ covered | Until the set lookup resolves, only the Back control and `bg` are rendered, so the not-found message never flashes |
+| E6 | Set placeholder | error | ✅ covered | An unknown or invalid set number shows only Back plus `This set isn't on this device.` |
+| E6 | Set placeholder | long-text | ✅ covered | The name in `title` wraps fully (no line cap) on this screen |
+| E7 | Settings | populated | ✅ covered | The `Build` and `Set data` rows: label left, value right in `textMuted` |
+| E7 | Settings | partial | ✅ covered | The `Storage spike` row appears only when the spike is enabled. Otherwise the card has 2 rows |
+| E7 | Settings | empty | ⚠ unresolved — planner must treat as assumption | What the `Set data` value shows when no index version is known yet. Assumption: an em dash `—` |
+| E7 | Settings | loading | ⚠ unresolved — planner must treat as assumption | The `Set data` value while the version is being read. Assumption: the same `—`, with no spinner |
+| E7 | Settings | error | ⚠ unresolved — planner must treat as assumption | The `Set data` value if reading the version fails. Assumption: `—`, with the error logged and not shown |
+| E7 | Settings | overflow | 🧪 backstop | The footnote wraps over 3 or more lines at 320 px width without clipping. Needs a visual check at a narrow viewport |
+| E7 | Settings | long-text | 🧪 backstop | A long build stamp or data version wraps under its label rather than pushing off-screen, and the build stamp stays visible without scrolling at 390 x 844 (D-07). Needs a visual check |
+| E9 | Spike page | loading | ✅ covered | While a run is in progress all buttons are disabled and the live-region status line names the current step |
+| E9 | Spike page | error | ✅ covered | Failing contract cases are listed by name in `danger`. A run that throws shows its error message in `danger` on the status line, and the buttons re-enable |
+| E9 | Spike page | populated | ✅ covered | One table row per variant and metric, with names in text, units written out (`12.3 ms`), tabular figures and a `testID` per cell |
+| E9 | Spike page | overflow | ✅ covered | The results table scrolls horizontally inside its card and never widens the page |
+| E9 | Spike page | empty | ⚠ unresolved — planner must treat as assumption | What a section shows before its first run. Assumption: the section heading and its button only, with no empty table |
+| E9 | Spike page | partial | 🧪 backstop | During a benchmark, rows for variants that have finished stay visible while later variants run, and an interrupted run leaves its finished rows. Needs an on-device check in plan 02-06 |
+| E9 | Spike page | long-text | 🧪 backstop | Variant and metric names stay legible at 390 px with the horizontal scroll. Needs the on-device check in plan 02-06 |
+| E10 | Storage open failure | overflow | ✅ covered | A long error message wraps, and the screen scrolls if it exceeds the viewport |
+| E10 | Storage open failure | long-text | ✅ covered | The raw error message is shown in `bodySmall` `textMuted` under the `danger` headline line, wrapping (no ellipsis) |
+| — | iPad width (not probe-raised) | overflow | 🧪 backstop | On an 820 px wide viewport the content column stays at 640 px and centred, and cards do not stretch. Needs a visual check on the installed iPad (CONTEXT D-08) |
+
+**Dismissed (15, not applicable, with reason):**
+- E1 partial: the list loads in one `listSets()` call, so there is no partially loaded list.
+- E2 loading, E2 error: a card renders from already-loaded set data and has no per-card fetch.
+- E3 loading, E3 error: the button only navigates to `/add`, with no async work.
+- E7 zero-one-many: the Settings card has a fixed set of rows.
+- E8 empty, loading, error, populated, partial, overflow, zero-one-many, long-text: the Shopping list is a static placeholder with a title and one line. It has no data or async work, and Phase 7 replaces it.
+- E9 zero-one-many: the variant count is fixed by the spike (two engines).
 
 <!-- Status vocabulary (locked by probe-core projectTruths):
      ✅ covered   → a plain truth string lifted into must_haves.truths
@@ -307,12 +344,12 @@ npm dependencies are governed by the project rule "ask before adding": plan 02-0
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: PASS
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-11-28 (gsd-ui-checker, after 1 revision; Cancel exception user-approved)
