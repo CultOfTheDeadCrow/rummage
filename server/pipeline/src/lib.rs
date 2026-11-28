@@ -3,15 +3,21 @@
 //! `build` is the one entry point. Its order is fixed: validate every input,
 //! resolve the data version and timestamp, and only then touch the output.
 
+pub mod assemble;
 pub mod categories;
 pub mod cli;
 pub mod clock;
 pub mod csvio;
 pub mod error;
 pub mod families;
+pub mod imgurl;
+pub mod inventory;
 pub mod output;
 pub mod swap;
+pub mod tables;
 
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
 use std::fmt;
 use std::path::PathBuf;
 
@@ -33,15 +39,23 @@ pub struct BuildReport {
     pub files_written: usize,
     pub bytes_written: u64,
     pub warnings: Vec<String>,
+    pub listed_sets: usize,
+    pub index_bytes: u64,
+    /// The biggest set file: set number and size in bytes.
+    pub largest_set: Option<(String, u64)>,
 }
 
 impl fmt::Display for BuildReport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "wrote {} files ({} bytes)",
-            self.files_written, self.bytes_written
-        )
+            "wrote {} files ({} bytes); listed sets: {}; sets/index.json: {} bytes",
+            self.files_written, self.bytes_written, self.listed_sets, self.index_bytes
+        )?;
+        match &self.largest_set {
+            Some((set, bytes)) => write!(f, "; largest set file: {set} ({bytes} bytes)"),
+            None => write!(f, "; largest set file: none"),
+        }
     }
 }
 
@@ -112,6 +126,10 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
     )?)?;
     warnings.extend(family_map.validate(&colors)?);
 
+    let (tables, table_warnings) = tables::load_tables(&opts.input)?;
+    warnings.extend(table_warnings);
+    let category_ids: BTreeSet<u32> = cats.iter().map(|(id, _)| *id).collect();
+
     // (b) Data version.
     let data_version = resolve_data_version(opts)?;
 
@@ -150,17 +168,61 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
         tmp.path(),
         "meta.json",
         &output::MetaOut {
-            data_version,
+            data_version: data_version.clone(),
             generated_at,
         },
     )?;
 
+    // Set files, one at a time: each is written as soon as it is built, so the
+    // memory in use does not grow with the number of sets.
+    let lookup = assemble::Lookup {
+        colors: &colors,
+        families: &family_map,
+        tables: &tables,
+        categories: &category_ids,
+        data_version: &data_version,
+    };
+    let mut files_written = 3usize;
+    let mut index: Vec<output::IndexEntry> = Vec::new();
+    let mut largest_set: Option<(String, u64)> = None;
+    for set in &tables.sets {
+        let exp = inventory::expand(&tables, &set.set_num)?;
+        let num_parts = exp.parts_total();
+        if num_parts == 0 {
+            // D-05: no inventory, or nothing but spares: not listed, no file.
+            continue;
+        }
+        let file = assemble::assemble_set(set, &exp, &lookup)?;
+        let bytes = output::write_json(tmp.path(), &format!("sets/{}.json", set.set_num), &file)?;
+        bytes_written += bytes;
+        files_written += 1;
+        if largest_set.as_ref().is_none_or(|(_, most)| bytes > *most) {
+            largest_set = Some((set.set_num.clone(), bytes));
+        }
+        index.push(output::IndexEntry {
+            set_num: file.set_num,
+            name: file.name,
+            year: file.year,
+            num_parts: u32::try_from(num_parts).map_err(|_| PipelineError::QuantityOverflow {
+                set: set.set_num.clone(),
+            })?,
+            img_url: file.img_url,
+        });
+    }
+    index.sort_by(|a, b| (Reverse(a.year), &a.set_num).cmp(&(Reverse(b.year), &b.set_num)));
+    let index_bytes = output::write_json(tmp.path(), "sets/index.json", &index)?;
+    bytes_written += index_bytes;
+    files_written += 1;
+
     // (f) Swap in.
     swap::commit(tmp, &opts.output)?;
     Ok(BuildReport {
-        files_written: 3,
+        files_written,
         bytes_written,
         warnings,
+        listed_sets: index.len(),
+        index_bytes,
+        largest_set,
     })
 }
 

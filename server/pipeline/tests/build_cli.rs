@@ -80,13 +80,25 @@ fn build_writes_categories_and_meta() {
     assert_eq!(names_in(&tmp.path().join("out")), vec!["v1"]);
 }
 
+/// Every file under `dir` (sets/ included) as `(relative path, bytes)`, sorted.
 fn snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
-    let mut files = Vec::new();
-    for name in names_in(dir) {
-        let path = dir.join(&name);
-        assert!(path.is_file(), "unexpected entry {name}");
-        files.push((name, fs::read(&path).unwrap()));
+    fn walk(root: &Path, dir: &Path, files: &mut Vec<(String, Vec<u8>)>) {
+        for name in names_in(dir) {
+            let path = dir.join(&name);
+            if path.is_dir() {
+                walk(root, &path, files);
+            } else {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                files.push((rel, fs::read(&path).unwrap()));
+            }
+        }
     }
+    let mut files = Vec::new();
+    walk(dir, dir, &mut files);
     files
 }
 

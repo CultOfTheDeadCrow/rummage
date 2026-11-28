@@ -62,6 +62,32 @@ pub enum PipelineError {
     MissingDataVersion,
     #[error("bad data version `{value}`: expected a date written YYYY-MM-DD")]
     BadDataVersion { value: String },
+    #[error("set {set}: part `{part_num}` is not in parts.csv")]
+    UnknownPart { set: String, part_num: String },
+    #[error("set {set}: colour {color_id} is not in colors.csv")]
+    UnknownColour { set: String, color_id: i32 },
+    #[error(
+        "parts.csv: part `{part_num}` has category {category_id}, which is not in part_categories.csv"
+    )]
+    UnknownCategory { part_num: String, category_id: u32 },
+    #[error("set {set}: its inventory refers to `{missing}`, which has no inventory")]
+    DanglingInventory { set: String, missing: String },
+    #[error("set {set}: inventory cycle ({path})")]
+    InventoryCycle { set: String, path: String },
+    #[error("set {set}: a part quantity is too large (overflows 32 bits)")]
+    QuantityOverflow { set: String },
+    #[error(
+        "unexpected image URL `{url}`: only https://cdn.rebrickable.com/media/ images are rewritten"
+    )]
+    UnexpectedImageHost { url: String },
+    #[error(
+        "set number `{set}` cannot be a file name: use 1-64 letters, digits, `.` or `-`, starting with a letter or digit"
+    )]
+    InvalidSetNum { set: String },
+    #[error(
+        "set numbers `{first}` and `{second}` differ only in letter case and would share a file name"
+    )]
+    SetNumCaseCollision { first: String, second: String },
     #[error("{path}: {source}")]
     Io {
         path: String,

@@ -32,6 +32,49 @@ pub struct MetaOut {
     pub generated_at: String,
 }
 
+/// One part or spare row of a set file. Key order is the field order. The
+/// nullable fields always appear, as `null`, so the shape never varies.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetPart {
+    pub part_num: String,
+    pub name: String,
+    pub color_id: i32,
+    pub color_name: String,
+    pub color_hex: String,
+    pub is_trans: bool,
+    pub family_id: String,
+    pub category_id: u32,
+    pub element_id: Option<String>,
+    /// Null until the size parser exists (plan 01-05, D-10).
+    pub size_key: Option<f64>,
+    pub quantity: u32,
+    pub img_url: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetFile {
+    pub set_num: String,
+    pub name: String,
+    pub year: i32,
+    pub img_url: Option<String>,
+    pub data_version: String,
+    pub parts: Vec<SetPart>,
+    pub spares: Vec<SetPart>,
+}
+
+/// One entry of `sets/index.json` (D-07: one file; D-08: no extra search fields).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexEntry {
+    pub set_num: String,
+    pub name: String,
+    pub year: i32,
+    pub num_parts: u32,
+    pub img_url: Option<String>,
+}
+
 struct CountingWriter<W: Write> {
     inner: W,
     bytes: u64,
