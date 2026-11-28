@@ -5,19 +5,19 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "`swap::commit` deletes any existing target directory, including the build's own input"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Declared MSRV (`rust-version = \"1.85\"`) is wrong"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`fetch` swaps in downloads it never sanity-checks, replacing the last good dumps"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "CI workflow has no permissions, timeout or concurrency settings"
   - id: IN-01
     severity: info
@@ -43,19 +43,19 @@ findings:
     severity: info
     disposition: open
     title: "`FamilyMap::family_of` panics if `validate` was skipped"
-open: 10
+open: 6
 total: 10
-recorded: 2026-11-28T11:20:11.968Z
+recorded: 2026-11-28T11:28:57.504Z
 ---
 
 # Phase 01: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
+| CR-01 | critical | fixed | 01-REVIEW-FIX.md |
+| WR-01 | warning | fixed | 01-REVIEW-FIX.md |
+| WR-02 | warning | fixed | 01-REVIEW-FIX.md |
+| WR-03 | warning | fixed | 01-REVIEW-FIX.md |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
