@@ -1,6 +1,6 @@
 ---
 gsd_state_version: "1.0"
-milestone: v3.7
+milestone: null
 current_phase: 01
 current_phase_name: Pipeline MVP
 status: executing
