@@ -3,9 +3,18 @@ import type { IndexEntry } from '../data/types';
 // Search follows Phase 1 D-08 / Phase 2 D-11: a plain substring of the set number or the name,
 // ignoring case and accents, no fuzzy matching.
 
-/** NFD-normalise, drop combining marks, lower-case. */
+/**
+ * NFD-normalise, drop combining marks, lower-case, and map typographic punctuation to plain:
+ * curly apostrophes and quotes (U+2018, U+2019, U+201C, U+201D) and the en and em dash.
+ */
 export function fold(s: string): string {
-  return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  return s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-');
 }
 
 export interface SearchIndex {
