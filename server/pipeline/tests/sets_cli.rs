@@ -256,7 +256,7 @@ fn writes_index_and_set_files() {
         .iter()
         .chain(set["spares"].as_array().unwrap())
     {
-        assert!(p["sizeKey"].is_null());
+        assert!(p["sizeKey"].is_null() || p["sizeKey"].is_number(), "{p}");
         assert!(
             p["imgUrl"].is_null() || p["imgUrl"].as_str().unwrap().starts_with("/img/"),
             "{p}"

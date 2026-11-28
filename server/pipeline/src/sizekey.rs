@@ -1,7 +1,69 @@
 //! The `sizeKey` of a part: the product of up to three dimensions in its name.
 
+/// Most dimensions that are multiplied; the rest of the name is ignored.
+const MAX_DIMENSIONS: usize = 3;
+
+/// ASCII digits with an optional `.digits`; a token with letters glued on is not a number.
+fn number(tok: &str) -> Option<f64> {
+    let (whole, frac) = match tok.split_once('.') {
+        Some((w, f)) => (w, Some(f)),
+        None => (tok, None),
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(whole) || frac.is_some_and(|f| !digits(f)) {
+        return None;
+    }
+    tok.parse().ok()
+}
+
+/// `digits/digits` with a non-zero denominator.
+fn fraction(tok: &str) -> Option<f64> {
+    let (n, d) = tok.split_once('/')?;
+    let n = number(n).filter(|_| !n.contains('.'))?;
+    let d = number(d).filter(|_| !d.contains('.'))?;
+    (d != 0.0).then(|| n / d)
+}
+
+/// A dimension starting at `toks[i]`: a number with an optional fraction after it
+/// (a mixed number such as `1 1/3`), or a standalone fraction. Gives the value and
+/// the index of the next token.
+fn dimension(toks: &[&str], i: usize) -> Option<(f64, usize)> {
+    let tok = toks.get(i)?;
+    if let Some(n) = number(tok) {
+        return match toks.get(i + 1).and_then(|t| fraction(t)) {
+            Some(f) => Some((n + f, i + 2)),
+            None => Some((n, i + 1)),
+        };
+    }
+    fraction(tok).map(|f| (f, i + 1))
+}
+
 /// Parses the dimensions out of a part name, for example `Plate 2 x 4` gives 8.
-pub fn size_key(_name: &str) -> Option<f64> {
+///
+/// Finds the first `<dim> x <dim>` and keeps taking `x <dim>` while it repeats, up
+/// to three dimensions. The result is their product rounded to two decimals, or
+/// `None` when the name has no such pattern.
+pub fn size_key(name: &str) -> Option<f64> {
+    let toks: Vec<&str> = name.split_whitespace().collect();
+    for start in 0..toks.len() {
+        let Some((first, mut next)) = dimension(&toks, start) else {
+            continue;
+        };
+        let mut product = first;
+        let mut count = 1;
+        while count < MAX_DIMENSIONS && toks.get(next).is_some_and(|t| t.eq_ignore_ascii_case("x"))
+        {
+            let Some((dim, after)) = dimension(&toks, next + 1) else {
+                break;
+            };
+            product *= dim;
+            count += 1;
+            next = after;
+        }
+        if count >= 2 {
+            return Some((product * 100.0).round() / 100.0);
+        }
+    }
     None
 }
 

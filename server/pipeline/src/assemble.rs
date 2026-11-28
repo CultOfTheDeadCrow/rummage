@@ -8,6 +8,7 @@ use crate::families::{Color, FamilyMap};
 use crate::imgurl::rewrite_img;
 use crate::inventory::Expanded;
 use crate::output::{SetFile, SetPart};
+use crate::sizekey;
 use crate::tables::{SetRow, Tables};
 
 pub struct Lookup<'a> {
@@ -62,7 +63,7 @@ fn rows(
             family_id: lk.families.family_id(color).to_string(),
             category_id: part.category_id,
             element_id: lk.tables.elements.get(&key).cloned(),
-            size_key: None,
+            size_key: sizekey::size_key(&part.name),
             quantity: *quantity,
             img_url,
         });
