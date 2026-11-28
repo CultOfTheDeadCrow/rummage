@@ -4,16 +4,16 @@ milestone: v3.7
 current_phase: 01
 current_phase_name: Pipeline MVP
 status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-11-28T09:18:10.756Z"
+stopped_at: Completed 01-03-PLAN.md
+last_updated: "2026-11-28T09:25:13.536Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 01 execution started
-state_head: 7407ebec002e1501797d5b886fd90569eba7aa07
+state_head: 505e9ffcbb098fc14f7c9a31c77418a7d3d6dfae
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 5
-  completed_plans: 1
+  completed_plans: 2
 ---
 
 # Project State
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-28)
 ## Current Position
 
 Phase: 01 (Pipeline MVP) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
 Last activity: 2026-11-28 — Phase 01 execution started
 
@@ -57,6 +57,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 10 min | 3 tasks | 19 files |
+| Phase 01 P03 | 7 min | 3 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -70,6 +71,8 @@ Recent decisions affecting current work:
 - [Infra]: The edge proxy is Traefik v3.7 (verified); deployment is image-based through the `hetzner-deployment` repo's reusable workflow, with no SSH or rsync from this repo
 - [Phase 01]: CSV error line numbers come from the record index (header = line 1) because the csv crate's Position::line() is one low on CRLF dumps
 - [Phase 01]: Server CI (fmt, clippy -D warnings, test --locked) added in Phase 1 using actions/checkout@v7; Phase 4 still owns app lint and web-export jobs
+- [Phase 01]: Fetch uses an HTTPS-only ureq agent with redirects off and a 600 s timeout; a CDN redirect fails loudly instead of being followed
+- [Phase 01]: Fixture sliced with --subset-spares fold; facts in fixture_facts.json come from an independent Python expansion (plan 01-04 re-slices with drop if the user chooses that)
 
 ### Pending Todos
 
@@ -97,6 +100,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-28T09:18:10.733Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-11-28T09:25:13.512Z
+Stopped at: Completed 01-03-PLAN.md
 Resume file: None
