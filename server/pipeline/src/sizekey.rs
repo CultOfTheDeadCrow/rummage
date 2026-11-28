@@ -24,13 +24,18 @@ fn fraction(tok: &str) -> Option<f64> {
     (d != 0.0).then(|| n / d)
 }
 
+/// A trailing comma is punctuation (`Plate 1 x 2, Top Clip`), not part of the number.
+fn clean(tok: &str) -> &str {
+    tok.strip_suffix(',').unwrap_or(tok)
+}
+
 /// A dimension starting at `toks[i]`: a number with an optional fraction after it
 /// (a mixed number such as `1 1/3`), or a standalone fraction. Gives the value and
 /// the index of the next token.
 fn dimension(toks: &[&str], i: usize) -> Option<(f64, usize)> {
-    let tok = toks.get(i)?;
+    let tok = clean(toks.get(i)?);
     if let Some(n) = number(tok) {
-        return match toks.get(i + 1).and_then(|t| fraction(t)) {
+        return match toks.get(i + 1).and_then(|t| fraction(clean(t))) {
             Some(f) => Some((n + f, i + 2)),
             None => Some((n, i + 1)),
         };
@@ -149,6 +154,22 @@ mod tests {
     #[test]
     fn zero_denominator_is_not_a_fraction() {
         assert_eq!(size_key("Brick 2 x 3/0"), None);
+    }
+
+    #[test]
+    fn a_comma_after_the_last_dimension_is_punctuation() {
+        assert_eq!(
+            size_key("Plate Special 1 x 2, Top Clip [Open O]"),
+            Some(2.0)
+        );
+        assert_eq!(size_key("Wedge Plate 8 x 3, 22\u{b0} Right"), Some(24.0));
+        assert_eq!(size_key("Brick Curved 1 x 4 x 1 1/3, No Studs"), Some(5.33));
+    }
+
+    #[test]
+    fn brackets_and_units_still_do_not_parse() {
+        assert_eq!(size_key("Wheel Smooth 24 x 14mm with Pin Hole"), None);
+        assert_eq!(size_key("Technic Seat / Chair [3 x 2 Base]"), None);
     }
 
     #[test]
