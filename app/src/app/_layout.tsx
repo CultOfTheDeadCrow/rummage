@@ -31,7 +31,7 @@ function RootStack() {
       <Stack.Screen name="(tabs)" />
       {/* D-11. fullScreenModal covers the tab bar on web (verified in e2e, RESEARCH A2). */}
       <Stack.Screen name="add" options={{ presentation: 'fullScreenModal' }} />
-      {/* The route arrives in plan 02-04. */}
+      {/* D-13: the set screen a card opens; Phase 3 replaces it. */}
       <Stack.Screen name="set/[setNum]" />
     </Stack>
   );

@@ -1,18 +1,20 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../../components/AppText';
-import { Icon } from '../../components/Icon';
+import { PrimaryButton } from '../../components/PrimaryButton';
 import { SetsList } from '../../components/SetsList';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import type { SetRecord } from '../../data/types';
-import { fontFamily } from '../../theme/fonts';
 import { useTheme } from '../../theme/ThemeProvider';
+import { layout } from '../../theme/tokens';
 
+// Sets screen (DESIGN.md, UI-SPEC "Sets screen"): title, the "Your sets" row with Add set, then
+// the cards. The whole column scrolls and the tab bar stays.
 export default function SetsScreen() {
-  const { color, space, radius, size } = useTheme();
+  const { color, space } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { sets } = useRepositories();
@@ -41,37 +43,29 @@ export default function SetsScreen() {
         paddingHorizontal: space.screenX,
         paddingTop: Math.max(space.screenTop, insets.top + space.l),
         paddingBottom: 24,
-        gap: space.section,
       }}
     >
-      <AppText variant="screenTitle">Rummage</AppText>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <AppText variant="section">Your sets</AppText>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add set"
-          onPress={() => router.push('/add')}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.xs,
-            minHeight: size.touch,
-            paddingHorizontal: space.xl,
-            borderRadius: radius.control,
-            backgroundColor: color.accent,
-            opacity: pressed ? 0.85 : 1,
-          })}
+      {/* On an iPad the content is a centred column; the background still spans the screen. */}
+      <View
+        style={{
+          width: '100%',
+          maxWidth: layout.contentMax,
+          alignSelf: 'center',
+          gap: space.section,
+        }}
+      >
+        <AppText variant="screenTitle">Rummage</AppText>
+        <View
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
         >
-          <Icon name="plus" size={16} strokeWidth={2.5} color="onAccent" />
-          <AppText variant="body" color="onAccent" style={{ fontFamily: fontFamily('body', 600) }}>
-            Add set
-          </AppText>
-        </Pressable>
+          <AppText variant="section">Your sets</AppText>
+          <PrimaryButton label="Add set" icon="plus" onPress={() => router.push('/add')} />
+        </View>
+        {/* Until the first load resolves, nothing, so the empty state never flashes. */}
+        {stored ? (
+          <SetsList sets={stored} onOpen={(setNum) => router.push(`/set/${setNum}`)} />
+        ) : null}
       </View>
-      {/* Until the first load resolves, nothing, so the empty state never flashes. */}
-      {stored ? (
-        <SetsList sets={stored} onOpen={(setNum) => router.push(`/set/${setNum}`)} />
-      ) : null}
     </ScrollView>
   );
 }

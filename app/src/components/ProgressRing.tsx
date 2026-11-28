@@ -31,6 +31,7 @@ export function ProgressRing({ found, required, size = 64 }: ProgressRingProps) 
 
   return (
     <View
+      accessible
       accessibilityRole="progressbar"
       accessibilityLabel={`${percent} percent found`}
       accessibilityValue={{ min: 0, max: 100, now: percent }}
