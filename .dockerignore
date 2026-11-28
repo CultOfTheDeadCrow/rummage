@@ -1,0 +1,10 @@
+.git
+.planning
+out
+dumps
+server/target
+**/node_modules
+app/dist
+app/.expo
+app/playwright-report
+app/test-results
