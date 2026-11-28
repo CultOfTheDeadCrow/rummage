@@ -21,7 +21,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 
 ### App foundation [Spec Part 2: Stack, Local storage, Data model]
 
-- [ ] **APP-01**: Expo Router app with Sets, Shopping list and Settings tabs builds as a static single-page web export
+- [x] **APP-01**: Expo Router app with Sets, Shopping list and Settings tabs builds as a static single-page web export
 - [ ] **APP-02**: All data access goes through `SetsRepository`, `ProgressRepository` and `SyncStateRepository`; platform-specific code lives in `*.web.ts` / `*.native.ts` files
 - [ ] **APP-03**: A storage spike compares `expo-sqlite` on web and Dexie on a real installed iPhone and iPad, records results in `/docs/storage-spike.md`, and the user picks one before it is adopted
 - [ ] **APP-04**: The chosen storage writes a tap in under 16 ms, loads a 1,500-part set in under 300 ms, and keeps data across app close, reboot and app update
@@ -138,7 +138,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | PIPE-07 | Phase 1 | Complete |
 | PIPE-08 | Phase 1 | Complete |
 | PIPE-09 | Phase 1 | Complete |
-| APP-01 | Phase 2 | Pending |
+| APP-01 | Phase 2 | Complete |
 | APP-02 | Phase 2 | Pending |
 | APP-03 | Phase 2 | Pending |
 | APP-04 | Phase 2 | Pending |

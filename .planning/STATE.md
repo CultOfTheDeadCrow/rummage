@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: App Skeleton and Storage Spike
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-11-28T16:38:46.898Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-11-28T17:44:16.613Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 02 execution started
-state_head: e74020d8acb6794fb10fef78b1511bde68d21b68
+state_head: 565748af1c3075217646369a71ab3631f040efb5
 progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 13
-  completed_plans: 6
+  completed_plans: 7
   percent: 13
 milestone: null
 ---
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-11-28)
 ## Current Position
 
 Phase: 02 (App Skeleton and Storage Spike) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-11-28 — Phase 02 execution started
 
@@ -63,6 +63,7 @@ Progress: [█░░░░░░░░░] 13%
 | Phase 01 P04 | 5 min | 2 tasks | 10 files |
 | Phase 01 P05 | 4 min | 3 tasks | 7 files |
 | Phase 02 P01 | 11 min | 3 tasks | 31 files |
+| Phase 02 P02 | 24 min | 3 tasks | 25 files |
 
 ## Accumulated Context
 
@@ -91,6 +92,9 @@ Recent decisions affecting current work:
 - [Phase 02]: /data/v1/ is served by one shared middleware (Metro + test server), directory chosen by RUMMAGE_DATA fixture|real|spike or RUMMAGE_DATA_DIR
 - [Phase 02]: Settings shows EXPO_PUBLIC_BUILD_ID (dev when unset) as the build stamp for the app-update survival test
 - [Phase 02]: @types/node is used for tests through the hoisted transitive copy, not declared; user to decide whether to declare it
+- [Phase 02]: Add set modal keeps presentation fullScreenModal: it covers the tab bar on web (verified in Playwright), so 'modal' is not needed
+- [Phase 02]: createRepositories.web.ts returns the in-memory repositories until the user picks a storage engine (02-07); the 12-case contract in app/src/data/contract is what every engine must pass
+- [Phase 02]: Part rows order by plain string comparison of partNum then colorId in every implementation ('10' < '3001' < '9'); pinned by the contract
 
 ### Pending Todos
 
@@ -120,6 +124,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-28T16:38:46.850Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-11-28T17:44:16.564Z
+Stopped at: Completed 02-02-PLAN.md
 Resume file: None
