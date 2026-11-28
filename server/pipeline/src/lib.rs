@@ -13,6 +13,7 @@ pub mod families;
 pub mod imgurl;
 pub mod inventory;
 pub mod output;
+pub mod sizekey;
 pub mod swap;
 pub mod tables;
 
