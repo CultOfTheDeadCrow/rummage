@@ -164,3 +164,35 @@ fn unmapped_colour_fails_run_and_keeps_output() {
         .collect();
     assert_eq!(leftovers.len(), 1, "{leftovers:?}");
 }
+
+#[test]
+fn families_ids_are_the_confirmed_contract() {
+    // One-way contract (confirmed 2026-11-28): these ids become every part's
+    // familyId. Do not change without a data-version bump and a migration.
+    let (_tmp, json, _raw) = built_families();
+    let ids: Vec<&str> = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "reds",
+            "oranges",
+            "yellows-tans",
+            "greens",
+            "blues",
+            "purples-pinks",
+            "browns",
+            "whites",
+            "light-grays",
+            "dark-grays",
+            "blacks",
+            "transparent",
+            "metallic-special",
+            "no-color",
+        ]
+    );
+}

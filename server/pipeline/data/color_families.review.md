@@ -1,8 +1,8 @@
 # Colour family review (D-01)
 
-Status: awaiting user confirmation (D-01)
+Status: confirmed by the user on 2026-11-28
 
-Claude drafted the full mapping in `color_families.toml` for all 275 colours in the real `colors.csv` (dump of 2026-11-28). The mapping only counts as done once you confirm the family ids and the borderline colours below.
+Claude drafted the full mapping in `color_families.toml` for all 275 colours in the real `colors.csv` (dump of 2026-11-28). The user confirmed the family ids and the borderline colours below on 2026-11-28.
 
 Counts: Reds 11, Oranges 14, Yellows and tans 23, Greens 24, Blues 41, Purples and pinks 22, Browns 18, Whites 4, Light grays 6, Dark grays 6, Blacks 2, Transparent 46, Metallic and special 56, No color 2.
 
@@ -27,13 +27,13 @@ The `id` is written into every part's `familyId` in every set file, so it is the
 | `metallic-special` | Metallic and special | 13 | `AA7F2E` |
 | `no-color` | No color | 14 | `8A8A8A` |
 
-Alternative ids: `yellows-and-tans`, `purples-and-pinks`, `metallic-and-special` (spelled out, matching the display names). Everything else stays the same.
+Rejected alternative ids: `yellows-and-tans`, `purples-and-pinks`, `metallic-and-special` (spelled out, matching the display names). Everything else stays the same.
 
 ## Borderline colours
 
 101 colours are listed: every colour in the borderline classes from the research, plus every colour placed by hue whose hue lies within 15 degrees of a sector boundary and whose name does not already state its family (for example plain `Red`, `Yellow`, `Dark Green` are not listed). Hue sectors used: Reds 345-15, Oranges 15-42, Yellows 42-64, Greens 64-165, Blues 165-255, Purples and pinks 255-345 (degrees, HLS). Warm dark colours (lightness below 0.36) go to Browns. Colours with `is_trans = True` are Transparent automatically and are not listed, except the two finish cases 117 and 294.
 
-Reply with `<id> -> <family id>` for any you want moved.
+The user approved every placement below without moves.
 
 ### Placeholders
 
@@ -188,8 +188,18 @@ Reply with `<id> -> <family id>` for any you want moved.
 
 ## Open data-rule assumptions
 
-Proposed in the research. Plan 01-04 implements A3 and A4 and reads your answers from this plan's summary.
+Proposed in the research and approved by the user. Plan 01-04 implements A3 and A4 and reads the answers from this plan's summary.
 
 - **A2: transparent colours map automatically.** Every colour with `is_trans = True` goes to Transparent without being listed, so a new transparent colour never fails the nightly run. Alternative: list all 46 transparent colours explicitly, so a new one fails the run until you place it.
 - **A3: spare rows inside minifigs and sub-sets fold into the set's spares**, multiplied by the quantity. Alternative: drop spare rows found inside minifigs and sub-sets.
 - **A4: dangling references are a hard error.** A minifig or sub-set with no inventory, or a part, colour or category id missing from its CSV, fails the run naming the set and the missing key. A non-numeric element id is skipped and counted in a warning. Alternatives: skip dangling references with a warning, or fail the run on a non-numeric element id.
+
+## Decisions
+
+Confirmed by the user on 2026-11-28 (reply: "proposed-ids, borderline: approve, A2 approve, A3 approve, A4 approve").
+
+- Family ids: the proposed short ids (`reds`, `oranges`, `yellows-tans`, `greens`, `blues`, `purples-pinks`, `browns`, `whites`, `light-grays`, `dark-grays`, `blacks`, `transparent`, `metallic-special`, `no-color`). Locked by the test `families_ids_are_the_confirmed_contract`.
+- Borderline colours: all placements above approved, no moves. Locked by the test `confirmed_borderline_placements`.
+- A2: approved. Every `is_trans = True` colour maps to Transparent automatically.
+- A3: approved. Spare rows inside minifig and sub-set inventories fold into the set's spares, multiplied by the quantity.
+- A4: approved. A dangling reference is a hard error naming the set and the missing key. A non-numeric element id is skipped and counted in a warning.

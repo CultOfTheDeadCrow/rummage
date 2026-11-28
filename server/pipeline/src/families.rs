@@ -572,6 +572,63 @@ mod tests {
     }
 
     #[test]
+    fn confirmed_borderline_placements() {
+        // The 101 borderline colours of color_families.review.md, as confirmed
+        // by the user on 2026-11-28 ("borderline: approve", no moves).
+        let map = FamilyMap::from_toml_str(DEFAULT_COLOR_FAMILIES).unwrap();
+        let colors = fixture_colors();
+        let expect: &[(&[i32], &str)] = &[
+            (&[-1, 9999], "No color"),
+            (
+                &[
+                    19, 78, 1022, 1080, 1089, 1121, 1133, 1029, 1076, 68, 1066, 1122, 1145, 1117,
+                    1120,
+                ],
+                "Yellows and tans",
+            ),
+            (
+                &[28, 84, 92, 1067, 308, 450, 484, 1019, 1020, 1021, 1081],
+                "Browns",
+            ),
+            (&[335, 216, 12, 1024, 1130], "Reds"),
+            (&[373, 85, 1037, 1093, 1101, 100, 1050], "Purples and pinks"),
+            (
+                &[
+                    378, 1114, 1132, 27, 115, 120, 158, 326, 1079, 1112, 1129, 1141, 1142,
+                ],
+                "Greens",
+            ),
+            (
+                &[
+                    379, 1131, 3, 11, 118, 322, 323, 1032, 1033, 1090, 1104, 1108, 1115, 1118, 20,
+                    23, 110, 112, 1001, 1147, 1106,
+                ],
+                "Blues",
+            ),
+            (
+                &[21, 135, 137, 150, 179, 183, 297, 383, 1000, 1143],
+                "Metallic and special",
+            ),
+            (&[79, 1013, 1039], "Whites"),
+            (&[117, 294], "Transparent"),
+            (&[151, 503], "Light grays"),
+            (&[1018], "Blacks"),
+            (
+                &[125, 366, 1012, 1064, 1068, 1091, 1116, 1136, 1140],
+                "Oranges",
+            ),
+        ];
+        let mut checked = 0;
+        for (ids, family) in expect {
+            for id in *ids {
+                assert_eq!(&family_name_of(&map, &colors, *id), family, "colour {id}");
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 101);
+    }
+
+    #[test]
     fn every_transparent_fixture_colour_is_transparent() {
         let map = FamilyMap::from_toml_str(DEFAULT_COLOR_FAMILIES).unwrap();
         let colors = fixture_colors();
