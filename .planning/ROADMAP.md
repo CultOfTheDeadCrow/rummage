@@ -64,7 +64,28 @@ Plans:
   5. The chosen storage writes a tap in under 16 ms, loads a 1,500-part set in under 300 ms, and keeps its data across closing the app, rebooting and an app update
 **Open decisions (ask first)**: Which storage option, after the spike results are in. Do not adopt either option before the user picks. If `expo-sqlite` on web wins, COOP/COEP headers are needed on every route (Phase 4 sets them in one Traefik middleware).
 **Notes**: Real-device testing as an installed app needs HTTPS, but staging does not exist until Phase 4. Use a tunnel for the spike, and ask before installing any tooling for it. Check `expo-sqlite` web maturity and header needs as part of the spike. Settings and Shopping list tabs may be placeholders here; their content arrives in Phases 5-7.
-**Plans**: TBD
+**Plans**: 8 plans
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — App shell: dependency approval (checkpoint), static export with three themed tabs, /data/v1/ dev and test serving, fonts, icons, ESLint guards, Jest, Playwright, CI app job
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — Add a set: repository interfaces, memory repositories, shared contract cases, catalog fetch/validate/search, Add set modal, Sets list
+- [ ] 02-03-PLAN.md — Spike image: Dockerfile + nginx with COOP/COEP, local header checks; user picks route, hostname and data commit (checkpoint); route setup
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-04-PLAN.md — Sets screen look: ProgressRing, SetCard, empty state, set screen
+- [ ] 02-05-PLAN.md — Storage candidates: Dexie and expo-sqlite spike engines, /spike benchmark, contract, survival and Markdown export
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-06-PLAN.md — Spike live: synthetic 1,500-row set and spike data, go-live (human action), device round 1 on iPhone 14 and iPad A16 (human action)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-07-PLAN.md — docs/storage-spike.md round 1 and the update build, device round 2 (update, reboot), user picks the engine (checkpoint)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-08-PLAN.md — Adopt the pick: engine behind createRepositories, persistence e2e, full contract and migrations, loser deleted, final spike record
 **UI hint**: yes
 
 ### Phase 3: Sorting Screen
@@ -167,7 +188,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Pipeline MVP | 5/5 | Complete    | 2026-11-28 |
-| 2. App Skeleton and Storage Spike | 0/TBD | Not started | - |
+| 2. App Skeleton and Storage Spike | 0/8 | Planned | - |
 | 3. Sorting Screen | 0/TBD | Not started | - |
 | 4. Staging Deployment | 0/TBD | Not started | - |
 | 5. PWA and Offline | 0/TBD | Not started | - |
