@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../components/AppText';
 import { isValidSetNum } from '../catalog/setNum';
+import { runCases, subsetCases, type CaseResult, type SubsetTarget } from '../data/contract/cases';
+import type { SpikeEngine } from '../data/engines/types';
 import type { SetFile } from '../data/types';
 import { useTheme } from '../theme/ThemeProvider';
 import { runBench, type SetResult, type VariantResult } from './bench';
@@ -102,12 +104,14 @@ function ResultBlock({
   variantId,
   label,
   openMs,
+  journalMode,
   set,
   times,
 }: {
   variantId: string;
   label: string;
   openMs: number;
+  journalMode: string | undefined;
   set: SetResult;
   times: { fetchMs: number; parseMs: number } | undefined;
 }) {
@@ -125,6 +129,7 @@ function ResultBlock({
       <AppText variant="cardTitle">{label}</AppText>
       <AppText variant="meta" color="textMuted">
         {set.setNum} · {set.rows} rows
+        {journalMode ? ` · journal mode applied: ${journalMode}` : ''}
       </AppText>
       {set.error ? (
         <AppText variant="body" color="danger" testID={id('error')}>
@@ -163,6 +168,7 @@ export default function SpikeScreen() {
   const [times, setTimes] = useState<FetchTimes>({});
   const [errors, setErrors] = useState<string[]>([]);
   const [finished, setFinished] = useState(false);
+  const [contract, setContract] = useState<Record<string, CaseResult[]>>({});
 
   const runBenchmark = async () => {
     setBusy(true);
@@ -210,6 +216,38 @@ export default function SpikeScreen() {
     }
   };
 
+  // The shared subset contract on every variant, in a real browser (SQLite cannot run in Jest).
+  // Each case gets its own freshly created database, destroyed afterwards.
+  const runContract = async () => {
+    setBusy(true);
+    setContract({});
+    try {
+      const collected: Record<string, CaseResult[]> = {};
+      for (const variant of SPIKE_VARIANTS) {
+        setStatus(`Contract checks: ${variant.id}`);
+        let counter = 0;
+        const make = async (): Promise<SubsetTarget & SpikeEngine> => {
+          const engine = variant.contract(`rummage-spike-contract-${variant.id}-${counter++}`);
+          await engine.open();
+          return engine;
+        };
+        try {
+          collected[variant.id] = await runCases(subsetCases, make, (t) =>
+            (t as SpikeEngine).destroy(),
+          );
+        } catch (e) {
+          collected[variant.id] = [
+            { name: 'contract run', ok: false, error: e instanceof Error ? e.message : String(e) },
+          ];
+        }
+        setContract({ ...collected });
+      }
+    } finally {
+      setStatus('');
+      setBusy(false);
+    }
+  };
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: color.bg }}
@@ -247,6 +285,31 @@ export default function SpikeScreen() {
         </AppText>
       ))}
 
+      <ActionButton
+        label="Run contract checks"
+        onPress={() => void runContract()}
+        disabled={busy}
+        testID="run-contract"
+      />
+      {SPIKE_VARIANTS.filter((v) => contract[v.id]).map((variant) => {
+        const cases = contract[variant.id];
+        const passed = cases.filter((c) => c.ok).length;
+        return (
+          <View key={variant.id} style={{ gap: space.tight }}>
+            <AppText variant="body" testID={`contract-${variant.id}`}>
+              {variant.id}: {passed}/{cases.length} passed
+            </AppText>
+            {cases
+              .filter((c) => !c.ok)
+              .map((c) => (
+                <AppText key={c.name} variant="meta" color="danger">
+                  FAIL {c.name}: {c.error}
+                </AppText>
+              ))}
+          </View>
+        );
+      })}
+
       {setNums.map((setNum) =>
         results.some((r) => r.sets.some((s) => s.setNum === setNum)) ? (
           <View key={setNum} style={{ gap: space.l }}>
@@ -261,6 +324,7 @@ export default function SpikeScreen() {
                   variantId={variant.id}
                   label={variant.label}
                   openMs={result.openMs}
+                  journalMode={result.journalMode}
                   set={set}
                   times={times[setNum]}
                 />

@@ -33,6 +33,12 @@ function isLostConnection(e: unknown): boolean {
   return e.name === 'UnknownError' && /connection.*lost/i.test(e.message);
 }
 
+// Dexie.maxKey is one shared array ([[]]); the same array twice inside one key counts as a cycle and
+// is an invalid key, so every slot of the upper bound gets its own copy.
+function maxKey(): typeof Dexie.maxKey {
+  return Array.isArray(Dexie.maxKey) ? [[]] : Dexie.maxKey;
+}
+
 export type DexieEngine = SpikeEngine & { readonly db: RummageDexie };
 
 export function createDexieEngine(name: string): DexieEngine {
@@ -72,7 +78,7 @@ export function createDexieEngine(name: string): DexieEngine {
         guarded(() =>
           db.set_parts
             .where('[setNum+partNum+colorId]')
-            .between([setNum, Dexie.minKey, Dexie.minKey], [setNum, Dexie.maxKey, Dexie.maxKey])
+            .between([setNum, Dexie.minKey, Dexie.minKey], [setNum, maxKey(), maxKey()])
             .toArray(),
         ),
     },
