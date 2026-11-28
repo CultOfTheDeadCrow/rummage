@@ -88,6 +88,14 @@ pub enum PipelineError {
         "set numbers `{first}` and `{second}` differ only in letter case and would share a file name"
     )]
     SetNumCaseCollision { first: String, second: String },
+    #[error(
+        "{path}: refusing to replace this folder: it is not empty and `{entry}` is not something this tool writes; empty it or choose another folder"
+    )]
+    ForeignTarget { path: String, entry: String },
+    #[error(
+        "input `{input}` and output `{output}` overlap: the output folder is replaced on every run, so it must be a separate folder that is neither the input nor inside or around it"
+    )]
+    OverlappingPaths { input: String, output: String },
     #[error("{path}: {source}")]
     Io {
         path: String,

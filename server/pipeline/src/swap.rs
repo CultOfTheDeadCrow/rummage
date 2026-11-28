@@ -8,15 +8,25 @@
 //! The output path is briefly absent between the two renames. Its readers are
 //! image builds, not live servers. There is no lock: two builds into the same
 //! output directory at once are not supported.
+//!
+//! `commit` deletes the folder it replaces, so it only replaces a target that
+//! is absent, empty, or recognised by the caller's [`Recognizer`] as holding
+//! nothing but files this tool writes. Anything else is refused, so a wrong
+//! `--output` or `--dir` cannot wipe a folder of someone's other files.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::error::PipelineError;
+
+/// Decides whether a non-empty folder holds only files this tool writes.
+/// `Err` carries the name of the first entry that does not belong.
+pub type Recognizer = fn(&Path) -> Result<(), String>;
 
 pub struct TempOutput {
     path: PathBuf,
     committed: bool,
+    recognize: Recognizer,
 }
 
 impl TempOutput {
@@ -56,9 +66,67 @@ fn old_path(target: &Path) -> Result<PathBuf, PipelineError> {
     Ok(parent_of(target).join(format!(".{}.old", name_of(target)?)))
 }
 
-/// Prepares a fresh temp directory next to `target`. Nothing under `target` is touched.
-/// Returns any warnings to show the user.
-pub fn begin(target: &Path) -> Result<(TempOutput, Vec<String>), PipelineError> {
+/// Absolute path with symlinks resolved. The part that does not exist yet (an
+/// output folder not created so far) is appended after the longest existing
+/// ancestor, with `.` and `..` applied, so two spellings of one folder compare equal.
+pub fn resolve(path: &Path) -> std::io::Result<PathBuf> {
+    let abs = std::path::absolute(path)?;
+    let comps: Vec<Component> = abs.components().collect();
+    for split in (1..=comps.len()).rev() {
+        let prefix: PathBuf = comps[..split].iter().collect();
+        if let Ok(mut base) = fs::canonicalize(&prefix) {
+            for c in &comps[split..] {
+                match c {
+                    Component::ParentDir => {
+                        base.pop();
+                    }
+                    Component::CurDir => {}
+                    other => base.push(other.as_os_str()),
+                }
+            }
+            return Ok(base);
+        }
+    }
+    Ok(abs)
+}
+
+/// Fails when `input` and `output` are the same folder or one is inside the
+/// other, after resolving symlinks and `..`. The output is deleted and replaced
+/// on every run, so it must never be, or contain, the input.
+pub fn ensure_disjoint(input: &Path, output: &Path) -> Result<(), PipelineError> {
+    let a = resolve(input).map_err(|e| PipelineError::io(input, e))?;
+    let b = resolve(output).map_err(|e| PipelineError::io(output, e))?;
+    if a == b || a.starts_with(&b) || b.starts_with(&a) {
+        return Err(PipelineError::OverlappingPaths {
+            input: input.display().to_string(),
+            output: output.display().to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// Refuses a target that is not absent, empty or recognised.
+fn ensure_replaceable(target: &Path, recognize: Recognizer) -> Result<(), PipelineError> {
+    if !target.exists() {
+        return Ok(());
+    }
+    let mut entries = fs::read_dir(target).map_err(|e| PipelineError::io(target, e))?;
+    if entries.next().is_none() {
+        return Ok(());
+    }
+    recognize(target).map_err(|entry| PipelineError::ForeignTarget {
+        path: target.display().to_string(),
+        entry,
+    })
+}
+
+/// Prepares a fresh temp directory next to `target`. Nothing under `target` is
+/// touched, and a `target` that `recognize` does not accept is refused here, before
+/// any work is done. Returns any warnings to show the user.
+pub fn begin(
+    target: &Path,
+    recognize: Recognizer,
+) -> Result<(TempOutput, Vec<String>), PipelineError> {
     let name = name_of(target)?;
     let parent = parent_of(target);
     fs::create_dir_all(parent).map_err(|e| PipelineError::io(parent, e))?;
@@ -85,6 +153,8 @@ pub fn begin(target: &Path) -> Result<(TempOutput, Vec<String>), PipelineError> 
         }
     }
 
+    ensure_replaceable(target, recognize)?;
+
     let stale_prefix = format!(".{name}.tmp-");
     let entries = fs::read_dir(parent).map_err(|e| PipelineError::io(parent, e))?;
     for entry in entries.flatten() {
@@ -103,6 +173,7 @@ pub fn begin(target: &Path) -> Result<(TempOutput, Vec<String>), PipelineError> 
         TempOutput {
             path,
             committed: false,
+            recognize,
         },
         warnings,
     ))
@@ -112,6 +183,8 @@ pub fn begin(target: &Path) -> Result<(TempOutput, Vec<String>), PipelineError> 
 /// target is put back and the temp directory is removed.
 pub fn commit(mut tmp: TempOutput, target: &Path) -> Result<(), PipelineError> {
     let old = old_path(target)?;
+    // Checked again here: the target may have changed since `begin`.
+    ensure_replaceable(target, tmp.recognize)?;
     let had_target = target.exists();
     if had_target {
         let _ = fs::remove_dir_all(&old);
@@ -143,6 +216,18 @@ mod tests {
         names
     }
 
+    /// Recognises folders holding only `*.txt` files, standing in for a real recogniser.
+    fn only_txt(dir: &Path) -> Result<(), String> {
+        for e in fs::read_dir(dir).map_err(|e| e.to_string())? {
+            let name = e.map_err(|e| e.to_string())?.file_name();
+            let name = name.to_string_lossy().into_owned();
+            if !name.ends_with(".txt") {
+                return Err(name);
+            }
+        }
+        Ok(())
+    }
+
     fn target_in(tmp: &tempfile::TempDir) -> PathBuf {
         tmp.path().join("out").join("v1")
     }
@@ -151,7 +236,7 @@ mod tests {
     fn commit_into_missing_target() {
         let tmp = tempfile::tempdir().unwrap();
         let target = target_in(&tmp);
-        let (out, warnings) = begin(&target).unwrap();
+        let (out, warnings) = begin(&target, only_txt).unwrap();
         assert!(warnings.is_empty());
         fs::write(out.path().join("a.txt"), "new").unwrap();
         commit(out, &target).unwrap();
@@ -165,7 +250,7 @@ mod tests {
         let target = target_in(&tmp);
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("old.txt"), "old").unwrap();
-        let (out, _) = begin(&target).unwrap();
+        let (out, _) = begin(&target, only_txt).unwrap();
         fs::write(out.path().join("new.txt"), "new").unwrap();
         commit(out, &target).unwrap();
         assert_eq!(names_in(&target), vec!["new.txt"]);
@@ -178,7 +263,7 @@ mod tests {
         let target = target_in(&tmp);
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("keep.txt"), "original").unwrap();
-        let (out, _) = begin(&target).unwrap();
+        let (out, _) = begin(&target, only_txt).unwrap();
         fs::remove_dir_all(out.path()).unwrap();
         assert!(commit(out, &target).is_err());
         assert_eq!(
@@ -195,7 +280,7 @@ mod tests {
         let old = target.parent().unwrap().join(".v1.old");
         fs::create_dir_all(&old).unwrap();
         fs::write(old.join("keep.txt"), "last good").unwrap();
-        let (_out, warnings) = begin(&target).unwrap();
+        let (_out, warnings) = begin(&target, only_txt).unwrap();
         assert_eq!(
             warnings,
             vec!["recovered previous output from an interrupted run".to_string()]
@@ -216,7 +301,7 @@ mod tests {
         fs::write(target.join("keep.txt"), "current").unwrap();
         fs::create_dir_all(&old).unwrap();
         fs::write(old.join("stale.txt"), "stale").unwrap();
-        let (_out, warnings) = begin(&target).unwrap();
+        let (_out, warnings) = begin(&target, only_txt).unwrap();
         assert!(warnings.is_empty());
         assert!(!old.exists());
         assert_eq!(
@@ -232,7 +317,7 @@ mod tests {
         let parent = target.parent().unwrap();
         let stale = parent.join(".v1.tmp-123");
         fs::create_dir_all(stale.join("inner")).unwrap();
-        let (out, _) = begin(&target).unwrap();
+        let (out, _) = begin(&target, only_txt).unwrap();
         assert!(!stale.exists());
         let expected = format!(".v1.tmp-{}", std::process::id());
         assert_eq!(out.path().file_name().unwrap().to_string_lossy(), expected);
@@ -242,10 +327,92 @@ mod tests {
     fn temp_dir_removed_on_drop() {
         let tmp = tempfile::tempdir().unwrap();
         let target = target_in(&tmp);
-        let (out, _) = begin(&target).unwrap();
+        let (out, _) = begin(&target, only_txt).unwrap();
         let path = out.path().to_path_buf();
         assert!(path.is_dir());
         drop(out);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn begin_refuses_a_non_empty_folder_it_does_not_recognise() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("precious.csv"), "do not delete").unwrap();
+        fs::write(target.join("a.txt"), "ours").unwrap();
+        let err = match begin(&target, only_txt) {
+            Err(e) => e,
+            Ok(_) => panic!("must refuse"),
+        };
+        assert!(
+            matches!(&err, PipelineError::ForeignTarget { entry, .. } if entry == "precious.csv"),
+            "{err}"
+        );
+        assert_eq!(
+            names_in(&target),
+            vec!["a.txt", "precious.csv"],
+            "the target is untouched"
+        );
+        assert_eq!(names_in(target.parent().unwrap()), vec!["v1"]);
+    }
+
+    #[test]
+    fn commit_refuses_when_the_target_changed_after_begin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        let (out, _) = begin(&target, only_txt).unwrap();
+        fs::write(out.path().join("new.txt"), "new").unwrap();
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("precious.csv"), "do not delete").unwrap();
+        assert!(matches!(
+            commit(out, &target),
+            Err(PipelineError::ForeignTarget { .. })
+        ));
+        assert_eq!(names_in(&target), vec!["precious.csv"]);
+        assert_eq!(names_in(target.parent().unwrap()), vec!["v1"]);
+    }
+
+    #[test]
+    fn an_empty_target_is_replaced() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = target_in(&tmp);
+        fs::create_dir_all(&target).unwrap();
+        let (out, _) = begin(&target, only_txt).unwrap();
+        fs::write(out.path().join("new.txt"), "new").unwrap();
+        commit(out, &target).unwrap();
+        assert_eq!(names_in(&target), vec!["new.txt"]);
+    }
+
+    #[test]
+    fn disjoint_paths_pass_and_equal_or_nested_ones_fail() {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join("work");
+        fs::create_dir_all(work.join("sub")).unwrap();
+        let other = tmp.path().join("out").join("v1");
+        assert!(ensure_disjoint(&work, &other).is_ok());
+        assert!(ensure_disjoint(&work, &work).is_err());
+        assert!(ensure_disjoint(&work, &work.join("out")).is_err());
+        assert!(ensure_disjoint(&work.join("sub"), &work).is_err());
+        // Another spelling of the same folder.
+        let dotted = work.join("sub").join("..");
+        assert!(ensure_disjoint(&work, &dotted).is_err());
+        // A not-yet-existing output nested under the input, spelled with `..`.
+        let sneaky = work.join("new").join("..").join("sub").join("x");
+        assert!(ensure_disjoint(&work, &sneaky).is_err());
+        // A sibling whose name only starts with the same letters is not nested.
+        assert!(ensure_disjoint(&work, &tmp.path().join("work2")).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_to_the_input_counts_as_the_input() {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join("work");
+        fs::create_dir_all(&work).unwrap();
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&work, &link).unwrap();
+        assert!(ensure_disjoint(&work, &link).is_err());
+        assert!(ensure_disjoint(&work, &link.join("out")).is_err());
     }
 }

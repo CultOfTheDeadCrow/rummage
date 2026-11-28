@@ -139,6 +139,10 @@ pub fn validate_set_numbers<'a>(
 }
 
 pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
+    // The output folder is deleted and replaced at the end, so it must not be
+    // the input or overlap it. Checked first, before anything is read.
+    swap::ensure_disjoint(&opts.input, &opts.output)?;
+
     // (a) Load and validate every input.
     let cats = categories::load_categories(&opts.input)?;
     let order = categories::CategoryOrder::parse(&data_file(
@@ -176,7 +180,7 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
     };
 
     // (d) From here on the output is being written; the temp dir is removed on any error.
-    let (tmp, begin_warnings) = swap::begin(&opts.output)?;
+    let (tmp, begin_warnings) = swap::begin(&opts.output, output::recognize_output)?;
     warnings.extend(begin_warnings);
 
     // (e) Write the files.

@@ -66,6 +66,26 @@ pub struct FetchReport {
     pub skipped: bool,
 }
 
+/// `swap::Recognizer` for the dumps folder: only the nine `.csv` files and
+/// `DATA_VERSION`, all regular files. A folder holding anything else is not
+/// replaced, so `fetch --dir <wrong folder>` cannot delete it.
+fn is_dump_folder(dir: &Path) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let known = name == "DATA_VERSION"
+            || name
+                .strip_suffix(".csv")
+                .is_some_and(|stem| FILES.contains(&stem));
+        let is_file = entry.file_type().is_ok_and(|t| t.is_file());
+        if !(known && is_file) {
+            return Err(name);
+        }
+    }
+    Ok(())
+}
+
 /// Downloads all nine dumps into a sibling temp folder and swaps it in as
 /// `opts.dir` only when every file and DATA_VERSION are complete. Any failure
 /// earlier drops the temp folder and leaves the old dumps untouched.
@@ -80,7 +100,8 @@ pub fn run(opts: &FetchOptions) -> Result<FetchReport, FetchError> {
             skipped: true,
         });
     }
-    let (tmp, warnings) = swap::begin(&opts.dir).map_err(|e| FetchError::Swap(e.to_string()))?;
+    let (tmp, warnings) =
+        swap::begin(&opts.dir, is_dump_folder).map_err(|e| FetchError::Swap(e.to_string()))?;
     let mut lines: Vec<String> = warnings
         .into_iter()
         .map(|w| format!("fetch: {w}"))
@@ -366,5 +387,34 @@ mod tests {
             matches!(err, FetchError::Gzip { ref file, .. } if file == "x"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn dump_folder_recogniser_accepts_only_dumps() {
+        let tmp = populated_dir(Duration::from_secs(60));
+        assert_eq!(is_dump_folder(tmp.path()), Ok(()));
+        fs::write(tmp.path().join("notes.txt"), "mine").unwrap();
+        assert_eq!(is_dump_folder(tmp.path()), Err("notes.txt".to_string()));
+        fs::remove_file(tmp.path().join("notes.txt")).unwrap();
+        fs::create_dir(tmp.path().join("parts.csv.d")).unwrap();
+        assert!(is_dump_folder(tmp.path()).is_err());
+    }
+
+    #[test]
+    fn fetch_refuses_a_folder_of_other_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("projects");
+        fs::create_dir_all(dir.join("app")).unwrap();
+        fs::write(dir.join("readme.md"), "mine").unwrap();
+        let err = run(&FetchOptions {
+            dir: dir.clone(),
+            force: true,
+        })
+        .unwrap_err();
+        assert!(
+            matches!(err, FetchError::Swap(ref m) if m.contains("refusing to replace")),
+            "{err}"
+        );
+        assert!(dir.join("readme.md").is_file() && dir.join("app").is_dir());
     }
 }

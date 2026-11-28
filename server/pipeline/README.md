@@ -24,6 +24,12 @@ The data version is `--data-version`, else the contents of a `DATA_VERSION`
 file in the input folder (just the date, surrounding whitespace ignored). It must be a `YYYY-MM-DD` date. With neither, the
 build fails before writing anything.
 
+The output folder is deleted and replaced on every run, so the build refuses to
+start when `--output` is the input folder or sits inside or around it. It also
+refuses to replace a non-empty `--output` folder that holds anything other than
+what a build writes (`categories.json`, `families.json`, `meta.json` and a
+`sets/` folder of `.json` files). An absent or empty folder is fine.
+
 Exit codes: 0 on success, 1 when the pipeline fails (the message on stderr names
 the file and the column or problem), 2 for a usage error.
 
@@ -57,6 +63,10 @@ fetched.
 Everything is downloaded into a sibling folder `.dumps.tmp-<pid>` and swapped in
 only when all nine files and `DATA_VERSION` are complete. A failed fetch (network
 error, cut-off or corrupt gzip file) leaves the old dumps untouched.
+
+`fetch` replaces `<dir>` as a whole, so it refuses a non-empty `<dir>` that holds
+anything other than the nine `.csv` files and `DATA_VERSION`. An absent or empty
+folder is fine.
 
 The Phase 4 nightly job runs `fetch`, then `build`. `fetch` is part of the
 `pipeline` binary only; the library and `build` never touch the network, and

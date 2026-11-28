@@ -194,3 +194,91 @@ fn usage_error_exits_2() {
     assert_eq!(result.status.code(), Some(2));
     assert!(stderr(&result).contains("Usage:"));
 }
+
+/// The data-loss case from the code review: `--output` equal to `--input`
+/// used to exit 0 and leave the folder without its CSV files.
+#[test]
+fn output_equal_to_input_is_refused_and_nothing_is_deleted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let work = tmp.path().join("work");
+    copy_fixture(&work);
+    let before = names_in(&work);
+
+    let result = build(&work, &work, &["--data-version", "2026-11-28"]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(stderr(&result).contains("overlap"), "{}", stderr(&result));
+    assert_eq!(names_in(&work), before, "the input must be untouched");
+    assert_eq!(names_in(tmp.path()), vec!["work"]);
+}
+
+#[test]
+fn output_inside_or_around_the_input_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let work = tmp.path().join("work");
+    copy_fixture(&work);
+    let before = names_in(&work);
+
+    let inside = work.join("out");
+    let result = build(&work, &inside, &["--data-version", "2026-11-28"]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(stderr(&result).contains("overlap"), "{}", stderr(&result));
+
+    // The same folder spelled with `..`, and the input nested in the output.
+    let dotted = work.join("sub").join("..");
+    let result = build(&work, &dotted, &["--data-version", "2026-11-28"]);
+    assert_eq!(result.status.code(), Some(1));
+    let result = build(&work, tmp.path(), &["--data-version", "2026-11-28"]);
+    assert_eq!(result.status.code(), Some(1));
+
+    assert_eq!(names_in(&work), before);
+}
+
+#[test]
+fn output_folder_holding_other_files_is_refused_and_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    let precious = tmp.path().join("precious");
+    fs::create_dir_all(precious.join("photos")).unwrap();
+    fs::write(precious.join("notes.txt"), "do not delete").unwrap();
+
+    let result = build(&input, &precious, &["--data-version", "2026-11-28"]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        stderr(&result).contains("refusing to replace"),
+        "{}",
+        stderr(&result)
+    );
+    assert_eq!(names_in(&precious), vec!["notes.txt", "photos"]);
+    assert_eq!(names_in(tmp.path()), vec!["in", "precious"]);
+}
+
+#[test]
+fn an_empty_output_folder_is_filled() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    let output = tmp.path().join("out/v1");
+    fs::create_dir_all(&output).unwrap();
+
+    let result = build(&input, &output, &["--data-version", "2026-11-28"]);
+    assert!(result.status.success(), "{}", stderr(&result));
+    assert!(output.join("meta.json").is_file());
+}
+
+#[test]
+fn fetch_refuses_a_folder_of_other_files_before_any_download() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("projects");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("readme.md"), "mine").unwrap();
+
+    let result = run(&["fetch", "--dir", path_str(&dir), "--force"]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        stderr(&result).contains("refusing to replace"),
+        "{}",
+        stderr(&result)
+    );
+    assert_eq!(names_in(&dir), vec!["readme.md"]);
+}
