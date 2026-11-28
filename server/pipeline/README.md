@@ -27,6 +27,41 @@ build fails before writing anything.
 Exit codes: 0 on success, 1 when the pipeline fails (the message on stderr names
 the file and the column or problem), 2 for a usage error.
 
+## Fetch
+
+Downloads the nine Rebrickable dumps (`sets`, `inventories`, `inventory_parts`,
+`inventory_minifigs`, `inventory_sets`, `parts`, `part_categories`, `colors`,
+`elements`) from the Rebrickable CDN, unpacks them to `<dir>/<name>.csv` and
+writes `<dir>/DATA_VERSION` (the newest `Last-Modified` date, as YYYY-MM-DD):
+
+```
+cargo run --manifest-path server/Cargo.toml -p rummage-pipeline -- fetch \
+  --dir <dir> [--force]
+```
+
+From the repository root, the canonical folder is `dumps/` in the main checkout.
+It is gitignored and never committed. From a worktree, find the main checkout
+with `git rev-parse --git-common-dir`, so every worktree shares one download:
+
+```
+D="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/dumps"
+```
+
+Rebrickable's terms say: "You may automate downloading these archives at most
+once a day." So `fetch` skips the download when all nine files and `DATA_VERSION`
+are less than 24 hours old, prints `skipping download (use --force to download
+again)` and makes no request. `--force` downloads again. Only the nine fixed
+CDN file URLs are requested, over HTTPS; no rebrickable.com web page is ever
+fetched.
+
+Everything is downloaded into a sibling folder `.dumps.tmp-<pid>` and swapped in
+only when all nine files and `DATA_VERSION` are complete. A failed fetch (network
+error, cut-off or corrupt gzip file) leaves the old dumps untouched.
+
+The Phase 4 nightly job runs `fetch`, then `build`. `fetch` is part of the
+`pipeline` binary only; the library and `build` never touch the network, and
+every test runs offline.
+
 ## Output
 
 Written so far, minified, with no trailing newline:

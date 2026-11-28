@@ -17,6 +17,8 @@ use rummage_pipeline::cli::FetchOptions;
 use rummage_pipeline::clock;
 use rummage_pipeline::swap;
 
+const ONE_DAY: Duration = Duration::from_secs(24 * 3600);
+
 pub const CDN_BASE: &str = "https://cdn.rebrickable.com/media/downloads/";
 
 pub const FILES: [&str; 9] = [
@@ -68,6 +70,16 @@ pub struct FetchReport {
 /// `opts.dir` only when every file and DATA_VERSION are complete. Any failure
 /// earlier drops the temp folder and leaves the old dumps untouched.
 pub fn run(opts: &FetchOptions) -> Result<FetchReport, FetchError> {
+    if !should_download(opts.force, SystemTime::now(), &opts.dir) {
+        return Ok(FetchReport {
+            lines: vec![format!(
+                "fetch: all {} files in {} are less than 24 hours old; skipping download (use --force to download again)",
+                FILES.len(),
+                opts.dir.display()
+            )],
+            skipped: true,
+        });
+    }
     let (tmp, warnings) = swap::begin(&opts.dir).map_err(|e| FetchError::Swap(e.to_string()))?;
     let mut lines: Vec<String> = warnings
         .into_iter()
@@ -153,21 +165,35 @@ pub fn newest_version(last_modified: &[String], now_unix: i64) -> String {
         .unwrap_or_else(|| clock::utc_date(now_unix))
 }
 
-/// Downloads are allowed at most once a day. True when all nine files and
-/// DATA_VERSION are present and every file is less than 24 hours old.
-pub fn should_skip(_now: SystemTime, _dir: &Path) -> bool {
-    false
+/// Downloads are allowed at most once a day (Rebrickable: "You may automate
+/// downloading these archives at most once a day"). True when all nine files
+/// and DATA_VERSION are present and every file is less than 24 hours old.
+pub fn should_skip(now: SystemTime, dir: &Path) -> bool {
+    let files: Vec<Option<SystemTime>> = FILES
+        .iter()
+        .map(|name| {
+            fs::metadata(dir.join(format!("{name}.csv")))
+                .and_then(|m| m.modified())
+                .ok()
+        })
+        .collect();
+    fresh_enough(&files, dir.join("DATA_VERSION").is_file(), now)
 }
 
-/// `(exists, mtime)` decision behind `should_skip`, split out so tests can use fixed times.
-fn fresh_enough(_files: &[Option<SystemTime>], _version_present: bool, _now: SystemTime) -> bool {
-    false
+/// `(exists, mtime)` decision behind `should_skip`, split out so tests can use
+/// fixed times. A modification time in the future counts as fresh.
+fn fresh_enough(files: &[Option<SystemTime>], version_present: bool, now: SystemTime) -> bool {
+    version_present
+        && files.len() == FILES.len()
+        && files.iter().all(|mtime| match mtime {
+            None => false,
+            Some(t) => now.duration_since(*t).is_ok_and(|age| age < ONE_DAY) || *t > now,
+        })
 }
 
 /// `--force` never consults the guard.
 fn should_download(force: bool, now: SystemTime, dir: &Path) -> bool {
-    let _ = (force, now, dir);
-    true
+    force || !should_skip(now, dir)
 }
 
 const MONTHS: [&str; 12] = [
@@ -220,8 +246,6 @@ pub fn http_date_to_ymd(s: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    const DAY: Duration = Duration::from_secs(24 * 3600);
-
     fn now() -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_824_000 + 12 * 3600)
     }
@@ -272,7 +296,7 @@ mod tests {
     fn should_skip_reads_the_real_folder() {
         let tmp = populated_dir(Duration::from_secs(3600));
         assert!(should_skip(now(), tmp.path()));
-        let stale = populated_dir(DAY + Duration::from_secs(3600));
+        let stale = populated_dir(ONE_DAY + Duration::from_secs(3600));
         assert!(!should_skip(now(), stale.path()));
         fs::remove_file(tmp.path().join("DATA_VERSION")).unwrap();
         assert!(!should_skip(now(), tmp.path()));
