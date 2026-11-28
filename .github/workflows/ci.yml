@@ -2,21 +2,57 @@
 # Phase 4 (DEPL-05) adds the app lint and web-export jobs here.
 name: CI
 
-on: [push, pull_request]
+# Push runs are for main only. Branches get their run from the pull request,
+# so a pull request branch is not built twice.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Nothing in CI writes to the repository.
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the run in progress. Runs on
+# main are never cancelled, so every commit on main keeps its result.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   server:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v7
+      # actions/checkout v7.0.1, pinned to the commit the v7 tag points at.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install Rust toolchain
         run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
       - name: Format
         run: cargo fmt --all -- --check
       - name: Lint
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --locked
+
+  # Keeps the `rust-version` in server/pipeline/Cargo.toml honest: the crate must
+  # still compile on the oldest Rust it claims to support.
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust 1.85
+        run: rustup toolchain install 1.85 --profile minimal
+      - name: Check on the declared minimum Rust version
+        run: cargo +1.85 check --workspace --all-targets --locked
