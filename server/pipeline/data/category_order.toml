@@ -1,0 +1,47 @@
+# Curated category order (D-11). Ids come from part_categories.csv; the comment
+# names the category. Categories not listed here follow alphabetically after
+# these, which is not an error. A listed id missing from the CSV only warns.
+order = [
+  11, # Bricks
+  14, # Plates
+  19, # Tiles
+  3, # Bricks Sloped
+  20, # Bricks Round and Cones
+  37, # Bricks Curved
+  6, # Bricks Wedged
+  5, # Bricks Special
+  21, # Plates Round Curved and Dishes
+  49, # Plates Wedged
+  9, # Plates Special
+  67, # Tiles Round and Curved
+  15, # Tiles Special
+  1, # Baseplates
+  23, # Panels
+  16, # Windows and Doors
+  18, # Hinges, Arms and Turntables
+  32, # Bars, Ladders and Fences
+  34, # Supports, Girders and Cranes
+  47, # Windscreens and Fuselage
+  8, # Technic Bricks
+  51, # Technic Beams
+  55, # Technic Beams Special
+  46, # Technic Axles
+  53, # Technic Pins
+  54, # Technic Bushes
+  12, # Technic Connectors
+  52, # Technic Gears
+  40, # Technic Panels
+  25, # Technic Steering, Suspension and Engine
+  26, # Technic Special
+  29, # Wheels and Tyres
+  59, # Minifig Heads
+  60, # Minifig Upper Body
+  61, # Minifig Lower Body
+  65, # Minifig Headwear
+  72, # Minifig Headwear Accessories
+  70, # Minifig Hipwear
+  71, # Minifig Neckwear
+  27, # Minifig Accessories
+  73, # Minifig Shields, Weapons, & Tools
+  13, # Minifigs
+]

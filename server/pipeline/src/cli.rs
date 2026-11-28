@@ -1,0 +1,123 @@
+//! Hand-rolled argument parsing: one subcommand with a few flags does not
+//! justify a CLI framework.
+
+use std::path::PathBuf;
+
+use crate::BuildOptions;
+
+pub const USAGE: &str = "\
+Usage:
+  pipeline build --input <dir> --output <dir> [--data-dir <dir>] [--data-version <YYYY-MM-DD>]
+  pipeline --help
+
+build  reads the Rebrickable CSV files in <input> and writes the static JSON
+       into <output>, swapping it in atomically.
+";
+
+#[derive(Debug)]
+pub enum Command {
+    Build(BuildOptions),
+    Help,
+}
+
+fn usage_error(problem: &str) -> String {
+    format!("{problem}\n\n{USAGE}")
+}
+
+pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, String> {
+    let mut args = args.into_iter();
+    match args.next().as_deref() {
+        None => Err(usage_error("no command given")),
+        Some("-h" | "--help") => Ok(Command::Help),
+        Some("build") => parse_build(args),
+        Some(other) => Err(usage_error(&format!("unknown command `{other}`"))),
+    }
+}
+
+fn parse_build(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
+    let mut opts = BuildOptions::default();
+    let mut have_input = false;
+    let mut have_output = false;
+    while let Some(flag) = args.next() {
+        if flag == "-h" || flag == "--help" {
+            return Ok(Command::Help);
+        }
+        let known = matches!(
+            flag.as_str(),
+            "--input" | "--output" | "--data-dir" | "--data-version"
+        );
+        if !known {
+            return Err(usage_error(&format!("unknown flag `{flag}`")));
+        }
+        let value = args
+            .next()
+            .ok_or_else(|| usage_error(&format!("flag `{flag}` needs a value")))?;
+        match flag.as_str() {
+            "--input" => {
+                opts.input = PathBuf::from(value);
+                have_input = true;
+            }
+            "--output" => {
+                opts.output = PathBuf::from(value);
+                have_output = true;
+            }
+            "--data-dir" => opts.data_dir = Some(PathBuf::from(value)),
+            _ => opts.data_version = Some(value),
+        }
+    }
+    if !have_input {
+        return Err(usage_error("missing required flag `--input`"));
+    }
+    if !have_output {
+        return Err(usage_error("missing required flag `--output`"));
+    }
+    Ok(Command::Build(opts))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(line: &str) -> Vec<String> {
+        line.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn full_build_line() {
+        let cmd = parse(args(
+            "build --input in --output out --data-dir d --data-version 2026-11-28",
+        ))
+        .unwrap();
+        let Command::Build(o) = cmd else {
+            panic!("expected build")
+        };
+        assert_eq!(o.input, PathBuf::from("in"));
+        assert_eq!(o.output, PathBuf::from("out"));
+        assert_eq!(o.data_dir, Some(PathBuf::from("d")));
+        assert_eq!(o.data_version.as_deref(), Some("2026-11-28"));
+    }
+
+    #[test]
+    fn missing_output_is_a_usage_error() {
+        let err = parse(args("build --input in")).unwrap_err();
+        assert!(err.contains("--output"));
+        assert!(err.contains("Usage:"));
+    }
+
+    #[test]
+    fn unknown_flag_is_a_usage_error() {
+        let err = parse(args("build --input in --output out --bogus 1")).unwrap_err();
+        assert!(err.contains("--bogus"));
+    }
+
+    #[test]
+    fn flag_without_value_is_a_usage_error() {
+        assert!(parse(args("build --input in --output")).is_err());
+    }
+
+    #[test]
+    fn help() {
+        assert!(matches!(parse(args("--help")), Ok(Command::Help)));
+        assert!(matches!(parse(args("-h")), Ok(Command::Help)));
+    }
+}
