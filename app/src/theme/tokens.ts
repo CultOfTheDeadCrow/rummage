@@ -42,6 +42,9 @@ export const type = {
   meta: { family: 'body', size: 13, weight: 400 }, // usually textMuted
   caption: { family: 'body', size: 12, weight: 500 },
   micro: { family: 'body', size: 11, weight: 600 }, // stepper status line
+  // Not in DESIGN.md (UI-SPEC token additions). The search field must be 16 px or larger: iOS
+  // Safari zooms the page on focus into any text input below that.
+  input: { family: 'body', size: 16, weight: 500 },
 } as const;
 
 export const radius = {
@@ -74,6 +77,9 @@ export const size = {
   buttonMedium: 48,
   tabBarBottomInset: 30,
 } as const;
+
+// Content on wide screens (iPad) is capped to a centred column of this width (UI-SPEC Layout).
+export const layout = { contentMax: 640 } as const;
 
 export const darkTheme = {
   color: darkPalette as Palette,

@@ -2,7 +2,9 @@
 // barrel import adds 2.3 MB to the bundle (RESEARCH Pitfall 3).
 import Check from 'lucide-react-native/icons/check';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import Plus from 'lucide-react-native/icons/plus';
+import Search from 'lucide-react-native/icons/search';
 import Settings from 'lucide-react-native/icons/settings';
 import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import ToyBrick from 'lucide-react-native/icons/toy-brick';
@@ -19,6 +21,8 @@ const ICONS = {
   close: X,
   check: Check,
   back: ChevronLeft,
+  chevronRight: ChevronRight,
+  search: Search,
 } as const;
 
 export type IconName = keyof typeof ICONS;

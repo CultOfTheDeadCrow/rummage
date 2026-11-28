@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 
+import { RepositoriesProvider } from '../data/RepositoriesProvider';
 import { useAppFonts } from '../theme/fonts';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
 
@@ -28,6 +29,10 @@ function RootStack() {
       }}
     >
       <Stack.Screen name="(tabs)" />
+      {/* D-11. fullScreenModal covers the tab bar on web (verified in e2e, RESEARCH A2). */}
+      <Stack.Screen name="add" options={{ presentation: 'fullScreenModal' }} />
+      {/* The route arrives in plan 02-04. */}
+      <Stack.Screen name="set/[setNum]" />
     </Stack>
   );
 }
@@ -35,7 +40,9 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <RootStack />
+      <RepositoriesProvider>
+        <RootStack />
+      </RepositoriesProvider>
     </ThemeProvider>
   );
 }
