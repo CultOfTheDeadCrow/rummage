@@ -1,0 +1,69 @@
+# Rummage data pipeline
+
+Turns the Rebrickable CSV dumps into the static JSON the app reads. The output
+is written to `/out/v1` and is served later under `/data/v1`.
+
+## Build
+
+Run from the repository root:
+
+```
+cargo run --manifest-path server/Cargo.toml -p rummage-pipeline -- build \
+  --input <dir> --output <dir> [--data-dir <dir>] [--data-version <YYYY-MM-DD>]
+```
+
+| Flag | Meaning |
+|---|---|
+| `--input <dir>` | Folder holding the Rebrickable CSV files. Required. |
+| `--output <dir>` | Folder to write, for example `out/v1`. Required. |
+| `--data-dir <dir>` | Folder with `category_order.toml` to use instead of the built-in list. |
+| `--data-version <YYYY-MM-DD>` | The date of the dumps. Overrides the `DATA_VERSION` file. |
+| `-h`, `--help` | Show the usage text. |
+
+The data version is `--data-version`, else the contents of a `DATA_VERSION`
+file in the input folder (just the date, surrounding whitespace ignored). It must be a `YYYY-MM-DD` date. With neither, the
+build fails before writing anything.
+
+Exit codes: 0 on success, 1 when the pipeline fails (the message on stderr names
+the file and the column or problem), 2 for a usage error.
+
+## Output
+
+Written so far, minified, with no trailing newline:
+
+- `meta.json`: `{"dataVersion", "generatedAt"}`
+- `categories.json`: every part category as `{"id", "name", "sortOrder"}`. The
+  curated list in `data/category_order.toml` comes first, then the rest
+  alphabetically. A category missing from the list is not an error, and a listed
+  id missing from the CSV only prints a warning.
+
+Later plans in this phase add families, the set index and the set files.
+
+## Safe writes
+
+Everything is validated before anything is written. The output goes into a
+sibling folder `.v1.tmp-<pid>` and is swapped in by renaming: the old output
+moves to `.v1.old`, the new folder takes its place, and `.v1.old` is removed. A
+failed run leaves the previous output untouched and no leftovers. If a run is
+killed between the two renames, the next run puts `.v1.old` back before it
+builds. The output folder is briefly absent between the two renames, and two
+builds into the same folder at once are not supported.
+
+## Development
+
+Run from `server/`:
+
+```
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+CI (`.github/workflows/ci.yml`) runs the same three commands on every push. Raw
+dumps are kept in `/dumps/`, which is never committed.
+
+## Data source
+
+Data: Rebrickable (https://rebrickable.com/downloads/), free for personal and
+commercial use with acknowledgement of Rebrickable as the source; downloads may
+be automated at most once a day.
