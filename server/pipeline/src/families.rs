@@ -220,14 +220,15 @@ impl FamilyMap {
         }
 
         for color in colors.values().filter(|c| c.is_trans) {
-            if let Some(&i) = self.by_color.get(&color.id)
-                && i != self.transparent
-            {
-                return Err(PipelineError::TransInWrongFamily {
-                    id: color.id,
-                    name: color.name.clone(),
-                    family: self.families[i].id.clone(),
-                });
+            // No let chain: they need Rust 1.88, and rust-version says 1.85.
+            if let Some(&i) = self.by_color.get(&color.id) {
+                if i != self.transparent {
+                    return Err(PipelineError::TransInWrongFamily {
+                        id: color.id,
+                        name: color.name.clone(),
+                        family: self.families[i].id.clone(),
+                    });
+                }
             }
         }
 
