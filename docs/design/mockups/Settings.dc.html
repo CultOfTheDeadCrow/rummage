@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rummage – Settings and sync</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111214}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #111214; color: #F3F2EF; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="flex: 1; overflow-y: auto; padding: 60px 20px 24px; display: flex; flex-direction: column; gap: 16px">
+    <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.5px">Settings</h1>
+
+    <section style="padding: 16px; border-radius: 18px; background: #1B1D21; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Sync &amp; backup</h2>
+        <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #7FD6B8">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+          Synced 2 min ago
+        </span>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 13px; color: #A3A7AE">Your sync key</div>
+        <div style="padding: 12px; border-radius: 12px; background: #111214; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 17px; letter-spacing: 1px; line-height: 1.5; word-break: break-all">7K3M-QX9P-4D2R-W8NB-T5VH-6JCE-ZA</div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+        <button onClick="{{copy}}" style="height: 44px; border: 0; border-radius: 12px; background: #F5B13D; color: #1A1305; font-weight: 600; font-size: 15px">{{copyLabel}}</button>
+        <button onClick="{{toggleQr}}" aria-expanded="{{qrOpen}}" style="height: 44px; border: 1px solid #3A3F47; border-radius: 12px; background: transparent; color: #F3F2EF; font-weight: 600; font-size: 15px">{{qrLabel}}</button>
+      </div>
+
+      <sc-if value="{{qrOpen}}" hint-placeholder-val="{{ false }}">
+        <div style="align-self: center; width: 180px; height: 180px; border-radius: 12px; border: 2px dashed #3A3F47; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; box-sizing: border-box; font-size: 13px; color: #A3A7AE">QR code of your sync key. Scan it on your other device, then paste the key in Rummage.</div>
+      </sc-if>
+
+      <p style="margin: 0; font-size: 13px; line-height: 1.45; color: #A3A7AE">Anyone with this key can see and change your progress. Save it in your password manager: without it, a backup can’t be restored.</p>
+
+      <div style="border-top: 1px solid #2E3238; margin: 0 -16px"></div>
+
+      <button style="height: 44px; margin: -4px -4px; padding: 0 4px; border: 0; background: transparent; color: #F3F2EF; font-size: 15px; display: flex; align-items: center; justify-content: space-between">
+        Use an existing key
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A3A7AE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+      <button style="height: 44px; margin: -4px -4px; padding: 0 4px; border: 0; background: transparent; color: #FF8A7A; font-size: 15px; display: flex; align-items: center; justify-content: space-between">
+        Start over with a new key
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A3A7AE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </section>
+
+    <section style="padding: 4px 16px; border-radius: 18px; background: #1B1D21; display: flex; flex-direction: column">
+      <div style="padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid #2E3238">
+        <div>
+          <div style="font-size: 15px">Offline storage</div>
+          <div style="font-size: 13px; color: #A3A7AE">Kept by the browser, won’t be cleared</div>
+        </div>
+        <span style="font-size: 14px; color: #7FD6B8; font-weight: 600">Protected</span>
+      </div>
+      <div style="padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid #2E3238">
+        <div>
+          <div style="font-size: 15px">Part images</div>
+          <div style="font-size: 13px; color: #A3A7AE">3 sets saved for offline use</div>
+        </div>
+        <span style="font-size: 14px; color: #A3A7AE">48 MB</span>
+      </div>
+      <div style="padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px">
+        <div>
+          <div style="font-size: 15px">Set data</div>
+          <div style="font-size: 13px; color: #A3A7AE">Updated 28 Nov 2026</div>
+        </div>
+        <button style="height: 36px; padding: 0 12px; border: 1px solid #3A3F47; border-radius: 10px; background: transparent; color: #F3F2EF; font-size: 14px; font-weight: 500">Check now</button>
+      </div>
+    </section>
+
+    <p style="margin: 0 4px; font-size: 12px; line-height: 1.5; color: #A3A7AE">Set and part data from Rebrickable. Rummage isn’t affiliated with or endorsed by any brick manufacturer.</p>
+  </div>
+
+  <nav style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px 12px 30px; background: #16171A; border-top: 1px solid #2E3238">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; color: #A3A7AE; font-size: 12px; font-weight: 500">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V5h4v2M13 7V5h4v2"/></svg>
+      Sets
+    </a>
+    <a href="ToBuy.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; color: #A3A7AE; font-size: 12px; font-weight: 500">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></svg>
+      Shopping list
+    </a>
+    <a href="Settings.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; color: #F5B13D; font-size: 12px; font-weight: 600">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+      Settings
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { copied: false, qrOpen: false };
+  }
+  renderVals() {
+    return {
+      copyLabel: this.state.copied ? 'Copied' : 'Copy key',
+      copy: () => this.setState({ copied: true }),
+      qrOpen: this.state.qrOpen,
+      qrLabel: this.state.qrOpen ? 'Hide QR code' : 'Show QR code',
+      toggleQr: () => this.setState({ qrOpen: !this.state.qrOpen })
+    };
+  }
+}
+</script>
+</body>
+</html>
