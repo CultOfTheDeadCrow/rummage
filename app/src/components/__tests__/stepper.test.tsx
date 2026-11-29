@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -118,6 +118,50 @@ describe('Stepper', () => {
     await renderStepper(3, 12);
     const status = screen.getByText('9 to find');
     expect(status.props['aria-live']).toBe('polite');
+  });
+
+  // UI-SPEC Deviation 6: a one-row stepper cannot fit a 3-digit count on a phone tile.
+  it('stacks the count above a row with − and +', async () => {
+    await renderStepper(3, 12);
+    const count = 'Mark all 12 Brick 2 x 4, Red found';
+    // Tree order: the count button first, then − and +.
+    expect(screen.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
+      count,
+      MINUS,
+      PLUS,
+    ]);
+    // − and + share one row that does not contain the count button; the row keeps − at the left
+    // edge and + at the right edge.
+    let row = button(MINUS).parent;
+    while (row && typeof row.type !== 'string') row = row.parent;
+    expect(row).toBeTruthy();
+    const inRow = within(row!);
+    expect(inRow.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
+      MINUS,
+      PLUS,
+    ]);
+    expect(inRow.queryByRole('button', { name: count })).toBeNull();
+    const rowStyle = StyleSheet.flatten(row!.props.style);
+    expect(rowStyle.flexDirection).toBe('row');
+    expect(rowStyle.justifyContent).toBe('space-between');
+  });
+
+  it('never ellipsises the count or the status', async () => {
+    await renderStepper(3, 12);
+    for (const text of ['3 / 12', '9 to find']) {
+      const node = screen.getByText(text);
+      expect(node.props.numberOfLines).toBeUndefined();
+      expect(node.props.ellipsizeMode).toBeUndefined();
+    }
+  });
+
+  it('the count button grows with its text: minimum 44 by 44, no fixed height or width', async () => {
+    await renderStepper(3, 12);
+    const style = StyleSheet.flatten(button('Mark all 12 Brick 2 x 4, Red found').props.style);
+    expect(style.minHeight).toBe(44);
+    expect(style.minWidth).toBe(44);
+    expect(style.height).toBeUndefined();
+    expect(style.width).toBeUndefined();
   });
 });
 
