@@ -4,10 +4,10 @@ current_phase: 02
 current_phase_name: App Skeleton and Storage Spike
 status: executing
 stopped_at: Completed 02-07-PLAN.md
-last_updated: "2026-11-28T18:38:52.879Z"
+last_updated: "2026-11-29T09:26:49.415Z"
 last_activity: 2026-11-29
 last_activity_desc: 02-07 complete, engine picked (Dexie)
-state_head: 486eca9bd29215614f525fa5ca1a4d50b9a2fe07
+state_head: 9ee878309e9d6ce04e40a0d4b10c2a081b320361
 progress:
   total_phases: 8
   completed_phases: 1
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-28)
 Phase: 02 (App Skeleton and Storage Spike) — EXECUTING
 Plan: 8 of 8
 Status: Ready to execute
-Last activity: 2026-11-29 — 02-07 complete: round 2 passed on both devices, user picked Dexie
+Last activity: 2026-11-29 - Completed quick task 261129-e6j: spike Back control and Settings Rebrickable footnote
 
 Progress: [█░░░░░░░░░] 13%
 
@@ -117,6 +117,12 @@ Open questions that need the user:
 - [Phase 4]: Rebrickable image terms decide caching proxy vs pipeline-downloaded static images
 - [Phase 4/6]: Changes to the shared Traefik `edge` stack affect other apps on the server; ask first
 - [Phase 7]: Data definition of "gone through every pile at least once" is not in the spec's data model
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261129-e6j | Spike page Back control and Settings Rebrickable footnote (UI review blockers) | 2026-11-29 | 9ee8783 | [261129-e6j-fix-spike-back-control-and-settings-rebr](./quick/261129-e6j-fix-spike-back-control-and-settings-rebr/) |
 
 ## Deferred Items
 
