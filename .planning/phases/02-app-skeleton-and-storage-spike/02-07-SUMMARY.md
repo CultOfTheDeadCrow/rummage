@@ -84,11 +84,24 @@ User replies, verbatim: "checksum ipad 459286bb", then "build confirmed, i didnt
 | 1 | New build shown: yes ("build confirmed", `90c18a9`) |
 | 2 | Fingerprint after the update equals the baseline: yes (`459286bb`) |
 | 4 | Record taps after the update works: yes, now `b2c0be71` (equal to the iPhone after the same number of taps) |
-| 3 | Reboot: PENDING (compare against `b2c0be71`) |
+| 3 | Reboot: one more Record taps gave `df2e7042` (user: "fingerprint now df2e7042 on both devices", "after tapping"); after a device restart still `df2e7042` (user: "both df2e7042 after reboot, both devices") |
 
 ### iPhone 14
 
-PENDING (steps 1 to 4; compare against `b2c0be71`).
+User replies, verbatim: "fingerprint now df2e7042 on both devices", "after tapping", "both df2e7042 after reboot, both devices".
+
+| Step | Answer |
+| --- | --- |
+| 1 | New build `90c18a9` running: implied (the Record taps that produced `df2e7042` ran on the update build, and the user confirmed the build on the iPad; the iPhone stamp was not quoted separately) |
+| 2 | Survives the update: yes. The write after the update started from `b2c0be71` (the round-1 step-7 value) and gave `df2e7042`, the same result as the iPad from the same start |
+| 4 | Record taps after the update works: yes (`df2e7042`) |
+| 3 | Reboot: after a device restart still `df2e7042` |
+
+The iPhone's pre-tap reading of `b2c0be71` after the update was not quoted; it is inferred from the deterministic result (same start, same taps, same checksum as the iPad).
+
+### Round 2 result
+
+Both devices: new build running, counts survived the update, Record taps works after it, and the counts (`df2e7042`, both engines) survived a device restart. No write was lost on either device in rounds 1 or 2.
 
 ## Self-Check: PASSED
 
