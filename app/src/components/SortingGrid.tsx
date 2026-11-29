@@ -14,7 +14,7 @@ export interface SortingGridProps {
   tileWidth: number;
   store: SortingStore;
   actions: SortingActions;
-  /** Scrolls with the grid (the pile heading and summary in plan 03-04). */
+  /** Scrolls with the grid (the pile heading, summary and Hide found switch). */
   header?: ReactElement | null;
 }
 
@@ -67,7 +67,7 @@ export function SortingGrid({
   const { space } = useTheme();
 
   const renderItem = useCallback(
-    ({ item }: { item: Row }) => {
+    ({ item, index }: { item: Row; index: number }) => {
       switch (item.kind) {
         case 'tiles':
           return (
@@ -86,8 +86,9 @@ export function SortingGrid({
               variant="tileTitle"
               color="textSoft"
               role="heading"
-              aria-level={2}
-              style={{ paddingTop: space.l, paddingBottom: space.s }}
+              aria-level={3}
+              accessibilityRole="header"
+              style={{ paddingTop: index === 0 ? 0 : space.l, paddingBottom: space.s }}
             >
               {item.title}
             </AppText>

@@ -15,7 +15,7 @@ import type { SpikeEngine } from '../types';
 import { applyVersions, DEXIE_VERSIONS } from './schema';
 
 // The Dexie engine (the storage pick, APP-03): the spike variant and the app's repositories.
-// The schema is the spec's data model: ui_state and sync_state stay empty until later phases.
+// The schema is the spec's data model: ui_state holds the per-set Hide found flag; sync_state stays empty until a later phase.
 type PartKey = [string, string, number];
 type SyncRow = SyncState & { id: number };
 
@@ -247,6 +247,16 @@ export function createDexieEngine(name: string): DexieEngine {
         }),
     },
 
+    ui: {
+      getHideFound: (setNum) =>
+        guarded(async () => (await db.ui_state.get(setNum))?.hideFound ?? false),
+
+      setHideFound: (setNum, hide) =>
+        guarded(async () => {
+          await db.ui_state.put({ setNum, hideFound: hide });
+        }),
+    },
+
     open: async () => {
       await db.open();
     },
@@ -270,5 +280,6 @@ export async function createDexieRepositories(name = 'rummage'): Promise<Reposit
     progress: engine.progress,
     syncState: engine.syncState,
     catalog: engine.catalog,
+    ui: engine.ui,
   };
 }

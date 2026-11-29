@@ -34,6 +34,7 @@ export function createMemoryRepositories(): Repositories {
   const parts = new Map<string, SetPartRecord[]>(); // kept sorted by (partNum, colorId)
   let syncState: SyncState = { syncKey: null, lastSyncedAt: null, lastError: null };
   let catalog: Catalog | null = null;
+  const hideFound = new Map<string, boolean>();
   const changes = new Map<string, ChangeEntry[]>(); // per set, oldest first
   let nextEntryId = 1; // one counter for the whole store, like an auto-increment key
 
@@ -148,6 +149,16 @@ export function createMemoryRepositories(): Repositories {
 
       async put(next) {
         catalog = copyCatalog(next);
+      },
+    },
+
+    ui: {
+      async getHideFound(setNum) {
+        return hideFound.get(setNum) ?? false;
+      },
+
+      async setHideFound(setNum, hide) {
+        hideFound.set(setNum, hide);
       },
     },
 

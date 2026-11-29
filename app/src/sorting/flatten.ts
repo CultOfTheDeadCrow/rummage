@@ -59,9 +59,9 @@ export type Row =
 
 export interface FlattenOptions {
   lookup: CatalogLookup;
-  /** Plan 03-03: hide the Found section. */
+  /** Leave out the Found section and its heading (D-11). */
   hideFound?: boolean;
-  /** Plan 03-03: complete parts that have not moved to the Found section yet. */
+  /** Keys whose move between the open and Found sections is still waiting for a flush (D-08). */
   pendingIds?: ReadonlySet<string>;
 }
 
@@ -95,22 +95,54 @@ export function compareParts(a: PileItem, b: PileItem, lookup: CatalogLookup): n
   );
 }
 
+function tileRows(items: readonly PileItem[], columns: number): Row[] {
+  const rows: Row[] = [];
+  for (let i = 0; i < items.length; i += columns) {
+    const keys = items.slice(i, i + columns).map((item) => item.key);
+    rows.push({ kind: 'tiles', key: `r-${keys[0]}`, keys });
+  }
+  return rows;
+}
+
 /**
- * The rows of one pile's list. In this plan every part is an open tile in the order above, in rows
- * of at most `columns` keys, then a trailing spacer; plan 03-03 adds the category headings, the
- * Found section, hideFound and pendingIds through the same options object.
+ * The rows of one pile's list (D-10, D-11). Open parts come first, in the order above, grouped under
+ * a heading per category (none for an unknown category) and cut into rows of at most `columns`
+ * keys. Unless `hideFound`, the complete parts follow in one 'Found (N)' section in the same order
+ * without category headings. A part is in the Found section when `complete` differs from being in
+ * `pendingIds`: a complete part that has not moved yet stays open, and a part taken below its count
+ * stays in Found, until the store flushes (D-08). The list always ends with a spacer row.
  */
 export function flatten(
   items: readonly PileItem[],
   columns: number,
   options: FlattenOptions,
 ): Row[] {
-  const sorted = [...items].sort((a, b) => compareParts(a, b, options.lookup));
-  const rows: Row[] = [];
-  for (let i = 0; i < sorted.length; i += columns) {
-    const keys = sorted.slice(i, i + columns).map((item) => item.key);
-    rows.push({ kind: 'tiles', key: `r-${keys[0]}`, keys });
+  const { lookup, hideFound = false, pendingIds } = options;
+  const sorted = [...items].sort((a, b) => compareParts(a, b, lookup));
+  const open: PileItem[] = [];
+  const found: PileItem[] = [];
+  for (const item of sorted) {
+    const pending = pendingIds?.has(item.key) ?? false;
+    (item.complete !== pending ? found : open).push(item);
   }
+
+  const rows: Row[] = [];
+  // `open` is sorted by category first, so each category's parts are one run.
+  for (let start = 0; start < open.length;) {
+    const categoryId = open[start].categoryId;
+    let end = start;
+    while (end < open.length && open[end].categoryId === categoryId) end++;
+    const title = lookup.categoryName(categoryId);
+    if (title !== null) rows.push({ kind: 'heading', key: `h-${categoryId}`, title });
+    rows.push(...tileRows(open.slice(start, end), columns));
+    start = end;
+  }
+
+  if (!hideFound && found.length > 0) {
+    rows.push({ kind: 'foundHeading', key: 'found', title: `Found (${found.length})` });
+    rows.push(...tileRows(found, columns));
+  }
+
   rows.push({ kind: 'spacer', key: 'end' });
   return rows;
 }

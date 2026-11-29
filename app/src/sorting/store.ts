@@ -1,4 +1,5 @@
 import type { Change, PileTotal, SetPartRecord } from '../data/types';
+import { sorting } from '../theme/tokens';
 
 // The sorting screen's counts. They are not React state: a tap changes one number here and only the
 // subscribers of that key (one tile) and of the totals (summary, rings, header) re-render (D-01,
@@ -41,6 +42,24 @@ export interface SortingStore {
   settle(key: string, stored: number, idle: boolean): void;
   /** A write failed: show the stored value again (D-02). */
   revert(key: string, stored: number): void;
+
+  // Placement (D-08, D-09): which section each part of the open pile sits in. A part whose
+  // completion changed stays where it is until a flush, so nothing moves under the finger.
+
+  /** The pile on screen. Moves waiting in the previous pile are applied first. */
+  setActivePile(familyId: string | null): void;
+  /** Keys whose wanted section (Found when complete, else open) differs from the placed one. */
+  pendingKeys(): ReadonlySet<string>;
+  /** True while a pending part fades out before it moves (never under reduced motion). */
+  isLeaving(key: string): boolean;
+  /** Changes on every move; the snapshot of useSyncExternalStore for the grid's rows. */
+  structureVersion(): number;
+  subscribeStructure(cb: () => void): () => void;
+  /** Applies every pending move at once, without the fade. */
+  flushPending(): void;
+  setReducedMotion(on: boolean): void;
+  /** Cancels the timers. The store stays usable. */
+  dispose(): void;
 }
 
 interface Entry {
@@ -74,6 +93,20 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
     }
   }
 
+  // Placement model. `placed` is the section a key is drawn in; it follows the wanted section only
+  // at a flush. Keys outside the active pile are not drawn, so they are placed at once.
+  const placed = new Map<string, boolean>(); // true: the Found section
+  for (const [key, e] of entries) placed.set(key, e.shown >= e.part.required);
+  const pending = new Set<string>();
+  let pendingSnapshot: ReadonlySet<string> | null = null;
+  const leaving = new Set<string>();
+  let activePile: string | null = null;
+  let reducedMotion = false;
+  let moveTimer: ReturnType<typeof setTimeout> | null = null;
+  let fadeTimer: ReturnType<typeof setTimeout> | null = null;
+  let structure = 0;
+  const structureListeners = new Set<() => void>();
+
   const keyListeners = new Map<string, Set<() => void>>();
   const totalsListeners = new Set<() => void>();
   let version = 0;
@@ -98,8 +131,81 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
     version++;
     totalsSnapshot = null;
     pilesSnapshot = null;
+    place(key, e);
     keyListeners.get(key)?.forEach((cb) => cb());
     totalsListeners.forEach((cb) => cb());
+  }
+
+  function notifyKey(key: string): void {
+    keyListeners.get(key)?.forEach((cb) => cb());
+  }
+
+  // Keeps `pending` in step with one key's completion. A key outside the active pile moves at once;
+  // a key inside it waits for the flush. With nothing pending the move timer is not needed.
+  function place(key: string, e: Entry): void {
+    const wanted = e.shown >= e.part.required;
+    if (e.part.familyId !== activePile) {
+      placed.set(key, wanted);
+      if (pending.delete(key)) pendingSnapshot = null;
+      return;
+    }
+    const waiting = wanted !== placed.get(key);
+    if (waiting === pending.has(key)) return;
+    if (waiting) pending.add(key);
+    else pending.delete(key);
+    pendingSnapshot = null;
+    if (pending.size === 0) {
+      stopLeaving();
+      clearTimers();
+    }
+  }
+
+  function clearTimers(): void {
+    if (moveTimer !== null) clearTimeout(moveTimer);
+    if (fadeTimer !== null) clearTimeout(fadeTimer);
+    moveTimer = null;
+    fadeTimer = null;
+  }
+
+  function stopLeaving(): void {
+    if (fadeTimer !== null) clearTimeout(fadeTimer);
+    fadeTimer = null;
+    const keys = [...leaving];
+    leaving.clear();
+    keys.forEach(notifyKey);
+  }
+
+  function flush(): void {
+    clearTimers();
+    const wasLeaving = [...leaving];
+    leaving.clear();
+    if (pending.size > 0) {
+      for (const key of pending) placed.set(key, !placed.get(key));
+      pending.clear();
+      pendingSnapshot = null;
+      structure++;
+      structureListeners.forEach((cb) => cb());
+    }
+    wasLeaving.forEach(notifyKey);
+  }
+
+  // 1,000 ms after the last tap in the pile the pending parts start to move: they fade for
+  // sorting.fadeMs and then change section, or change section at once under reduced motion.
+  function restartMoveTimer(): void {
+    stopLeaving();
+    clearTimers();
+    if (pending.size === 0) return;
+    moveTimer = setTimeout(() => {
+      moveTimer = null;
+      if (reducedMotion) {
+        flush();
+        return;
+      }
+      const keys = [...pending];
+      keys.forEach((key) => leaving.add(key));
+      keys.forEach(notifyKey);
+      fadeTimer = setTimeout(flush, sorting.fadeMs);
+    }, sorting.completeMoveDelayMs);
   }
 
   function clamp(e: Entry, value: number): number {
@@ -161,6 +267,7 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
       const next = clamp(e, e.shown + delta);
       if (next === e.shown) return null;
       show(key, e, next);
+      if (e.part.familyId === activePile) restartMoveTimer();
       return { kind: 'step', delta };
     },
 
@@ -168,6 +275,7 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
       const e = entry(key);
       if (e.shown >= e.part.required) return null;
       show(key, e, e.part.required);
+      if (e.part.familyId === activePile) restartMoveTimer();
       return { kind: 'fill' };
     },
 
@@ -176,6 +284,7 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
       const next = clamp(e, e.shown + delta);
       if (next === e.shown) return null;
       show(key, e, next);
+      if (e.part.familyId === activePile) restartMoveTimer();
       return { kind: 'undo', delta };
     },
 
@@ -189,6 +298,38 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
       const e = entry(key);
       e.stored = stored;
       show(key, e, stored);
+    },
+
+    setActivePile(familyId) {
+      if (familyId === activePile) return;
+      flush();
+      activePile = familyId;
+    },
+
+    pendingKeys() {
+      if (!pendingSnapshot) pendingSnapshot = new Set(pending);
+      return pendingSnapshot;
+    },
+
+    isLeaving: (key) => leaving.has(key),
+    structureVersion: () => structure,
+
+    subscribeStructure(cb) {
+      structureListeners.add(cb);
+      return () => {
+        structureListeners.delete(cb);
+      };
+    },
+
+    flushPending: flush,
+
+    setReducedMotion(on) {
+      reducedMotion = on;
+    },
+
+    dispose() {
+      stopLeaving();
+      clearTimers();
     },
   };
 }

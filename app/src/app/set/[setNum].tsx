@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,6 +7,7 @@ import { isValidSetNum } from '../../catalog/setNum';
 import { AppText } from '../../components/AppText';
 import { BackButton, HEADER_TOP } from '../../components/BackButton';
 import { Banner } from '../../components/Banner';
+import { PileHeader } from '../../components/PileHeader';
 import { SortingGrid } from '../../components/SortingGrid';
 import { formatCount } from '../../format';
 import { columnsFor, contentWidthFor, flatten, type PileItem } from '../../sorting/flatten';
@@ -53,6 +54,9 @@ function SaveFailureBanner({ queue }: { queue: WriteQueue }) {
   );
 }
 
+const noSubscribe = () => () => {};
+const zero = () => 0;
+
 // The sorting screen (D-13): the header, then one pile of part tiles in a virtualised grid.
 export default function SetScreen() {
   const { color, space } = useTheme();
@@ -73,9 +77,35 @@ export default function SetScreen() {
     ? initialPile(ready.set.piles, ready.set.currentPile, ready.lookup.familyOrder)
     : null;
 
+  const store = ready?.store ?? null;
+  const hideFound = ready?.hideFound ?? false;
+  const setHideFound = ready?.setHideFound;
+
+  // The pile on screen decides which parts wait for the move timer; leaving it applies them.
+  useEffect(() => {
+    if (!store) return;
+    store.setActivePile(pile);
+    return () => store.dispose();
+  }, [store, pile]);
+
+  // The rows are recomputed only when something moved (structure version), the column count, the
+  // switch or the pile changed, never on a plain tap (D-08).
+  const structureVersion = useSyncExternalStore(
+    store ? store.subscribeStructure : noSubscribe,
+    store ? store.structureVersion : zero,
+  );
+
+  // A column-count change applies every waiting move at once (D-09); the flush bumps the structure
+  // version, which recomputes the rows.
+  useEffect(() => {
+    store?.flushPending();
+  }, [store, columns]);
+
+  const parts = ready?.parts;
+  const lookup = ready?.lookup;
   const rows = useMemo(() => {
-    if (!ready || pile === null) return [];
-    const items: PileItem[] = ready.parts
+    if (!store || !parts || !lookup || pile === null) return [];
+    const items: PileItem[] = parts
       .filter((p) => p.familyId === pile)
       .map((p) => {
         const key = partKey(p.partNum, p.colorId);
@@ -87,11 +117,22 @@ export default function SetScreen() {
           partNum: p.partNum,
           colorName: p.colorName,
           colorId: p.colorId,
-          complete: ready.store.isComplete(key),
+          complete: store.isComplete(key),
         };
       });
-    return flatten(items, columns, { lookup: ready.lookup });
-  }, [ready, pile, columns]);
+    return flatten(items, columns, { lookup, hideFound, pendingIds: store.pendingKeys() });
+    // structureVersion is the trigger: the store's pending keys and counts are read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store, parts, lookup, pile, columns, hideFound, structureVersion]);
+
+  // A Hide found toggle applies every waiting move first, so the rows do not mix the two.
+  const onToggleHideFound = useCallback(
+    (value: boolean) => {
+      store?.flushPending();
+      setHideFound?.(value);
+    },
+    [store, setHideFound],
+  );
 
   const headerPaddingX = Math.max(space.screenX, insets.left, insets.right);
 
@@ -163,6 +204,17 @@ export default function SetScreen() {
             tileWidth={tileWidth}
             store={ready.store}
             actions={ready.actions}
+            header={
+              pile === null ? null : (
+                <PileHeader
+                  store={ready.store}
+                  familyId={pile}
+                  name={ready.lookup.familyName(pile)}
+                  hideFound={hideFound}
+                  onToggleHideFound={onToggleHideFound}
+                />
+              )
+            }
           />
           <SaveFailureBanner queue={ready.queue} />
         </View>
