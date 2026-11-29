@@ -104,7 +104,28 @@ Added constants (one new export in `tokens.ts` named `sorting`, **not** inside `
 | `sorting.fadeMs` | 150 | Fade-out duration |
 | `sorting.historyLimit` | 10 | Entries shown (D-05) |
 
-Exceptions: DESIGN.md's non-multiple-of-4 tokens (`xs` 6, `m` 10, `xl` 14, `section` 18) stay as authoritative. The tile gap of 10 and the tile padding of 10 are DESIGN.md values. Chip border and tile border are 1.5 px (DESIGN.md).
+### User-approved exception (2026-11-29): spacing values that are not multiples of 4
+
+The checker's rule is that every spacing value is a multiple of 4. **The user approved keeping DESIGN.md's non-multiple-of-4 values on 2026-11-29**, because they are the shipped Phase 2 tokens (passed UAT) and DESIGN.md is the design authority. They are used by token name only, never as raw numbers.
+
+| Value | Token / constant | Every use on this screen |
+|-------|------------------|--------------------------|
+| 6 | `space.xs` | Chip internal gap (ring, name, sub); icon-to-label gap inside buttons (Next arrow, Back); status-icon-to-text gap in banners; stepper control gap; Sets card swatch-row gap and the state line's top margin |
+| 10 | `space.m` | Gap between tiles, horizontal and vertical; tile inner padding; chip top padding; pile-view top margin under the rail; the compact Back control's `marginLeft: -10` is this value negated |
+| 14 | `space.xl` | Header vertical gap between the name row and the rail |
+| 18 | `space.section` | **Declared but unused on this screen** (the Usage table marks it "Not used"); listed only because it is a shipped non-multiple-of-4 token |
+| 54 | `HEADER_TOP` (constant exported by `BackButton.tsx`) | Header top padding: `Math.max(HEADER_TOP, insets.top + space.l)` |
+
+New Phase-3-only constants in the `sorting` export. All are multiples of 4 (`chipWidth` 92, `railSideWidth` 116, `railSideMinWidth` 1000, `tileImageHeight` 60, `switchTrack` width 44 and knob 20) except the following, which are kept as listed:
+
+| Value | Constant | Use | Why it is not a multiple of 4 |
+|-------|----------|-----|-------------------------------|
+| 170 | `sorting.tileTarget` | Target tile width in the column formula only; it is never a rendered size | A formula input; the expected column counts in the unit-test cases were derived from it |
+| 26 | `sorting.switchTrack` height | `SwitchRow` track height | DESIGN.md Switch value (44 × 26, knob 20) |
+| 3 | `SwitchRow` knob inset | Gap between knob and track edge | Follows from track 26 and knob 20 (3 px each side) |
+| 1.5 | Chip border and tile border | Border width of `PileChip`, `PartTile`, swatch edge | DESIGN.md value |
+
+The tile gap of 10 and the tile padding of 10 are DESIGN.md values. `ProgressRing` stroke widths (5 for the 44 and 48 px rings) are inherited from Phase 2 and are line widths, not layout spacing.
 
 ---
 
@@ -131,7 +152,32 @@ Declared line heights (px, ratio 1.2 for display, 1.3 for 14/600, 1.4 for body, 
 
 Token additions (the only edits to `type`): `tileTitle`, `chipName`, `ringValue`, `ringValueSmall`, plus the `lineHeight` fields. `ProgressRing` stops using `variant="number"` with a literal `fontSize`.
 
-Sizes used on this screen: 22, 20, 17, 16, 15, 14, 13, 12, 11 (the DESIGN.md scale plus the Phase 2 16). Weights: 400, 500, 600, 700. DESIGN.md defines the scale and is authoritative, so the "3-4 sizes, 2 weights" guideline does not apply (same exception as Phase 2).
+### User-approved exception (2026-11-29): type scale
+
+The checker's rule is at most 4 font sizes and at most 2 weights. This screen uses **9 sizes (22, 20, 17, 16, 15, 14, 13, 12, 11) and 4 weights (400, 500, 600, 700)**. **The user approved the DESIGN.md type scale over the checker's 4-size / 2-weight rule, on 2026-11-29.** The scale stays exactly as shipped; nothing is collapsed or removed.
+
+Why: the `type` tokens shipped in Phase 2 and passed UAT on the iPhone 14, and `docs/design/DESIGN.md` is the design authority for this project (the 16 px size is the Phase 2 `input` / ring addition, already shipped). Re-cutting the scale now would change shipped screens for no user-visible gain.
+
+Where each size and weight is used on this screen (every size/weight pair below is a `type` token; no other pair may be used):
+
+| Size | Weight | Token | Used on this screen |
+|------|--------|-------|---------------------|
+| 22 | 700 | `title` | Set name in the sorting header |
+| 20 | 700 | `section` | Pile heading; "Recent changes" sheet title |
+| 17 | 700 | `number` | Stepper count "found / required"; part number on the image placeholder |
+| 17 | 600 | `cardTitle` | Set name on the Sets card (live state line sits under it) |
+| 16 | 700 | `ringValue` | Percentage inside the 64 px ring |
+| 15 | 500 | `body` | Banner title; history entry line; Undo label |
+| 15 | 600 | `body` via `fontFamily('body', 600)` | Next button label; pile-done banner title |
+| 14 | 600 | `tileTitle` | Part name; category and "Found (N)" headings; footer title |
+| 14 | 400 | `bodySmall` | Pile-view fallback message |
+| 13 | 400 | `meta` | Header sub line; pile summary; Hide found label; history time; banner body; Sets card state line |
+| 13 | 600 | `chipName` | Chip family name |
+| 13 | 700 | `ringValueSmall` | Percentage inside the 48 px header ring |
+| 12 | 500 | `caption` | Tile meta line; chip "N left" / "Done"; footer hint; history footnote |
+| 11 | 600 | `micro` | Stepper status line "N to find" / "All found" |
+
+Weights in use: 400 (`meta`, `bodySmall`), 500 (`body`, `caption`), 600 (`tileTitle`, `chipName`, `micro`, `cardTitle`, Next label), 700 (`title`, `section`, `number`, `ringValue`, `ringValueSmall`). Space Grotesk carries 700 only; Inter carries 400 / 500 / 600.
 
 Numbers that change use tabular figures: the stepper count (`number`), the ring percentages, "N left" and "N to find" counts (add `fontVariant: ['tabular-nums']` where they sit in a repeated row). Counts of 1,000 or more use `formatCount`.
 
@@ -216,6 +262,8 @@ All strings exact. Sentence case, no exclamation marks, no emoji, never the word
 | Unknown set (reused from Phase 2) | `This set isn't on this device.` |
 | Set read failure (reused, recorded now) | `Couldn't read this set. Your data is not deleted. Go back and open it again.` |
 | Set with no parts | `This set has no parts to sort.` |
+
+Accepted copy note: the visible label `Undo` in the Recent changes sheet is kept as a bare verb (the checker flagged it as generic). Accepted because the accessible label `Undo: <entry text>` carries the noun for assistive tech, and the entry text sits on the same row for sighted users.
 
 Empty-state copy: no pile is ever empty (a chip exists only for a family with parts). With Hide found on and the pile complete, the grid shows nothing and the pile-done banner is the message.
 
@@ -324,6 +372,8 @@ Row, `alignItems: center`, `space.s` gaps: compact Back (44×44, margin-left −
 ---
 
 ## Layout
+
+**Default visual hierarchy (focal point, in reading order):** on opening a pile, the eye goes first to the **pile heading** (`section` 20/700, `text`), then to the **first unfinished tile** (the first tile in the first category, `surface` fill with the `accent` "N to find" status and the accent + button), then to the **filled accent "Next: <Pile>" button in the footer**, the one filled action on screen. Everything else (header, rail, category headings, hint text) is lower in weight; the only other accent fills are the + buttons on tiles, and no state is shown by reduced opacity.
 
 - **Phone (iPhone 14, 390 × 844):** one column, 2 tile columns (tile width about 174), 3.5 chips visible in the rail. Visible grid area is about 520 px, roughly two tile rows plus a heading, which is a consequence of the DESIGN.md layout (header, rail and footer are fixed).
 - **iPad portrait (820 × 1180, 744 × 1133):** same layout, header and rail full width, 4 columns, horizontal rail.
