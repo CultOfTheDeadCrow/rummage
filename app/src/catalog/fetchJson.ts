@@ -15,12 +15,40 @@ export class CatalogError extends Error {
   }
 }
 
+export type FetchJsonOptions = {
+  /**
+   * A deadline over the whole download, response and body. Past it the request is aborted and the
+   * call rejects with an 'offline' CatalogError. Left out, the download has no deadline.
+   */
+  timeoutMs?: number;
+};
+
 // A rejected fetch is 'offline', a non-2xx answer is 'http', and a body that is not JSON (a
 // captive-portal page, a truncated download) is 'bad-data'. Nothing here trusts the body's shape.
-export async function fetchJson(url: string): Promise<unknown> {
+// With a deadline, a request that never answers (stalled Wi-Fi, a captive portal) is 'offline' too.
+export async function fetchJson(url: string, options?: FetchJsonOptions): Promise<unknown> {
+  const timeoutMs = options?.timeoutMs;
+  if (timeoutMs === undefined) return download(url);
+
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new CatalogError('offline', url, `${url} did not answer within ${timeoutMs} ms`));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([download(url, controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function download(url: string, signal?: AbortSignal): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(url);
+    response = signal ? await fetch(url, { signal }) : await fetch(url);
   } catch (e) {
     throw new CatalogError('offline', url, `Could not reach ${url}: ${String(e)}`);
   }

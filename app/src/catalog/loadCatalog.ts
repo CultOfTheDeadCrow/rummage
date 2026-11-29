@@ -6,11 +6,21 @@ import { checkCategories, checkFamilies } from './guards';
 export const FAMILIES_URL = '/data/v1/families.json';
 export const CATEGORIES_URL = '/data/v1/categories.json';
 
-/** Downloads both lists and shape-checks them. Throws a CatalogError: nothing unchecked returns. */
+/**
+ * How long the two catalog downloads may take. families.json and categories.json are a few
+ * kilobytes, so a request that has not answered in 10 s is a stalled connection (weak Wi-Fi, a
+ * captive portal) and the screen must not wait on it (review WR-01).
+ */
+export const CATALOG_TIMEOUT_MS = 10_000;
+
+/**
+ * Downloads both lists and shape-checks them, each within CATALOG_TIMEOUT_MS. Throws a
+ * CatalogError: nothing unchecked returns, and a timed-out download is 'offline'.
+ */
 export async function fetchCatalog(nowIso: string): Promise<Catalog> {
   const [families, categories] = await Promise.all([
-    fetchJson(FAMILIES_URL),
-    fetchJson(CATEGORIES_URL),
+    fetchJson(FAMILIES_URL, { timeoutMs: CATALOG_TIMEOUT_MS }),
+    fetchJson(CATEGORIES_URL, { timeoutMs: CATALOG_TIMEOUT_MS }),
   ]);
   const familiesProblem = checkFamilies(families);
   if (familiesProblem) {
@@ -34,7 +44,8 @@ let sessionStarted = false;
 /**
  * The catalog, cache first. A cached catalog is returned at once and refreshed in the background
  * (once per session, failures keep the cache). With nothing cached the lists are fetched, stored
- * and returned; when that fails the result is null. Never rejects.
+ * and returned; when that fails the result is null. Never rejects, and with nothing cached it
+ * settles within CATALOG_TIMEOUT_MS even when the network never answers.
  */
 export async function loadCatalog(repo: CatalogRepository): Promise<Catalog | null> {
   let cached: Catalog | null = null;
