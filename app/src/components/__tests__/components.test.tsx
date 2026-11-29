@@ -1,11 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
+import { StyleSheet } from 'react-native';
 
 import type { SetRecord } from '../../data/types';
 import { percentFound } from '../../format';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { darkPalette } from '../../theme/tokens';
 import { catalogLookup } from '../../sorting/catalogLookup';
+import { AppText } from '../AppText';
 import { ProgressRing } from '../ProgressRing';
 import { SetCard } from '../SetCard';
 import { SetsList } from '../SetsList';
@@ -63,7 +65,7 @@ describe('ProgressRing', () => {
   });
 
   it('shows 100% in the success colour only when the set is complete', async () => {
-    await renderThemed(<ProgressRing found={1500} required={1500} />);
+    await renderThemed(<ProgressRing found={1500} required={1500} size={48} />);
     expect(screen.getByText('100%')).toBeTruthy();
     expect(screen.getByLabelText('100 percent found')).toBeTruthy();
     expect(strokeOf(screen.getByTestId('ring-fill'))).toBe(argb(darkPalette.success));
@@ -81,6 +83,64 @@ describe('ProgressRing', () => {
     await renderThemed(<ProgressRing found={1} required={4} />);
     const bar = screen.getByRole('progressbar');
     expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 25 });
+  });
+
+  it('also sets the aria value props, which react-native-web keeps in the DOM', async () => {
+    await renderThemed(<ProgressRing found={1} required={4} />);
+    const bar = screen.getByRole('progressbar');
+    expect(bar.props['aria-valuenow']).toBe(25);
+    expect(bar.props['aria-valuemin']).toBe(0);
+    expect(bar.props['aria-valuemax']).toBe(100);
+  });
+
+  it('carries the aria value props at 0%, so the DOM says 0 and not nothing', async () => {
+    await renderThemed(<ProgressRing found={0} required={10} />);
+    const bar = screen.getByRole('progressbar');
+    expect(bar.props['aria-valuenow']).toBe(0);
+    expect(bar.props['aria-valuemax']).toBe(100);
+    expect(screen.getByLabelText('0 percent found')).toBeTruthy();
+  });
+
+  it('shows a check, not 100%, at size 64 when complete, and keeps the label', async () => {
+    await renderThemed(<ProgressRing found={5} required={5} size={64} />);
+    expect(screen.queryByText('100%')).toBeNull();
+    expect(screen.getByTestId('ring-check')).toBeTruthy();
+    expect(screen.getByLabelText('100 percent found')).toBeTruthy();
+  });
+
+  it('shows no check below 100% at size 64', async () => {
+    await renderThemed(<ProgressRing found={4} required={5} size={64} />);
+    expect(screen.queryByTestId('ring-check')).toBeNull();
+    expect(screen.getByText('80%')).toBeTruthy();
+  });
+
+  it('decorative has no progressbar role and no label', async () => {
+    await renderThemed(<ProgressRing found={1} required={4} decorative />);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByLabelText('25 percent found')).toBeNull();
+  });
+
+  it('children replace the percent text', async () => {
+    await renderThemed(
+      <ProgressRing found={1} required={4} size={44}>
+        <AppText>12</AppText>
+      </ProgressRing>,
+    );
+    expect(screen.getByText('12')).toBeTruthy();
+    expect(screen.queryByText('25%')).toBeNull();
+  });
+});
+
+describe('AppText', () => {
+  it('applies the line height of the token', async () => {
+    await renderThemed(
+      <>
+        <AppText variant="meta">meta text</AppText>
+        <AppText variant="title">title text</AppText>
+      </>,
+    );
+    expect(StyleSheet.flatten(screen.getByText('meta text').props.style).lineHeight).toBe(18);
+    expect(StyleSheet.flatten(screen.getByText('title text').props.style).lineHeight).toBe(26);
   });
 });
 
@@ -135,10 +195,53 @@ describe('SetCard', () => {
     ).toBeTruthy();
   });
 
-  it('shows Ready to build for a complete set, with no catalog needed', async () => {
+  it('shows up to 3 decorative swatches in rail order beside the sorting line', async () => {
+    const families = ['reds', 'oranges', 'greens', 'blues', 'blacks'].map((id, i) => ({
+      id,
+      name: id[0].toUpperCase() + id.slice(1),
+      swatchHex: '112233',
+      sortOrder: i + 1,
+    }));
+    const lookup = catalogLookup({ families, categories: [], fetchedAt: 'test' });
+    const piles = families.map((f) => ({ familyId: f.id, required: 4, found: 1 }));
+    const set = makeSet({ partsRequired: 20, partsFound: 5, piles });
+    await renderThemed(<SetCard set={set} lookup={lookup} onPress={() => undefined} />);
+    expect(screen.getAllByTestId('card-swatch')).toHaveLength(3);
+    expect(screen.getByText('Sorting reds · 3 left')).toBeTruthy();
+  });
+
+  it('shows fewer swatches when fewer than 3 families are unfinished', async () => {
+    const lookup = catalogLookup({
+      families: [
+        { id: 'reds', name: 'Reds', swatchHex: 'C91A09', sortOrder: 1 },
+        { id: 'blues', name: 'Blues', swatchHex: '0055BF', sortOrder: 5 },
+      ],
+      categories: [],
+      fetchedAt: 'test',
+    });
+    const set = makeSet({
+      partsRequired: 8,
+      partsFound: 5,
+      piles: [
+        { familyId: 'reds', required: 4, found: 1 },
+        { familyId: 'blues', required: 4, found: 4 },
+      ],
+    });
+    await renderThemed(<SetCard set={set} lookup={lookup} onPress={() => undefined} />);
+    expect(screen.getAllByTestId('card-swatch')).toHaveLength(1);
+  });
+
+  it('shows Ready to build with a check for a complete set, with no catalog needed', async () => {
     const ready = makeSet({ partsRequired: 30, partsFound: 30 });
     await renderThemed(<SetCard set={ready} lookup={null} onPress={() => undefined} />);
     expect(screen.getByText('Ready to build')).toBeTruthy();
+    expect(screen.getByTestId('ready-check')).toBeTruthy();
+    expect(screen.getByLabelText('100 percent found')).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: 'Wild Animals: Family of Koalas, 31388-1, 100 percent found, Ready to build',
+      }),
+    ).toBeTruthy();
   });
 
   it('is a button labelled with the name, number and percentage, and calls onPress', async () => {
