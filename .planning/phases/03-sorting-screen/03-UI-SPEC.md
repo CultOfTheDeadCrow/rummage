@@ -345,7 +345,7 @@ Row, `alignItems: center`, `space.s` gaps: compact Back (44×44, margin-left −
 
 ### Save-failure banner (D-02)
 - `Banner` `danger` tone: `surface` fill, radius `radius.small`, 1 px `danger` border, padding `space.l`, margins `space.xxl` sideways, `body` text in `danger`, minimum height 44. The whole banner is one pressable (role `button`, label `Couldn't save. Tap to retry.`). It is also an assertive live region.
-- **Retry** re-applies the failed change(s) once, in order. While retrying, the banner stays. On success it disappears and the counts show the stored result. A later successful write also clears it. A second failure leaves it showing. The screen never displays a count that is not stored.
+- **Retry** re-applies each failed change once, in order; pressing the banner again while a retry runs replays nothing twice. While retrying, the banner stays. A failed change leaves the list only when its own replay is stored, or when a later write of the same part is stored (the user has redone that part by hand and the stored count is on screen). A successful write of another part never clears it. A replay that fails again stays on the list. The banner disappears when the list is empty, and the counts then show the stored result. The screen never displays a count that is not stored.
 
 ### Recent changes sheet (D-05, D-06, D-07)
 - Opens from the header history button. A bottom sheet built from a transparent RN `Modal` (works on web and native, no extra dependency): backdrop `bg` dimmed by a scrim of the `bg` colour at 70% opacity (momentary overlay, not a state signal), tap on the scrim, the Close button, the Escape key (web) and the system back gesture all close it. Slide-in 200 ms, no slide under reduced motion. Focus moves to the sheet title on open and returns to the history button on close.
@@ -415,7 +415,7 @@ Applicable state considerations resolved: 57 covered, 8 backstop, 2 unresolved.
 | S6 | Next button | empty | ✅ covered | No other unfinished pile: `Last pile` (disabled); everything found: `All piles done` (disabled) |
 | S6 | Next button | long-text | ✅ covered | The label wraps to 2 lines inside a `maxWidth: 58%` button; the footer title wraps to 2 lines |
 | S6 | Next button | partial | ✅ covered | When the current pile is done the button spans the footer width and the title reads `Nothing left in <pile>` |
-| S7 | Failure banner | error | ✅ covered | One tap retries; success clears it; failure leaves it; never displays an unstored count |
+| S7 | Failure banner | error | ✅ covered | One tap retries each failed change once; a change leaves the list only when it is stored; another part's success never clears it; failure leaves it; never displays an unstored count |
 | S7 | Failure banner | overflow | 🧪 backstop | The banner text wraps at 320 px width without clipping and does not cover a tile. Needs a visual check at a narrow viewport |
 | S8 | Recent changes | empty | ✅ covered | `No changes yet.` |
 | S8 | Recent changes | populated | ✅ covered | Up to 10 newest-first rows with entry text, time and Undo; an undo adds a new top entry |

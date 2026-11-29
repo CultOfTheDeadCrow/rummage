@@ -151,8 +151,14 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
     }
     const waiting = wanted !== placed.get(key);
     if (waiting === pending.has(key)) return;
-    if (waiting) pending.add(key);
-    else pending.delete(key);
+    if (waiting) {
+      pending.add(key);
+    } else {
+      pending.delete(key);
+      // A part that stops waiting stops fading at once and stays at full opacity (show notifies the
+      // key right after, so its tile redraws).
+      leaving.delete(key);
+    }
     pendingSnapshot = null;
     if (pending.size === 0) {
       stopLeaving();
@@ -191,10 +197,7 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
 
   // 1,000 ms after the last tap in the pile the pending parts start to move: they fade for
   // sorting.fadeMs and then change section, or change section at once under reduced motion.
-  function restartMoveTimer(): void {
-    stopLeaving();
-    clearTimers();
-    if (pending.size === 0) return;
+  function armMoveTimer(): void {
     moveTimer = setTimeout(() => {
       moveTimer = null;
       if (reducedMotion) {
@@ -206,6 +209,23 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
       keys.forEach(notifyKey);
       fadeTimer = setTimeout(flush, sorting.fadeMs);
     }, sorting.completeMoveDelayMs);
+  }
+
+  // A tap in the pile: the pause starts over.
+  function restartMoveTimer(): void {
+    stopLeaving();
+    clearTimers();
+    if (pending.size === 0) return;
+    armMoveTimer();
+  }
+
+  // A background write result (settle, revert) may leave a part waiting to move. It starts the pause
+  // when none is running, but never postpones one the user's taps scheduled. A part that becomes
+  // pending during a fade joins the flush at the end of that fade without a fade of its own.
+  function startMoveTimerIfIdle(key: string): void {
+    if (entry(key).part.familyId !== activePile) return;
+    if (pending.size === 0 || moveTimer !== null || fadeTimer !== null) return;
+    armMoveTimer();
   }
 
   function clamp(e: Entry, value: number): number {
@@ -292,12 +312,14 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
       const e = entry(key);
       e.stored = stored;
       if (idle) show(key, e, stored);
+      startMoveTimerIfIdle(key);
     },
 
     revert(key, stored) {
       const e = entry(key);
       e.stored = stored;
       show(key, e, stored);
+      startMoveTimerIfIdle(key);
     },
 
     setActivePile(familyId) {
