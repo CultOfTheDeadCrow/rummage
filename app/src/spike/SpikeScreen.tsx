@@ -4,6 +4,7 @@ import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../components/AppText';
+import { BackButton, HEADER_TOP } from '../components/BackButton';
 import { allCases, runCases, type CaseResult } from '../data/contract/cases';
 import type { SpikeEngine } from '../data/engines/types';
 import type { SetFile } from '../data/types';
@@ -428,12 +429,13 @@ export default function SpikeScreen() {
       style={{ flex: 1, backgroundColor: color.bg }}
       contentContainerStyle={{
         paddingHorizontal: space.screenX,
-        paddingTop: Math.max(space.screenTop, insets.top + space.l),
+        paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
         paddingBottom: space.screenTop,
         alignItems: 'center',
       }}
     >
       <View style={{ width: '100%', maxWidth: 640, gap: space.xxl }}>
+        <BackButton />
         <AppText variant="screenTitle">Storage spike</AppText>
         <AppText variant="meta" color="textMuted">
           Build {BUILD_ID} · sets {setNums.join(', ')} · {taps} taps · {warm} warm loads

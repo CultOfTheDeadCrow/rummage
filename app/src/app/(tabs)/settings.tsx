@@ -68,6 +68,10 @@ export default function SettingsScreen() {
           </>
         ) : null}
       </View>
+      <AppText variant="caption" color="textMuted" style={{ marginTop: space.xl, lineHeight: 18 }}>
+        Set and part data from Rebrickable. Rummage isn’t affiliated with or endorsed by any brick
+        manufacturer.
+      </AppText>
     </View>
   );
 }
