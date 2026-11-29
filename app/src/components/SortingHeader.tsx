@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import { View } from 'react-native';
+import { useSyncExternalStore, type ComponentRef, type Ref } from 'react';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCount } from '../format';
@@ -7,6 +7,7 @@ import type { SortingStore } from '../sorting/store';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { BackButton, HEADER_TOP } from './BackButton';
+import { Icon } from './Icon';
 import { ProgressRing } from './ProgressRing';
 
 export interface SortingHeaderProps {
@@ -14,6 +15,10 @@ export interface SortingHeaderProps {
   setNum: string;
   /** Absent for a set with no parts: then there is no ring and the sub line is the set number. */
   store?: SortingStore;
+  /** Opens the "Recent changes" sheet; without it the header has no history button (D-05). */
+  onHistory?: () => void;
+  /** The history button, so focus can return to it when the sheet closes. */
+  historyButtonRef?: Ref<ComponentRef<typeof Pressable>>;
 }
 
 /** "<setNum> · N parts still to find", singular and "All parts found" included (SORT-01). */
@@ -48,8 +53,14 @@ function OverallRing({ store }: { store: SortingStore }) {
 // The sorting screen's header (SORT-01): a compact Back, the set name and the number with the parts
 // still to find, and the overall progress ring. The name stays on one line with an ellipsis; the sub
 // line may wrap to two; the ring and the controls never shrink.
-export function SortingHeader({ name, setNum, store }: SortingHeaderProps) {
-  const { space } = useTheme();
+export function SortingHeader({
+  name,
+  setNum,
+  store,
+  onHistory,
+  historyButtonRef,
+}: SortingHeaderProps) {
+  const { space, size } = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -77,6 +88,25 @@ export function SortingHeader({ name, setNum, store }: SortingHeaderProps) {
           </AppText>
         )}
       </View>
+      {onHistory ? (
+        <Pressable
+          ref={historyButtonRef}
+          role="button"
+          accessibilityRole="button"
+          aria-label="Recent changes"
+          accessibilityLabel="Recent changes"
+          onPress={onHistory}
+          style={{
+            width: size.touch,
+            height: size.touch,
+            flexShrink: 0,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Icon name="history" size={22} />
+        </Pressable>
+      ) : null}
       {store ? (
         <View style={{ flexShrink: 0 }}>
           <OverallRing store={store} />
