@@ -37,13 +37,13 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 
 ### Sorting [Spec Part 2: Screens 2, Responsive grid]
 
-- [ ] **SORT-01**: The set screen shows one colour pile at a time, with a header showing back, set name, set number, parts still to find and an overall progress ring
-- [ ] **SORT-02**: A pile rail shows each colour family as a chip (swatch in a progress ring, name, "N left" or "Done"); unfinished piles come first, finished ones move to the end with a different ring colour, and the selected chip is clearly highlighted
-- [ ] **SORT-03**: The screen opens on the pile last worked on, otherwise on the family with the most parts left
+- [x] **SORT-01**: The set screen shows one colour pile at a time, with a header showing back, set name, set number, parts still to find and an overall progress ring
+- [x] **SORT-02**: A pile rail shows each colour family as a chip (swatch in a progress ring, name, "N left" or "Done"); unfinished piles come first, finished ones move to the end with a different ring colour, and the selected chip is clearly highlighted
+- [x] **SORT-03**: The screen opens on the pile last worked on, otherwise on the family with the most parts left
 - [x] **SORT-04**: The pile view shows the pile name, "N to find · M found" and a "Hide found" switch (`role="switch"`)
 - [ ] **SORT-05**: Each part tile shows image, part name, colour name, part number and a stepper (−, "found / required" with "N to find" or "All found", +) with buttons at least 44×44 px
 - [x] **SORT-06**: A completed part disables +, gets a "complete" border and moves to the end of the pile (or is hidden with "Hide found"); tiles are sorted by part category, then size
-- [ ] **SORT-07**: The footer shows "N left in <pile>", notes that missing parts go to the shopping list automatically, and has a "Next: <pile>" button to the next pile with parts left
+- [x] **SORT-07**: The footer shows "N left in <pile>", notes that missing parts go to the shopping list automatically, and has a "Next: <pile>" button to the next pile with parts left
 - [ ] **SORT-08**: The grid's column count follows window width (tiles about 160–180 px: 2 columns on a phone, 4–6 on an iPad) and recalculates on rotation and split view; in iPad landscape the rail can be a vertical side column
 - [ ] **SORT-09**: The largest pile of a 1,500-part set scrolls smoothly in Safari on a mid-range iPhone (virtualised rows, only the selected pile rendered)
 - [ ] **SORT-10**: Steppers and progress rings have accessible labels, colour names always appear as text, and status is never shown by colour alone
@@ -148,13 +148,13 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | SETS-03 | Phase 2 | Complete |
 | SETS-04 | Phase 5 | Pending |
 | SETS-05 | Phase 5 | Pending |
-| SORT-01 | Phase 3 | Pending |
-| SORT-02 | Phase 3 | Pending |
-| SORT-03 | Phase 3 | Pending |
+| SORT-01 | Phase 3 | Complete |
+| SORT-02 | Phase 3 | Complete |
+| SORT-03 | Phase 3 | Complete |
 | SORT-04 | Phase 3 | Complete |
 | SORT-05 | Phase 3 | Pending |
 | SORT-06 | Phase 3 | Complete |
-| SORT-07 | Phase 3 | Pending |
+| SORT-07 | Phase 3 | Complete |
 | SORT-08 | Phase 3 | Pending |
 | SORT-09 | Phase 3 | Pending |
 | SORT-10 | Phase 3 | Pending |
