@@ -514,6 +514,79 @@ describe('placement and the move timer', () => {
     expect(onStructure).toHaveBeenCalledTimes(1);
   });
 
+  it('a revert that brings a moved part below required starts the move timer', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    jest.advanceTimersByTime(PAUSE + FADE);
+    expect(pending(store)).toEqual([]); // A now sits in Found
+    onStructure.mockClear();
+
+    store.revert(A, 0);
+    expect(pending(store)).toEqual([A]);
+    expect(onStructure).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(PAUSE - 1);
+    expect(pending(store)).toEqual([A]);
+    expect(onStructure).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(1 + FADE);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+    expect(pending(store)).toEqual([]);
+  });
+
+  it('a settle that brings a placed part below required starts the move timer', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    jest.advanceTimersByTime(PAUSE + FADE);
+    onStructure.mockClear();
+
+    store.settle(A, 1, true);
+    expect(pending(store)).toEqual([A]);
+
+    jest.advanceTimersByTime(PAUSE - 1);
+    expect(onStructure).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1 + FADE);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+    expect(pending(store)).toEqual([]);
+  });
+
+  it('a background settle never postpones a running move timer', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    jest.advanceTimersByTime(600);
+    store.settle(A, 2, true); // the write of the tap lands: same count, nothing changes
+
+    jest.advanceTimersByTime(PAUSE - 600 - 1);
+    expect(store.isLeaving(A)).toBe(false);
+    jest.advanceTimersByTime(1);
+    expect(store.isLeaving(A)).toBe(true);
+    jest.advanceTimersByTime(FADE);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+    expect(pending(store)).toEqual([]);
+  });
+
+  it('a part that stops waiting during the fade stops fading', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    store.fill(B);
+    jest.advanceTimersByTime(PAUSE);
+    expect(store.isLeaving(A)).toBe(true);
+    expect(store.isLeaving(B)).toBe(true);
+    const onA = jest.fn();
+    store.subscribeKey(A, onA);
+
+    store.revert(A, 1); // A is back at 1 of 2: it no longer waits to move
+    expect(store.isLeaving(A)).toBe(false);
+    expect(onA).toHaveBeenCalled();
+    expect(store.isLeaving(B)).toBe(true);
+
+    jest.advanceTimersByTime(FADE);
+    expect(pending(store)).toEqual([]);
+    expect(store.isLeaving(B)).toBe(false);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+    expect(store.isComplete(A)).toBe(false);
+  });
+
   it('flushPending moves every pending key at once, without the fade, and nothing fires later', () => {
     const { store, onStructure } = pileStore();
     store.step(A, 1);
