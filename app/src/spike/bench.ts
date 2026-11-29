@@ -5,7 +5,8 @@ import { summarize, type Summary } from './stats';
 
 // The benchmark of RESEARCH Pattern 5, identical for every engine and variant:
 //  - load  = loadParts(setNum) returning the rows, cold (first call after open) and warm (median of N)
-//  - tap   = an awaited setFound including the set-row bump, on distinct random parts
+//  - tap   = an awaited applyChange including the set row, pile total and history entry, on
+//            distinct random parts
 //  - write = addSet (the Add set write; fetch and parse are timed by the page)
 
 export interface SetResult {
@@ -16,7 +17,7 @@ export interface SetResult {
   /** Absent when `error` is set. */
   loadWarm?: Summary;
   tap?: Summary;
-  /** 20 un-awaited setFound calls, timed until all resolve. */
+  /** 20 un-awaited applyChange calls, timed until all resolve. */
   burstMs?: number;
   /** After the burst the set row's partsFound equals the sum of found over loadParts. */
   burstConsistent?: boolean;
@@ -108,17 +109,17 @@ export async function runBench(options: BenchOptions): Promise<VariantResult> {
       const current = found[order[k]];
       if (current >= row.required) continue;
       const target = Math.min(current + 1, row.required);
-      const [stored, ms] = await timed(() =>
-        engine.progress.setFound(
+      const [applied, ms] = await timed(() =>
+        engine.progress.applyChange(
           file.setNum,
           row.partNum,
           row.colorId,
-          target,
+          { kind: 'step', delta: 1 },
           new Date().toISOString(),
         ),
       );
-      if (stored !== target) {
-        result.error = `tap stored ${String(stored)}, expected ${target}`;
+      if (applied?.found !== target) {
+        result.error = `tap stored ${String(applied?.found)}, expected ${target}`;
         break;
       }
       found[order[k]] = target;
@@ -136,13 +137,13 @@ export async function runBench(options: BenchOptions): Promise<VariantResult> {
       const burstIndices = order.filter((i) => found[i] < rows[i].required).slice(0, BURST_SIZE);
       if (burstIndices.length > 0) {
         const start = now();
-        const stored = await Promise.all(
+        const applied = await Promise.all(
           burstIndices.map((i) =>
-            engine.progress.setFound(
+            engine.progress.applyChange(
               file.setNum,
               rows[i].partNum,
               rows[i].colorId,
-              found[i] + 1,
+              { kind: 'step', delta: 1 },
               new Date().toISOString(),
             ),
           ),
@@ -153,7 +154,7 @@ export async function runBench(options: BenchOptions): Promise<VariantResult> {
         const after = await engine.sets.loadParts(file.setNum);
         const sum = after.reduce((total, r) => total + r.found, 0);
         const setRow = await engine.sets.getSet(file.setNum);
-        const storedAsAsked = stored.every((value, n) => value === found[burstIndices[n]] + 1);
+        const storedAsAsked = applied.every((r, n) => r?.found === found[burstIndices[n]] + 1);
         result.burstConsistent = setRow?.partsFound === sum && storedAsAsked;
         if (!result.burstConsistent) {
           result.error = `burst left partsFound ${String(setRow?.partsFound)} but the rows sum to ${sum}`;

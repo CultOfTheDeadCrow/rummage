@@ -3,7 +3,7 @@
 // browser page can run them too.
 
 import type { ProgressRepository, Repositories, SetsRepository } from '../repositories';
-import type { SetFile, SetFilePart } from '../types';
+import type { Change, SetFile, SetFilePart } from '../types';
 
 /** The part of Repositories the first group of cases needs: add a set, load a set, write a tap. */
 export type SubsetTarget = {
@@ -90,6 +90,24 @@ function burst(): SetFile {
     'Burst Set',
     Array.from({ length: 20 }, (_, i) => part(`P${String(i).padStart(2, '0')}`, 1, 3)),
   );
+}
+
+// Three parts: reds 3001 (3 needed) and 3002 (12 needed), blues 3003 (1 needed).
+function changesSet(): SetFile {
+  return file('CHG-1', 'Change Set', [
+    part('3001', 1, 3, 'reds'),
+    part('3002', 1, 12, 'reds'),
+    part('3003', 5, 1, 'blues'),
+  ]);
+}
+
+async function rejects(run: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await run();
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 const REQUIRED_TEST1 = 7;
@@ -333,6 +351,148 @@ export const subsetCases: ContractCase<SubsetTarget>[] = [
         { familyId: 'reds', required: 5, found: 2 },
         'reds pile',
       );
+    },
+  },
+  {
+    name: 'applyChange step +1 stores the count, a history entry, the pile total and updatedAt',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      const result = await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      checkEqual(result?.found, 1, 'found after the step');
+      checkEqual(result?.entry?.from, 0, 'entry from');
+      checkEqual(result?.entry?.to, 1, 'entry to');
+      checkEqual(result?.entry?.kind, 'step', 'entry kind');
+      checkEqual(result?.entry?.partName, 'Part 3001', 'entry partName');
+      checkEqual(result?.entry?.colorName, 'Colour 1', 'entry colorName');
+      checkEqual(result?.entry?.at, T2, 'entry at');
+
+      const set = await sets.getSet('CHG-1');
+      checkEqual(set!.partsFound, 1, 'partsFound');
+      checkEqual(set!.updatedAt, T2, 'updatedAt');
+      checkEqual(
+        set!.piles.find((p) => p.familyId === 'reds'),
+        { familyId: 'reds', required: 15, found: 1 },
+        'reds pile',
+      );
+      const row = (await sets.loadParts('CHG-1')).find((r) => r.partNum === '3001');
+      checkEqual(row!.found, 1, 'stored part count');
+    },
+  },
+  {
+    name: 'applyChange that changes nothing returns the count with no entry and stores nothing',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      const before = await sets.getSet('CHG-1');
+
+      const atZero = await progress.applyChange(
+        'CHG-1',
+        '3001',
+        1,
+        { kind: 'step', delta: -1 },
+        T2,
+      );
+      checkEqual(atZero?.found, 0, 'found, step -1 at 0');
+      checkEqual(atZero?.entry, null, 'entry, step -1 at 0');
+
+      await progress.applyChange('CHG-1', '3003', 5, { kind: 'step', delta: 1 }, T2);
+      const afterOne = await sets.getSet('CHG-1');
+      const atMax = await progress.applyChange('CHG-1', '3003', 5, { kind: 'step', delta: 1 }, T3);
+      checkEqual(atMax?.found, 1, 'found, step +1 at required');
+      checkEqual(atMax?.entry, null, 'entry, step +1 at required');
+
+      checkEqual(await sets.getSet('CHG-1'), afterOne, 'set row after the unchanged calls');
+      checkEqual(before!.updatedAt, T1, 'updatedAt before any change');
+      checkEqual((await progress.listChanges('CHG-1')).length, 1, 'only the real change is logged');
+    },
+  },
+  {
+    name: 'applyChange fill and undo clamp to 0..required; bad deltas reject and store nothing',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+
+      const fill = await progress.applyChange('CHG-1', '3001', 1, { kind: 'fill' }, T2);
+      checkEqual(fill?.found, 3, 'found after a fill');
+      checkEqual(fill?.entry?.from, 1, 'fill from');
+      checkEqual(fill?.entry?.to, 3, 'fill to');
+      checkEqual(fill?.entry?.kind, 'fill', 'fill kind');
+
+      const undo = await progress.applyChange('CHG-1', '3001', 1, { kind: 'undo', delta: -5 }, T3);
+      checkEqual(undo?.found, 0, 'found after an undo clamped at 0');
+      checkEqual(undo?.entry?.kind, 'undo', 'undo kind');
+      checkEqual(undo?.entry?.from, 3, 'undo from');
+      checkEqual(undo?.entry?.to, 0, 'undo to');
+
+      const before = await sets.getSet('CHG-1');
+      const logged = (await progress.listChanges('CHG-1')).length;
+      const bad = [
+        { kind: 'undo', delta: 2.5 },
+        { kind: 'undo', delta: NaN },
+        { kind: 'step', delta: 2 },
+      ] as const;
+      for (const change of bad) {
+        check(
+          await rejects(() =>
+            progress.applyChange('CHG-1', '3001', 1, change as unknown as Change, T3),
+          ),
+          `applyChange resolved for ${JSON.stringify(change)}`,
+        );
+      }
+      checkEqual(await sets.getSet('CHG-1'), before, 'set row after the rejected changes');
+      checkEqual((await progress.listChanges('CHG-1')).length, logged, 'history after rejections');
+    },
+  },
+  {
+    name: 'applyChange on an unknown set or part is null; listChanges is newest first, at most 10',
+    async run({ sets, progress }) {
+      checkEqual(
+        await progress.applyChange('NOPE-1', '3001', 1, { kind: 'step', delta: 1 }, T2),
+        null,
+        'unknown set',
+      );
+      checkEqual(await progress.listChanges('NOPE-1'), [], 'listChanges of an unknown set');
+
+      await sets.addSet(changesSet(), T1);
+      checkEqual(
+        await progress.applyChange('CHG-1', '9999', 1, { kind: 'step', delta: 1 }, T2),
+        null,
+        'unknown part',
+      );
+
+      for (let i = 0; i < 12; i++) {
+        await progress.applyChange('CHG-1', '3002', 1, { kind: 'step', delta: 1 }, T2);
+      }
+      const log = await progress.listChanges('CHG-1');
+      checkEqual(log.length, 10, 'history is cut to 10 entries');
+      checkEqual(
+        log.map((e) => e.to),
+        [12, 11, 10, 9, 8, 7, 6, 5, 4, 3],
+        'newest first',
+      );
+      check(
+        log.every((e, i) => i === 0 || e.id < log[i - 1].id),
+        'ids fall from the newest entry down',
+      );
+    },
+  },
+  {
+    name: '20 applyChange calls fired without awaiting all land',
+    async run({ sets, progress }) {
+      await sets.addSet(burst(), T1);
+      const rows = await sets.loadParts('BURST-1');
+      await Promise.all(
+        rows.map((r) =>
+          progress.applyChange('BURST-1', r.partNum, r.colorId, { kind: 'step', delta: 1 }, T2),
+        ),
+      );
+      const after = await sets.loadParts('BURST-1');
+      checkEqual(
+        after.map((r) => r.found),
+        rows.map(() => 1),
+        'every part stepped once',
+      );
+      checkEqual((await sets.getSet('BURST-1'))!.partsFound, 20, 'partsFound equals the sum');
+      checkEqual((await progress.listChanges('BURST-1')).length, 10, 'history holds the newest 10');
     },
   },
   {

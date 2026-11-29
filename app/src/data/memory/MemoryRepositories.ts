@@ -1,6 +1,7 @@
+import { assertChange, nextCount, toEntryWithoutId } from '../changes';
 import { pileTotals, toPartRecords, toSetRecord } from '../fromSetFile';
-import type { Repositories } from '../repositories';
-import type { Catalog, SetPartRecord, SetRecord, SyncState } from '../types';
+import { HISTORY_LIMIT, type Repositories } from '../repositories';
+import type { Catalog, ChangeEntry, SetPartRecord, SetRecord, SyncState } from '../types';
 
 // In-memory implementation of all three repositories. It backs the app until the user picks a
 // storage engine (plan 02-07), and it backs UI tests. Rows are returned as copies, so callers can
@@ -33,6 +34,8 @@ export function createMemoryRepositories(): Repositories {
   const parts = new Map<string, SetPartRecord[]>(); // kept sorted by (partNum, colorId)
   let syncState: SyncState = { syncKey: null, lastSyncedAt: null, lastError: null };
   let catalog: Catalog | null = null;
+  const changes = new Map<string, ChangeEntry[]>(); // per set, oldest first
+  let nextEntryId = 1; // one counter for the whole store, like an auto-increment key
 
   return {
     sets: {
@@ -99,6 +102,42 @@ export function createMemoryRepositories(): Repositories {
         if (entry) entry.found += delta;
         else set.piles = pileTotals(parts.get(setNum) ?? []);
         return next;
+      },
+
+      async applyChange(setNum, partNum, colorId, change, nowIso) {
+        assertChange(change);
+        const set = sets.get(setNum);
+        const row = parts.get(setNum)?.find((p) => p.partNum === partNum && p.colorId === colorId);
+        if (!set || !row) return null;
+
+        const to = nextCount(change, row.found, row.required);
+        if (to === row.found) return { found: to, entry: null };
+
+        const from = row.found;
+        const delta = to - from;
+        set.partsFound += delta;
+        set.updatedAt = nowIso;
+        row.found = to;
+        const pile = set.piles.find((p) => p.familyId === row.familyId);
+        if (pile) pile.found += delta;
+        else set.piles = pileTotals(parts.get(setNum) ?? []);
+
+        const entry: ChangeEntry = {
+          ...toEntryWithoutId(row, from, to, change.kind, nowIso),
+          id: nextEntryId++,
+        };
+        const log = changes.get(setNum) ?? [];
+        log.push(entry);
+        if (log.length > HISTORY_LIMIT) log.splice(0, log.length - HISTORY_LIMIT);
+        changes.set(setNum, log);
+        return { found: to, entry: { ...entry } };
+      },
+
+      async listChanges(setNum) {
+        return [...(changes.get(setNum) ?? [])]
+          .reverse()
+          .slice(0, HISTORY_LIMIT)
+          .map((e) => ({ ...e }));
       },
     },
 

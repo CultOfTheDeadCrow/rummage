@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { addSetFromSearch, openSetCard } from './helpers';
+
 async function addRacingLeopard(page: Page) {
-  await page.getByRole('button', { name: 'Add set' }).click();
-  await page.getByLabel('Search sets').fill('leopard');
-  await page.getByRole('button', { name: /^Racing Leopard/ }).click();
+  await addSetFromSearch(page, 'leopard', /^Racing Leopard/);
 }
 
 test('an empty Sets tab says so', async ({ page }) => {
@@ -29,13 +29,13 @@ test('tapping a card opens the set screen and Back returns to the Sets tab', asy
   await page.goto('/');
   await addRacingLeopard(page);
 
-  await page.getByRole('button', { name: /^Racing Leopard, 1403-1/ }).click();
+  await openSetCard(page, /^Racing Leopard, 1403-1/);
   await expect(page).toHaveURL(/\/set\/1403-1$/);
   await expect(
     page.getByText('Racing Leopard', { exact: true }).filter({ visible: true }),
   ).toBeVisible();
   await expect(
-    page.getByText('1403-1 · 3 parts', { exact: true }).filter({ visible: true }),
+    page.getByText('1403-1 · 3 parts still to find', { exact: true }).filter({ visible: true }),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
 

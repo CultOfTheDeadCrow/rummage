@@ -1,8 +1,11 @@
 // The one place that imports lucide icons, each by deep path: Metro does not tree-shake, and the
 // barrel import adds 2.3 MB to the bundle (RESEARCH Pitfall 3).
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
 import Check from 'lucide-react-native/icons/check';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import History from 'lucide-react-native/icons/history';
+import Minus from 'lucide-react-native/icons/minus';
 import Plus from 'lucide-react-native/icons/plus';
 import Search from 'lucide-react-native/icons/search';
 import Settings from 'lucide-react-native/icons/settings';
@@ -18,6 +21,9 @@ const ICONS = {
   shopping: ShoppingCart,
   settings: Settings,
   plus: Plus,
+  minus: Minus,
+  arrowRight: ArrowRight,
+  history: History,
   close: X,
   check: Check,
   back: ChevronLeft,

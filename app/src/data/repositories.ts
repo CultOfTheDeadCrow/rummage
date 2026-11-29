@@ -1,4 +1,16 @@
-import type { Catalog, SetFile, SetPartRecord, SetRecord, SyncState } from './types';
+import type {
+  ApplyResult,
+  Catalog,
+  Change,
+  ChangeEntry,
+  SetFile,
+  SetPartRecord,
+  SetRecord,
+  SyncState,
+} from './types';
+
+/** How many history entries are kept per set (D-05). */
+export const HISTORY_LIMIT = 10;
 
 // The only way screens and catalog code reach storage (APP-02). Engines implement these in plainly
 // named files; createRepositories is the single platform-split file. Later phases add methods
@@ -37,6 +49,27 @@ export interface ProgressRepository {
     found: number,
     nowIso: string,
   ): Promise<number | null>;
+
+  /**
+   * One counting step of the sorting screen. The new count is clamped to 0..required (step: found
+   * plus or minus 1; fill: required; undo: found plus delta). When it differs from the stored count,
+   * the part row, the set's partsFound, its `piles` entry, its updatedAt and a new ChangeEntry
+   * (partName and colorName copied from the part row, `at` = nowIso) are written, and the set's
+   * entries are pruned to the newest HISTORY_LIMIT, all in one write. An unchanged count writes
+   * nothing and returns `{ found, entry: null }`. An unknown set or part returns null. A step delta
+   * other than 1 or -1, or an undo delta that is not a finite integer, rejects with a RangeError
+   * before anything is stored.
+   */
+  applyChange(
+    setNum: string,
+    partNum: string,
+    colorId: number,
+    change: Change,
+    nowIso: string,
+  ): Promise<ApplyResult | null>;
+
+  /** The set's history, newest first, at most HISTORY_LIMIT entries; [] for an unknown set. */
+  listChanges(setNum: string): Promise<ChangeEntry[]>;
 }
 
 export interface SyncStateRepository {
