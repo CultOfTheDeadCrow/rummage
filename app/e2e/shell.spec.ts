@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+const FOOTNOTE =
+  'Set and part data from Rebrickable. Rummage isn’t affiliated with or endorsed by any brick manufacturer.';
+
 test('home shows the title and the three tabs in order', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Rummage', { exact: true })).toBeVisible();
@@ -24,6 +27,26 @@ test('a deep link to /settings loads the Settings tab and shows the build stamp'
   await expect(page.getByText('Settings', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Build', { exact: true })).toBeVisible();
   await expect(page.getByText('test', { exact: true })).toBeVisible();
+  await expect(page.getByText(FOOTNOTE, { exact: true })).toBeVisible();
+});
+
+test('Settings shows the Rebrickable footnote below the card and above the tab bar at 320 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/settings');
+  const footnote = page.getByText(FOOTNOTE, { exact: true });
+  await expect(footnote).toBeVisible();
+  await expect(footnote).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('test', { exact: true })).toBeInViewport();
+
+  const note = await footnote.boundingBox();
+  const lastRow = await page.getByText('Set data', { exact: true }).boundingBox();
+  const tab = await page.getByRole('tab', { name: 'Settings' }).boundingBox();
+  expect(note && lastRow && tab).toBeTruthy();
+  expect(note!.y).toBeGreaterThan(lastRow!.y + lastRow!.height);
+  expect(note!.y + note!.height).toBeLessThanOrEqual(tab!.y);
+  expect(note!.height).toBeGreaterThan(18);
 });
 
 test('/data/v1/meta.json is served from the fixture', async ({ request }) => {
