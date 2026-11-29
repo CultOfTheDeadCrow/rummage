@@ -210,20 +210,38 @@ describe('write queue failure and retry', () => {
     expect(store.getFound(A)).toBe(0);
   });
 
-  it('any later successful write clears the failures', async () => {
-    const { actions, queue, failing } = setup();
-    const onFailures = jest.fn();
+  it('a success of another part keeps the failure and its banner', async () => {
+    const { store, actions, queue, failing } = setup();
     failing.add(A);
     actions.step(A, 1);
     await flush();
     expect(queue.failures()).toHaveLength(1);
 
+    const onFailures = jest.fn();
     queue.subscribeFailures(onFailures);
     actions.step(B, 1);
     await flush();
 
-    expect(queue.failures()).toEqual([]);
-    expect(onFailures).toHaveBeenCalledTimes(1);
+    expect(store.getStored(B)).toBe(1);
+    expect(queue.failures()).toEqual([{ key: A, change: { kind: 'step', delta: 1 } }]);
+    expect(store.getFound(A)).toBe(0);
+    expect(onFailures).not.toHaveBeenCalled();
+  });
+
+  it("a later success of the same part resolves that part's failures only", async () => {
+    const { actions, queue, failing } = setup();
+    failing.add(A);
+    failing.add(B);
+    actions.step(A, 1);
+    actions.step(B, 1);
+    await flush();
+    expect(queue.failures()).toHaveLength(2);
+
+    failing.delete(A);
+    actions.step(A, 1);
+    await flush();
+
+    expect(queue.failures()).toEqual([{ key: B, change: { kind: 'step', delta: 1 } }]);
   });
 
   it('tells stored-write subscribers what was stored', async () => {

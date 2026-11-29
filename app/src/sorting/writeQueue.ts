@@ -4,6 +4,8 @@ import type { ApplyResult, Change } from '../data/types';
 // on one part are written in tap order while different parts write concurrently (RESEARCH
 // Pattern 4). A write that fails puts the screen back on the stored count (D-02), drops the writes
 // queued behind it for that part, and is kept in a failure list that one retry replays in order.
+// The list is resolved per part: a stored write of a part removes that part's entries only, never
+// another part's, so a failed count stays listed (and its banner stays) until it is stored.
 
 /** A change that was not stored: the failed write or a write dropped behind it. */
 export interface FailedWrite {
@@ -31,9 +33,9 @@ export interface WriteQueue {
   failures(): readonly FailedWrite[];
   subscribeFailures(cb: () => void): () => void;
   /**
-   * Re-applies the failed changes once, in order. The failure list stays until a write succeeds
-   * (it then clears) or a replayed write fails again (it is then replaced by what failed now).
-   * Resolves when every replayed write has finished.
+   * Re-applies the failed changes once, in order. A part's entries leave the list when a write of
+   * that part is stored; a write of another part never removes them. Resolves when every replayed
+   * write has finished.
    */
   retry(): Promise<void>;
   subscribeStored(cb: (key: string, result: ApplyResult) => void): () => void;
@@ -93,7 +95,9 @@ export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
         options.onFailed(key);
       } else {
         replaced = false;
-        if (failed.length > 0) setFailures([]);
+        // Only this part's entries are resolved; another part's failure stays listed.
+        const rest = failed.filter((f) => f.key !== key);
+        if (rest.length !== failed.length) setFailures(rest);
         const stored = result;
         options.onSettled(key, stored.found, idle);
         storedListeners.forEach((cb) => cb(key, stored));
