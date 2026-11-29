@@ -181,6 +181,40 @@ export const subsetCases: ContractCase<SubsetTarget>[] = [
     },
   },
   {
+    name: 'setFound with a count equal to the stored one changes nothing, updatedAt included',
+    async run({ sets, progress }) {
+      await sets.addSet(test1(), T1);
+      checkEqual(await progress.setFound('TEST1-1', '10', 1, 2, T2), 2, 'first setFound');
+      checkEqual(await progress.setFound('TEST1-1', '10', 1, 2, T3), 2, 'same count again');
+      const set = await sets.getSet('TEST1-1');
+      checkEqual(set!.updatedAt, T2, 'updatedAt stays at the first write');
+      checkEqual(set!.partsFound, 2, 'partsFound');
+    },
+  },
+  {
+    name: 'setFound rejects a count that is not finite and truncates a fraction',
+    async run({ sets, progress }) {
+      await sets.addSet(test1(), T1);
+      for (const bad of [NaN, Infinity, -Infinity]) {
+        let rejected = false;
+        try {
+          await progress.setFound('TEST1-1', '10', 1, bad, T2);
+        } catch {
+          rejected = true;
+        }
+        check(rejected, `setFound resolved for ${bad}`);
+      }
+      const untouched = await sets.getSet('TEST1-1');
+      checkEqual(untouched!.partsFound, 0, 'partsFound after rejected counts');
+      checkEqual(untouched!.updatedAt, T1, 'updatedAt after rejected counts');
+
+      checkEqual(await progress.setFound('TEST1-1', '10', 1, 2.7, T2), 2, 'fraction truncated');
+      const rows = await sets.loadParts('TEST1-1');
+      checkEqual(rows.find((r) => r.partNum === '10')!.found, 2, 'stored found is an integer');
+      checkEqual((await sets.getSet('TEST1-1'))!.partsFound, 2, 'partsFound is an integer');
+    },
+  },
+  {
     name: 'a part row that cannot be written leaves no set row and no part rows',
     async run({ sets }) {
       const bad = test1();

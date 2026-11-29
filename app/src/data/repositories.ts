@@ -23,9 +23,11 @@ export interface SetsRepository {
 
 export interface ProgressRepository {
   /**
-   * Stores a found count clamped to 0..required. In the same write the set's partsFound moves by
-   * the delta and its updatedAt becomes nowIso. Returns the stored value, or null (changing
-   * nothing) when the part does not exist.
+   * Stores a found count: fractions are truncated, then the value is clamped to 0..required. In the
+   * same write the set's partsFound moves by the delta and its updatedAt becomes nowIso. A count
+   * equal to the stored one changes nothing (updatedAt stays). Returns the stored value, or null
+   * (changing nothing) when the part does not exist. Rejects with a RangeError, storing nothing,
+   * when `found` is not a finite number.
    */
   setFound(
     setNum: string,

@@ -124,12 +124,16 @@ export function createDexieEngine(name: string): DexieEngine {
     },
 
     progress: {
-      setFound: (setNum, partNum, colorId, found, nowIso) =>
-        guarded(() =>
+      setFound: (setNum, partNum, colorId, found, nowIso) => {
+        // Checked at the repository boundary, before durable storage: a NaN would poison partsFound.
+        if (!Number.isFinite(found)) {
+          return Promise.reject(new RangeError(`setFound: ${found} is not a finite count`));
+        }
+        return guarded(() =>
           db.transaction('rw', db.set_parts, db.sets, async () => {
             const part = await db.set_parts.get([setNum, partNum, colorId]);
             if (!part) return null;
-            const next = Math.max(0, Math.min(part.required, found));
+            const next = Math.max(0, Math.min(part.required, Math.trunc(found)));
             if (next === part.found) return next;
             await db.set_parts.update([setNum, partNum, colorId], { found: next });
             await db.sets
@@ -141,7 +145,8 @@ export function createDexieEngine(name: string): DexieEngine {
               });
             return next;
           }),
-        ),
+        );
+      },
     },
 
     syncState: {

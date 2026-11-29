@@ -68,11 +68,15 @@ export function createMemoryRepositories(): Repositories {
 
     progress: {
       async setFound(setNum, partNum, colorId, found, nowIso) {
+        if (!Number.isFinite(found)) {
+          throw new RangeError(`setFound: ${found} is not a finite count`);
+        }
         const set = sets.get(setNum);
         const row = parts.get(setNum)?.find((p) => p.partNum === partNum && p.colorId === colorId);
         if (!set || !row) return null;
 
-        const next = Math.max(0, Math.min(row.required, found));
+        const next = Math.max(0, Math.min(row.required, Math.trunc(found)));
+        if (next === row.found) return next;
         set.partsFound += next - row.found;
         set.updatedAt = nowIso;
         row.found = next;
