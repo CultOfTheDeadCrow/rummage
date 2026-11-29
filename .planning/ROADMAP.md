@@ -100,7 +100,7 @@ Plans:
   4. The tile grid sets its column count from window width (about 160-180 px tiles: 2 columns on a phone, 4-6 on an iPad), recalculates on rotation and split view, and on an iPad in landscape the rail can be a vertical side column
   5. The largest pile of a 1,500-part set scrolls smoothly in Safari on a mid-range iPhone; steppers and progress rings have accessible labels, every part shows its colour name as text, and no status is shown by colour alone
 **Notes**: The set card's third state, the number of parts on the shopping list (part of SETS-02), can only show once the shopping list exists, so it is completed in Phase 7. Check FlashList's current web support; if it is weak, use a web virtualisation fallback behind the same list component. Part images use `/img/...` URLs that nothing serves until Phase 4, so use a development stand-in and placeholders for now. The flattening function takes the column count as a parameter and is unit-tested at several widths.
-**Plans**: 9/10 plans executed
+**Plans**: 10/10 plans executed
 
 Plans:
 **Wave 1**
@@ -139,7 +139,7 @@ Plans:
 - [x] 03-09-PLAN.md — A stored set and Add set get past a catalog download that never answers (10 s deadline, WR-01)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-10-PLAN.md — Stacked stepper so "found / required" is fully visible at 320 and 390 px with 3- and 4-digit counts (SORT-05 gap), UI-SPEC Deviation 6, whole CI suite, review dispositions
+- [x] 03-10-PLAN.md — Stacked stepper so "found / required" is fully visible at 320 and 390 px with 3- and 4-digit counts (SORT-05 gap), UI-SPEC Deviation 6, whole CI suite, review dispositions
 **UI hint**: yes
 
 ### Phase 4: Staging Deployment
@@ -228,7 +228,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 |-------|----------------|--------|-----------|
 | 1. Pipeline MVP | 5/5 | Complete    | 2026-11-28 |
 | 2. App Skeleton and Storage Spike | 8/8 | Complete    | 2026-11-29 |
-| 3. Sorting Screen | 9/10 | In Progress | - |
+| 3. Sorting Screen | 10/10 | In Progress | - |
 | 4. Staging Deployment | 0/TBD | Not started | - |
 | 5. PWA and Offline | 0/TBD | Not started | - |
 | 6. Sync | 0/TBD | Not started | - |
