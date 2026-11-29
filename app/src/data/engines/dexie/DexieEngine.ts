@@ -56,13 +56,34 @@ export type DexieEngine = SpikeEngine & { readonly db: RummageDexie };
 export function createDexieEngine(name: string): DexieEngine {
   const db = new RummageDexie(name);
 
+  // The reopen is single-flight. When the connection drops, every operation in flight fails together;
+  // if each one called close() and open() itself, the second close() would cancel the first open() and
+  // every write would be lost. `generation` counts successful reopens, so an operation that failed
+  // before someone else's reopen finished just retries instead of closing the fresh connection.
+  let reopening: Promise<void> | null = null;
+  let generation = 0;
+
+  function reopen(seen: number): Promise<void> {
+    if (generation !== seen) return Promise.resolve();
+    if (!reopening) {
+      reopening = (async () => {
+        db.close();
+        await db.open();
+        generation++;
+      })().finally(() => {
+        reopening = null;
+      });
+    }
+    return reopening;
+  }
+
   async function guarded<T>(op: () => Promise<T>): Promise<T> {
+    const seen = generation;
     try {
       return await op();
     } catch (e) {
       if (!isLostConnection(e)) throw e;
-      db.close();
-      await db.open();
+      await reopen(seen);
       return op();
     }
   }

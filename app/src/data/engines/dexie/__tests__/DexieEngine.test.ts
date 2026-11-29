@@ -75,6 +75,37 @@ describe('dexie reopen on a lost connection', () => {
       await engine.destroy();
     }
   });
+
+  it('a burst of 20 setFound calls on a closed connection all persist', async () => {
+    const engine = await make();
+    try {
+      const parts = Array.from({ length: 20 }, (_, i) => ({
+        ...FILE.parts[0],
+        partNum: `P${String(i).padStart(2, '0')}`,
+        quantity: 3,
+      }));
+      await engine.sets.addSet({ ...FILE, setNum: 'BURST-R', parts }, '2026-11-28T10:00:00.000Z');
+      engine.db.close();
+      const results = await Promise.all(
+        parts.map((p, i) =>
+          engine.progress.setFound(
+            'BURST-R',
+            p.partNum,
+            1,
+            (i % 3) + 1,
+            '2026-11-28T10:01:00.000Z',
+          ),
+        ),
+      );
+      expect(results.every((r) => r !== null)).toBe(true);
+      const rows = await engine.sets.loadParts('BURST-R');
+      const sum = rows.reduce((total, r) => total + r.found, 0);
+      expect(sum).toBe(results.reduce((total: number, n) => total + (n ?? 0), 0));
+      expect((await engine.sets.getSet('BURST-R'))?.partsFound).toBe(sum);
+    } finally {
+      await engine.destroy();
+    }
+  });
 });
 
 describe('dexie migrations (T-02-13)', () => {
