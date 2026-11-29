@@ -84,3 +84,53 @@ test('the sheet lists the last taps, Undo adds an entry, and the list survives a
   await page.getByRole('button', { name: 'Close recent changes', exact: true }).click();
   await expect(sheetTitle(page)).toHaveCount(0);
 });
+
+test('a set with no changes says so', async ({ page }) => {
+  await page.goto('/');
+  await addSetFromSearch(page, 'leopard', /^Racing Leopard/);
+  await openSetCard(page, /^Racing Leopard, 1403-1/);
+
+  await historyButton(page).click();
+  await expect(sheetTitle(page)).toBeVisible();
+  await expect(page.getByText('No changes yet.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Showing the last 10 changes for this set.')).toHaveCount(0);
+});
+
+test('twelve taps show the newest ten rows and the footnote', async ({ page }) => {
+  await openExpress(page);
+
+  const plus = page.getByRole('button', { name: 'Found one more Brick 1 x 2, Black', exact: true });
+  await expect(plus).toBeVisible();
+  for (let i = 0; i < 12; i++) await plus.click({ noWaitAfter: true });
+  await expect.poll(() => readStoredCount(page, '4535-1', '3004', 0)).toBe(12);
+
+  await historyButton(page).click();
+  await expect(page.getByText('Showing the last 10 changes for this set.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Undo: / })).toHaveCount(10);
+});
+
+test('focus moves to the sheet title on open and back to the history button on close', async ({
+  page,
+}) => {
+  await openExpress(page);
+
+  await historyButton(page).click();
+  await expect(sheetTitle(page)).toBeFocused();
+
+  await page.getByRole('button', { name: 'Close recent changes', exact: true }).click();
+  await expect(sheetTitle(page)).toHaveCount(0);
+  await expect(historyButton(page)).toBeFocused();
+
+  // The system back gesture is Escape on the web; focus returns the same way.
+  await historyButton(page).click();
+  await expect(sheetTitle(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(sheetTitle(page)).toHaveCount(0);
+  await expect(historyButton(page)).toBeFocused();
+
+  // A tap on the scrim closes it too.
+  await historyButton(page).click();
+  await expect(sheetTitle(page)).toBeVisible();
+  await page.getByTestId('recent-changes-scrim').click({ position: { x: 20, y: 20 } });
+  await expect(sheetTitle(page)).toHaveCount(0);
+});

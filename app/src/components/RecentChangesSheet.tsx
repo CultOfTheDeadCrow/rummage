@@ -1,9 +1,19 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
+import {
+  Animated,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useRepositories } from '../data/RepositoriesProvider';
 import type { ChangeEntry } from '../data/types';
+import { useReducedMotion } from '../sorting/useReducedMotion';
 import { entryText, relativeTime, undoChange } from '../sorting/history';
 import type { SortingActions } from '../sorting/createSorting';
 import { partKey, type SortingStore } from '../sorting/store';
@@ -12,6 +22,7 @@ import { layout } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { Banner } from './Banner';
+import { focusNode } from './focusNode';
 import { Icon } from './Icon';
 import { PrimaryButton } from './PrimaryButton';
 
@@ -69,6 +80,7 @@ function ChangeRow({
   const text = entryText(entry);
   return (
     <View
+      testID={`change-row-${entry.id}`}
       style={{
         minHeight: 56,
         paddingVertical: space.l,
@@ -114,6 +126,30 @@ function SheetBody({
   const { progress } = useRepositories();
   // null until the first read of the storage answers: the sheet then shows its header only.
   const [entries, setEntries] = useState<ChangeEntry[] | null>(null);
+
+  // The sheet slides up over 200 ms; under reduced motion it is simply there (UI-SPEC).
+  const reducedMotion = useReducedMotion();
+  const [slide] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (reducedMotion) {
+      slide.setValue(0);
+      return;
+    }
+    const animation = Animated.timing(slide, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [slide, reducedMotion]);
+
+  // Focus moves to the title on open (web: after the Modal's own focus trap has placed focus).
+  const titleRef = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => focusNode(titleRef.current), 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Counts shown change with every tap and undo, so the Undo buttons re-evaluate against them.
   useSyncExternalStore(store.subscribeTotals, store.totalsVersion);
@@ -162,8 +198,11 @@ function SheetBody({
           opacity: 0.7,
         }}
       />
-      <View
+      <Animated.View
         style={{
+          transform: [
+            { translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) },
+          ],
           alignSelf: 'center',
           width: '100%',
           maxWidth: layout.contentMax,
@@ -183,7 +222,14 @@ function SheetBody({
             gap: space.s,
           }}
         >
-          <AppText variant="section" role="heading" aria-level={2} style={{ flex: 1 }}>
+          <AppText
+            ref={titleRef}
+            tabIndex={-1}
+            variant="section"
+            role="heading"
+            aria-level={2}
+            style={{ flex: 1 }}
+          >
             Recent changes
           </AppText>
           <Pressable
@@ -231,7 +277,7 @@ function SheetBody({
             )}
           </>
         )}
-      </View>
+      </Animated.View>
     </View>
   );
 }
