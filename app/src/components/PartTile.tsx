@@ -1,7 +1,7 @@
 import { memo, useCallback, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 
-import type { SortingActions } from '../sorting/useSortingSet';
+import type { SortingActions } from '../sorting/createSorting';
 import type { SortingStore } from '../sorting/store';
 import { useTheme } from '../theme/ThemeProvider';
 import { sorting } from '../theme/tokens';

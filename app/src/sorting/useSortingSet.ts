@@ -4,15 +4,9 @@ import { loadCatalog } from '../catalog/loadCatalog';
 import { useRepositories } from '../data/RepositoriesProvider';
 import type { Catalog, SetPartRecord, SetRecord } from '../data/types';
 import { catalogLookup, type CatalogLookup } from './catalogLookup';
-import { createSortingStore, type SortingStore } from './store';
-import { createWriteQueue, type WriteQueue } from './writeQueue';
-
-/** What the screen calls on a tap. Each shows the count at once and writes in the background. */
-export interface SortingActions {
-  step(key: string, delta: 1 | -1): void;
-  fill(key: string): void;
-  undo(key: string, delta: number): void;
-}
+import { createSorting, type SortingActions } from './createSorting';
+import type { SortingStore } from './store';
+import type { WriteQueue } from './writeQueue';
 
 export type SortingSetState =
   | { status: 'loading' | 'missing' | 'failed' }
@@ -75,35 +69,15 @@ export function useSortingSet(setNum: string | null): SortingSetState {
     const lookup = catalogLookup(answered.catalog);
     if (parts.length === 0) return { status: 'empty', set, lookup };
 
-    const store = createSortingStore(parts);
-    const queue = createWriteQueue({
-      apply: (key, change) => {
-        const part = store.part(key);
-        return progress.applyChange(
-          part.setNum,
-          part.partNum,
-          part.colorId,
-          change,
-          new Date().toISOString(),
-        );
-      },
-      onSettled: (key, found, idle) => store.settle(key, found, idle),
-      onFailed: (key) => store.revert(key, store.getStored(key)),
-    });
-    const actions: SortingActions = {
-      step(key, delta) {
-        const change = store.step(key, delta);
-        if (change) queue.enqueue(key, change);
-      },
-      fill(key) {
-        const change = store.fill(key);
-        if (change) queue.enqueue(key, change);
-      },
-      undo(key, delta) {
-        const change = store.undo(key, delta);
-        if (change) queue.enqueue(key, change);
-      },
-    };
+    const { store, queue, actions } = createSorting(parts, (part, change) =>
+      progress.applyChange(
+        part.setNum,
+        part.partNum,
+        part.colorId,
+        change,
+        new Date().toISOString(),
+      ),
+    );
     return { status: 'ready', set, parts, store, queue, actions, lookup };
   }, [answered, progress, setNum]);
 }

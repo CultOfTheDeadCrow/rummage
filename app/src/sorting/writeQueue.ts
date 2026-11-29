@@ -2,7 +2,13 @@ import type { ApplyResult, Change } from '../data/types';
 
 // Writes the counts to storage in the background (D-01): one promise chain per part, so rapid taps
 // on one part are written in tap order while different parts write concurrently (RESEARCH
-// Pattern 4). Plan 03-02 Task 2 adds the failure list and retry on top of this.
+// Pattern 4).
+
+/** A change that was not stored: the failed write or a write dropped behind it. */
+export interface FailedWrite {
+  key: string;
+  change: Change;
+}
 
 export interface WriteQueueOptions {
   /** Stores one change; null means the part or set no longer exists (counted as a failure). */
@@ -11,15 +17,25 @@ export interface WriteQueueOptions {
   onSettled(key: string, found: number, idle: boolean): void;
   /** A write failed: the screen must show the last stored value of `key` again. */
   onFailed(key: string): void;
+  /**
+   * Retry: show a failed change again (through the store) and return the Change to write, or null
+   * when it no longer changes anything. Defaults to writing the change as it was.
+   */
+  reapply?(key: string, change: Change): Change | null;
 }
 
 export interface WriteQueue {
   enqueue(key: string, change: Change): void;
+  failures(): readonly FailedWrite[];
+  subscribeFailures(cb: () => void): () => void;
+  retry(): Promise<void>;
+  subscribeStored(cb: (key: string, result: ApplyResult) => void): () => void;
 }
 
 export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
   const tails = new Map<string, Promise<void>>();
   const queued = new Map<string, number>();
+  const storedListeners = new Set<(key: string, result: ApplyResult) => void>();
 
   return {
     enqueue(key, change) {
@@ -33,10 +49,26 @@ export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
         }
         const left = (queued.get(key) ?? 1) - 1;
         queued.set(key, left);
-        if (result === null) options.onFailed(key);
-        else options.onSettled(key, result.found, left === 0);
+        if (result === null) {
+          options.onFailed(key);
+        } else {
+          const stored = result;
+          options.onSettled(key, stored.found, left === 0);
+          storedListeners.forEach((cb) => cb(key, stored));
+        }
       });
       tails.set(key, tail);
+    },
+
+    failures: () => [],
+    subscribeFailures: () => () => {},
+    retry: () => Promise.resolve(),
+
+    subscribeStored(cb) {
+      storedListeners.add(cb);
+      return () => {
+        storedListeners.delete(cb);
+      };
     },
   };
 }

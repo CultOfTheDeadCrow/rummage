@@ -3,7 +3,7 @@ import { FlatList, View } from 'react-native';
 
 import type { Row } from '../sorting/flatten';
 import type { SortingStore } from '../sorting/store';
-import type { SortingActions } from '../sorting/useSortingSet';
+import type { SortingActions } from '../sorting/createSorting';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { PartTile } from './PartTile';
