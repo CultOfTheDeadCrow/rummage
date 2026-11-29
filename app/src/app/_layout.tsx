@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 
+import { WebGlobalStyles } from '../components/WebGlobalStyles';
 import { RepositoriesProvider } from '../data/RepositoriesProvider';
 import { useAppFonts } from '../theme/fonts';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
@@ -40,6 +41,7 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <ThemeProvider>
+      <WebGlobalStyles />
       <RepositoriesProvider>
         <RootStack />
       </RepositoriesProvider>
