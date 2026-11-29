@@ -110,37 +110,144 @@ describe('dexie migrations (T-02-13)', () => {
   it('keeps a stored set intact when a later version adds a store', async () => {
     const name = `migrate-${counter++}`;
 
-    // A version-1 database holding TEST1-1 with a found count, as a phone would have stored it.
-    const v1 = createDexieEngine(name);
-    await v1.open();
+    // A database at the latest shipped version holding TEST1-1 with a found count.
+    const latest = createDexieEngine(name);
+    await latest.open();
     const parts = [
       { ...FILE.parts[0], partNum: '3001', colorId: 1, quantity: 4 },
       { ...FILE.parts[0], partNum: '3002', colorId: 5, quantity: 2 },
     ];
-    await v1.sets.addSet({ ...FILE, setNum: 'TEST1-1', parts }, '2026-11-28T10:00:00.000Z');
-    await v1.progress.setFound('TEST1-1', '3001', 1, 3, '2026-11-28T10:01:00.000Z');
-    const before = await v1.sets.getSet('TEST1-1');
-    const partsBefore = await v1.sets.loadParts('TEST1-1');
+    await latest.sets.addSet({ ...FILE, setNum: 'TEST1-1', parts }, '2026-11-28T10:00:00.000Z');
+    await latest.progress.setFound('TEST1-1', '3001', 1, 3, '2026-11-28T10:01:00.000Z');
+    const before = await latest.sets.getSet('TEST1-1');
+    const partsBefore = await latest.sets.loadParts('TEST1-1');
     expect(before?.partsFound).toBe(3);
-    await v1.close();
+    await latest.close();
 
-    // The test-only version 2 adds an empty store; opening upgrades the stored database.
-    const v2 = new Dexie(name);
-    applyVersions(v2, [...DEXIE_VERSIONS, { version: 2, stores: { test_only: 'id' } }]);
+    // A test-only version after the latest one adds an empty store; opening upgrades the database.
+    const nextVersion = DEXIE_VERSIONS[DEXIE_VERSIONS.length - 1].version + 1;
+    const next = new Dexie(name);
+    applyVersions(next, [...DEXIE_VERSIONS, { version: nextVersion, stores: { test_only: 'id' } }]);
     try {
-      await v2.open();
-      expect(v2.tables.map((t) => t.name)).toContain('test_only');
-      expect(await v2.table('test_only').count()).toBe(0);
-      expect(await v2.table('sets').get('TEST1-1')).toEqual(before);
-      expect(await v2.table('set_parts').where('setNum').equals('TEST1-1').count()).toBe(
+      await next.open();
+      expect(next.tables.map((t) => t.name)).toContain('test_only');
+      expect(await next.table('test_only').count()).toBe(0);
+      expect(await next.table('sets').get('TEST1-1')).toEqual(before);
+      expect(await next.table('set_parts').where('setNum').equals('TEST1-1').count()).toBe(
         partsBefore.length,
       );
-      const found = await v2.table('set_parts').get(['TEST1-1', '3001', 1]);
+      const found = await next.table('set_parts').get(['TEST1-1', '3001', 1]);
       expect(found.found).toBe(3);
     } finally {
-      v2.close();
+      next.close();
       await Dexie.delete(name);
     }
+  });
+
+  it('a version-1 database gains piles and keeps every count', async () => {
+    const name = `upgrade-${counter++}`;
+
+    // A phone's database as the Phase 2 build left it: version 1 only, a set row without `piles`.
+    const v1 = new Dexie(name);
+    applyVersions(v1, [DEXIE_VERSIONS[0]]);
+    const setRow = {
+      setNum: 'OLD-1',
+      name: 'Old set',
+      year: 2020,
+      imgUrl: null,
+      dataVersion: '2026-11-28',
+      addedAt: '2026-11-28T10:00:00.000Z',
+      updatedAt: '2026-11-28T10:01:00.000Z',
+      deletedAt: null,
+      onShoppingList: false,
+      currentPile: 'blues',
+      partsRequired: 6,
+      partsFound: 3,
+    };
+    const partRow = (
+      partNum: string,
+      colorId: number,
+      familyId: string,
+      required: number,
+      found: number,
+    ) => ({
+      setNum: 'OLD-1',
+      partNum,
+      colorId,
+      required,
+      found,
+      name: `Part ${partNum}`,
+      colorName: 'Colour',
+      colorHex: '0055BF',
+      isTrans: false,
+      familyId,
+      categoryId: 11,
+      elementId: null,
+      sizeKey: null,
+      imgUrl: null,
+    });
+    await v1.open();
+    await v1.table('sets').add(setRow);
+    await v1
+      .table('set_parts')
+      .bulkAdd([
+        partRow('3001', 1, 'blues', 4, 3),
+        partRow('3002', 1, 'blues', 1, 0),
+        partRow('3003', 5, 'reds', 1, 0),
+      ]);
+    v1.close();
+
+    const engine = createDexieEngine(name);
+    try {
+      await engine.open();
+      const set = await engine.sets.getSet('OLD-1');
+      expect(set).toEqual({
+        ...setRow,
+        piles: [
+          { familyId: 'blues', required: 5, found: 3 },
+          { familyId: 'reds', required: 1, found: 0 },
+        ],
+      });
+      const rows = await engine.sets.loadParts('OLD-1');
+      expect(rows.map((r) => [r.partNum, r.found])).toEqual([
+        ['3001', 3],
+        ['3002', 0],
+        ['3003', 0],
+      ]);
+      // The upgraded row keeps moving with later taps.
+      await engine.progress.setFound('OLD-1', '3003', 5, 1, '2026-11-28T10:02:00.000Z');
+      expect((await engine.sets.getSet('OLD-1'))?.piles).toEqual([
+        { familyId: 'blues', required: 5, found: 3 },
+        { familyId: 'reds', required: 1, found: 1 },
+      ]);
+    } finally {
+      await engine.destroy();
+    }
+  });
+
+  it('a set row with no entry for the tapped family is recomputed from its part rows', async () => {
+    const engine = await make();
+    try {
+      await engine.sets.addSet(FILE, '2026-11-28T10:00:00.000Z');
+      await engine.db.sets.update('REOPEN-1', { piles: [] });
+      await engine.progress.setFound('REOPEN-1', '3001', 1, 2, '2026-11-28T10:01:00.000Z');
+      expect((await engine.sets.getSet('REOPEN-1'))?.piles).toEqual([
+        { familyId: 'blues', required: 4, found: 2 },
+      ]);
+    } finally {
+      await engine.destroy();
+    }
+  });
+
+  it('adds the change_log and catalog stores in version 2 and leaves version 1 as it shipped', () => {
+    expect(DEXIE_VERSIONS[0].stores).toEqual({
+      sets: 'setNum',
+      set_parts: '[setNum+partNum+colorId],setNum',
+      ui_state: 'setNum',
+      sync_state: 'id',
+    });
+    expect(DEXIE_VERSIONS[1].version).toBe(2);
+    expect(DEXIE_VERSIONS[1].stores).toEqual({ change_log: '++id,setNum', catalog: 'key' });
   });
 
   it('lists version 1 first and numbers the versions ascending', () => {

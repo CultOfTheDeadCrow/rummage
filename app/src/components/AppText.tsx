@@ -21,6 +21,7 @@ export function AppText({ variant = 'body', color = 'text', style, ...rest }: Ap
           color: theme.color[color],
           fontFamily: fontFamily(t.family, t.weight),
           fontSize: t.size,
+          lineHeight: t.lineHeight,
           ...('letterSpacing' in t ? { letterSpacing: t.letterSpacing } : null),
           ...(variant === 'number' ? { fontVariant: ['tabular-nums' as const] } : null),
         },

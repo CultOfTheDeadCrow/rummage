@@ -1,11 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { IndexEntry, SetFile } from '../../data/types';
+import { createMemoryRepositories } from '../../data/memory/MemoryRepositories';
+import type { Catalog, IndexEntry, SetFile } from '../../data/types';
 import { loadIndex, resetIndexCache } from '../fetchIndex';
 import { CatalogError } from '../fetchJson';
 import { fetchSetFile } from '../fetchSetFile';
-import { checkIndex, checkSetFile } from '../guards';
+import { checkCategories, checkFamilies, checkIndex, checkSetFile } from '../guards';
+import {
+  CATEGORIES_URL,
+  FAMILIES_URL,
+  fetchCatalog,
+  loadCatalog,
+  resetCatalogSession,
+} from '../loadCatalog';
 import { buildSearchIndex, fold, searchSets } from '../searchIndex';
 import { isValidSetNum } from '../setNum';
 
@@ -16,6 +24,12 @@ const FIXTURE_DIR = path.join(
 
 function readFixture<T>(name: string): T {
   return JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, name), 'utf8')) as T;
+}
+
+const EXPECTED_DIR = path.join(FIXTURE_DIR, '..');
+
+function readExpected<T>(name: string): T {
+  return JSON.parse(fs.readFileSync(path.join(EXPECTED_DIR, name), 'utf8')) as T;
 }
 
 function entry(setNum: string, name: string, year = 2020): IndexEntry {
@@ -284,5 +298,170 @@ describe('fetching', () => {
   it('loadIndex rejects an index that fails the shape check', async () => {
     global.fetch = respond('[{"setNum":"1-1"}]');
     expect((await kindOf(loadIndex())).kind).toBe('bad-data');
+  });
+});
+
+describe('catalog guards', () => {
+  type Family = { id: string; name: string; swatchHex: string; sortOrder: number };
+
+  it('passes the real fixture families and categories', () => {
+    expect(checkFamilies(readExpected('families.json'))).toBeNull();
+    expect(checkCategories(readExpected('categories.json'))).toBeNull();
+  });
+
+  function badFamily(fn: (families: Family[]) => void): unknown {
+    const families = readExpected<Family[]>('families.json');
+    fn(families);
+    return families;
+  }
+
+  it('names a family without a name', () => {
+    const bad = badFamily((f) => delete (f[2] as Partial<Family>).name);
+    expect(checkFamilies(bad)).toMatch(/families\[2\]\.name/);
+  });
+
+  it.each(['C91A0', '#'.concat('C91A09'), 'C91A0G', ''])('names a swatchHex of %j', (hex) => {
+    const bad = badFamily((f) => {
+      f[0].swatchHex = hex;
+    });
+    expect(checkFamilies(bad)).toMatch(/families\[0\]\.swatchHex/);
+  });
+
+  it('names a repeated family id and a non-integer sortOrder', () => {
+    expect(
+      checkFamilies(
+        badFamily((f) => {
+          f[1].id = f[0].id;
+        }),
+      ),
+    ).toMatch(/families\[1\]\.id/);
+    expect(
+      checkFamilies(
+        badFamily((f) => {
+          f[3].sortOrder = 1.5;
+        }),
+      ),
+    ).toMatch(/families\[3\]\.sortOrder/);
+  });
+
+  it('rejects an empty or non-array families file', () => {
+    expect(checkFamilies([])).not.toBeNull();
+    expect(checkFamilies({})).not.toBeNull();
+  });
+
+  it('names a bad category id, name, sortOrder and a repeated id', () => {
+    const base = { id: 11, name: 'Bricks', sortOrder: 1 };
+    expect(checkCategories([{ ...base, id: '11' }])).toMatch(/categories\[0\]\.id/);
+    expect(checkCategories([{ ...base, name: 5 }])).toMatch(/categories\[0\]\.name/);
+    expect(checkCategories([{ ...base, sortOrder: null }])).toMatch(/categories\[0\]\.sortOrder/);
+    expect(checkCategories([base, base])).toMatch(/categories\[1\]\.id/);
+  });
+});
+
+describe('loadCatalog', () => {
+  const realFetch = global.fetch;
+  const familiesBody = fs.readFileSync(path.join(EXPECTED_DIR, 'families.json'), 'utf8');
+  const categoriesBody = fs.readFileSync(path.join(EXPECTED_DIR, 'categories.json'), 'utf8');
+  let warn: jest.SpyInstance;
+
+  // Answers the two catalog URLs with the given bodies; any other URL is offline.
+  function serve(bodies: Record<string, string>) {
+    return jest.fn(async (input: unknown) => {
+      const url = String(input);
+      if (!(url in bodies)) throw new TypeError('offline');
+      return { ok: true, status: 200, text: async () => bodies[url] };
+    }) as unknown as jest.MockedFunction<typeof fetch>;
+  }
+
+  const cachedCatalog: Catalog = {
+    families: [{ id: 'reds', name: 'Reds', swatchHex: 'C91A09', sortOrder: 1 }],
+    categories: [],
+    fetchedAt: '2026-11-01T00:00:00.000Z',
+  };
+
+  beforeEach(() => {
+    resetCatalogSession();
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    global.fetch = realFetch;
+    warn.mockRestore();
+  });
+
+  it('fetchCatalog returns both lists with the time it was fetched', async () => {
+    global.fetch = serve({ [FAMILIES_URL]: familiesBody, [CATEGORIES_URL]: categoriesBody });
+    const catalog = await fetchCatalog('2026-11-28T10:00:00.000Z');
+    expect(catalog.families).toHaveLength(14);
+    expect(catalog.categories).toHaveLength(76);
+    expect(catalog.fetchedAt).toBe('2026-11-28T10:00:00.000Z');
+  });
+
+  it('a cached catalog is returned without waiting on the network', async () => {
+    const { catalog: repo } = createMemoryRepositories();
+    await repo.put(cachedCatalog);
+    global.fetch = jest.fn(() => new Promise<Response>(() => undefined)); // never answers
+    expect(await loadCatalog(repo)).toEqual(cachedCatalog);
+  });
+
+  it('refreshes a cached catalog in the background, once per session', async () => {
+    const { catalog: repo } = createMemoryRepositories();
+    await repo.put(cachedCatalog);
+    const mock = serve({ [FAMILIES_URL]: familiesBody, [CATEGORIES_URL]: categoriesBody });
+    global.fetch = mock;
+
+    await loadCatalog(repo);
+    await loadCatalog(repo);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mock).toHaveBeenCalledTimes(2); // families + categories, once
+    expect((await repo.get())?.families).toHaveLength(14);
+  });
+
+  it('a failed background refresh keeps the cache', async () => {
+    const { catalog: repo } = createMemoryRepositories();
+    await repo.put(cachedCatalog);
+    global.fetch = jest.fn().mockRejectedValue(new TypeError('offline'));
+    expect(await loadCatalog(repo)).toEqual(cachedCatalog);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await repo.get()).toEqual(cachedCatalog);
+  });
+
+  it('with nothing cached it fetches, stores and returns the catalog', async () => {
+    const { catalog: repo } = createMemoryRepositories();
+    global.fetch = serve({ [FAMILIES_URL]: familiesBody, [CATEGORIES_URL]: categoriesBody });
+    const loaded = await loadCatalog(repo);
+    expect(loaded?.families).toHaveLength(14);
+    expect(await repo.get()).toEqual(loaded);
+  });
+
+  it('offline with nothing cached resolves null, and the next call fetches again', async () => {
+    const { catalog: repo } = createMemoryRepositories();
+    global.fetch = jest.fn().mockRejectedValue(new TypeError('offline'));
+    expect(await loadCatalog(repo)).toBeNull();
+    expect(await repo.get()).toBeNull();
+
+    const online = serve({ [FAMILIES_URL]: familiesBody, [CATEGORIES_URL]: categoriesBody });
+    global.fetch = online;
+    expect((await loadCatalog(repo))?.families).toHaveLength(14);
+    expect(online).toHaveBeenCalledTimes(2);
+  });
+
+  it('bad data is never stored', async () => {
+    const { catalog: repo } = createMemoryRepositories();
+    global.fetch = serve({
+      [FAMILIES_URL]: familiesBody.replace('C91A09', '#'.concat('C91A09')),
+      [CATEGORIES_URL]: categoriesBody,
+    });
+    expect(await loadCatalog(repo)).toBeNull();
+    expect(await repo.get()).toBeNull();
+  });
+
+  it('a read failure of the cache does not reject', async () => {
+    const repo = {
+      get: jest.fn().mockRejectedValue(new Error('storage broke')),
+      put: jest.fn().mockResolvedValue(undefined),
+    };
+    global.fetch = serve({ [FAMILIES_URL]: familiesBody, [CATEGORIES_URL]: categoriesBody });
+    expect((await loadCatalog(repo))?.families).toHaveLength(14);
   });
 });

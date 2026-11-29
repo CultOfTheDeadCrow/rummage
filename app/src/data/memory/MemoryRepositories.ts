@@ -1,6 +1,6 @@
-import { toPartRecords, toSetRecord } from '../fromSetFile';
+import { pileTotals, toPartRecords, toSetRecord } from '../fromSetFile';
 import type { Repositories } from '../repositories';
-import type { SetPartRecord, SetRecord, SyncState } from '../types';
+import type { Catalog, SetPartRecord, SetRecord, SyncState } from '../types';
 
 // In-memory implementation of all three repositories. It backs the app until the user picks a
 // storage engine (plan 02-07), and it backs UI tests. Rows are returned as copies, so callers can
@@ -15,10 +15,24 @@ function byPartThenColor(a: SetPartRecord, b: SetPartRecord): number {
   return compare(a.partNum, b.partNum) || compare(a.colorId, b.colorId);
 }
 
+// A copy of a stored set row, so callers cannot mutate the stored `piles` entries.
+function copySet(set: SetRecord): SetRecord {
+  return { ...set, piles: set.piles.map((p) => ({ ...p })) };
+}
+
+function copyCatalog(catalog: Catalog): Catalog {
+  return {
+    families: catalog.families.map((f) => ({ ...f })),
+    categories: catalog.categories.map((c) => ({ ...c })),
+    fetchedAt: catalog.fetchedAt,
+  };
+}
+
 export function createMemoryRepositories(): Repositories {
   const sets = new Map<string, SetRecord>();
   const parts = new Map<string, SetPartRecord[]>(); // kept sorted by (partNum, colorId)
   let syncState: SyncState = { syncKey: null, lastSyncedAt: null, lastError: null };
+  let catalog: Catalog | null = null;
 
   return {
     sets: {
@@ -26,12 +40,12 @@ export function createMemoryRepositories(): Repositories {
         return [...sets.values()]
           .filter((s) => s.deletedAt === null)
           .sort((a, b) => compare(b.addedAt, a.addedAt) || compare(a.setNum, b.setNum))
-          .map((s) => ({ ...s }));
+          .map(copySet);
       },
 
       async getSet(setNum) {
         const set = sets.get(setNum);
-        return set ? { ...set } : null;
+        return set ? copySet(set) : null;
       },
 
       async addSet(file, nowIso) {
@@ -77,10 +91,24 @@ export function createMemoryRepositories(): Repositories {
 
         const next = Math.max(0, Math.min(row.required, Math.trunc(found)));
         if (next === row.found) return next;
-        set.partsFound += next - row.found;
+        const delta = next - row.found;
+        set.partsFound += delta;
         set.updatedAt = nowIso;
         row.found = next;
+        const entry = set.piles.find((p) => p.familyId === row.familyId);
+        if (entry) entry.found += delta;
+        else set.piles = pileTotals(parts.get(setNum) ?? []);
         return next;
+      },
+    },
+
+    catalog: {
+      async get() {
+        return catalog ? copyCatalog(catalog) : null;
+      },
+
+      async put(next) {
+        catalog = copyCatalog(next);
       },
     },
 

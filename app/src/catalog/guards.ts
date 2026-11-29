@@ -65,6 +65,42 @@ export function checkSetFile(x: unknown): string | null {
   return null;
 }
 
+export function checkFamilies(x: unknown): string | null {
+  if (!Array.isArray(x) || x.length === 0) return 'families is not a non-empty array';
+  const seen = new Set<string>();
+  for (let i = 0; i < x.length; i++) {
+    const entry: unknown = x[i];
+    const where = `families[${i}]`;
+    if (!isObj(entry)) return `${where} is not an object`;
+    if (!isStr(entry.id) || entry.id === '') return `${where}.id is not a non-empty string`;
+    if (!isStr(entry.name)) return `${where}.name is not a string`;
+    // Used later for colour swatches, so only plain hex digits get through.
+    if (!isStr(entry.swatchHex) || !/^[0-9A-Fa-f]{6}$/.test(entry.swatchHex)) {
+      return `${where}.swatchHex is not 6 hex digits`;
+    }
+    if (!isInt(entry.sortOrder)) return `${where}.sortOrder is not an integer`;
+    if (seen.has(entry.id)) return `${where}.id repeats an earlier family id`;
+    seen.add(entry.id);
+  }
+  return null;
+}
+
+export function checkCategories(x: unknown): string | null {
+  if (!Array.isArray(x)) return 'categories is not an array';
+  const seen = new Set<number>();
+  for (let i = 0; i < x.length; i++) {
+    const entry: unknown = x[i];
+    const where = `categories[${i}]`;
+    if (!isObj(entry)) return `${where} is not an object`;
+    if (!isInt(entry.id)) return `${where}.id is not an integer`;
+    if (!isStr(entry.name)) return `${where}.name is not a string`;
+    if (!isInt(entry.sortOrder)) return `${where}.sortOrder is not an integer`;
+    if (seen.has(entry.id)) return `${where}.id repeats an earlier category id`;
+    seen.add(entry.id);
+  }
+  return null;
+}
+
 export function checkIndex(x: unknown): string | null {
   if (!Array.isArray(x)) return 'index is not an array';
   for (let i = 0; i < x.length; i++) {

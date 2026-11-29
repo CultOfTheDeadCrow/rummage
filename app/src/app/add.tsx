@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { loadIndex, resetIndexCache } from '../catalog/fetchIndex';
 import { CatalogError } from '../catalog/fetchJson';
 import { fetchSetFile } from '../catalog/fetchSetFile';
+import { loadCatalog } from '../catalog/loadCatalog';
 import { buildSearchIndex, searchSets } from '../catalog/searchIndex';
 import { useRepositories } from '../data/RepositoriesProvider';
 import type { IndexEntry } from '../data/types';
@@ -37,7 +38,7 @@ export default function AddSetScreen() {
   const { color, space, radius, size, type } = theme;
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { sets } = useRepositories();
+  const { sets, catalog } = useRepositories();
 
   const [entries, setEntries] = useState<IndexEntry[] | null>(null);
   const [indexError, setIndexError] = useState<Error | null>(null);
@@ -104,6 +105,9 @@ export default function AddSetScreen() {
       const file = await fetchSetFile(entry.setNum);
       // 'already-present' closes like a success: the set is on this device either way.
       await sets.addSet(file, new Date().toISOString());
+      // Cache the families and categories now, so sorting works offline from the first visit. It
+      // never rejects, so a failed catalog fetch never blocks adding a set.
+      await loadCatalog(catalog);
       close();
     } catch (e) {
       console.warn(`Could not add ${entry.setNum}:`, e);
