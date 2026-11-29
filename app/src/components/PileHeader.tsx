@@ -5,6 +5,7 @@ import { formatCount } from '../format';
 import type { SortingStore } from '../sorting/store';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
+import { Banner } from './Banner';
 import { SwitchRow } from './SwitchRow';
 
 export interface PileHeaderProps {
@@ -14,7 +15,7 @@ export interface PileHeaderProps {
   name: string;
   hideFound: boolean;
   onToggleHideFound: (value: boolean) => void;
-  /** Shown under the row (the pile-done banner of plan 03-04). */
+  /** Shown under the row: the pile-done banner (PileDoneBanner). */
   banner?: ReactElement | null;
 }
 
@@ -54,6 +55,32 @@ export function PileHeader({
         <SwitchRow label="Hide found" value={hideFound} onChange={onToggleHideFound} />
       </View>
       {banner ?? null}
+    </View>
+  );
+}
+
+export interface PileDoneBannerProps {
+  store: SortingStore;
+  familyId: string;
+  /** The family name verbatim. */
+  name: string;
+}
+
+// The pile-done moment (SORT-07, D-15): while nothing is left in the pile this banner says so. It
+// never moves the user; only the Next button or a chip changes the pile. It reads the live pile
+// total, so it appears in the same frame as the last tap and goes when a count is taken back.
+export function PileDoneBanner({ store, familyId, name }: PileDoneBannerProps) {
+  const { space } = useTheme();
+  useSyncExternalStore(store.subscribeTotals, store.totalsVersion);
+  const total = store.pileTotal(familyId);
+  if (!total || total.required <= 0 || total.found < total.required) return null;
+  return (
+    <View style={{ marginTop: space.l }}>
+      <Banner
+        tone="success"
+        title={`${name} done`}
+        body="Everything in this pile is found. Tap Next for the next pile."
+      />
     </View>
   );
 }

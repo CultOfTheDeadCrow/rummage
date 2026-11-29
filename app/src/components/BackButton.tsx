@@ -10,12 +10,39 @@ import { Icon } from './Icon';
 // rules"); used as `Math.max(HEADER_TOP, insets.top + space.l)`.
 export const HEADER_TOP = 54;
 
-// The Back control of the stack screens (set placeholder, spike). It always works: with history it
+export interface BackButtonProps {
+  /**
+   * The icon-only Back of the sorting header (UI-SPEC Deviation 3): a chevron in a 44 x 44 target,
+   * pulled left so the chevron lines up with the screen edge, labelled "Back to sets".
+   */
+  compact?: boolean;
+}
+
+// The Back control of the stack screens (set screen, spike). It always works: with history it
 // goes back, on a deep link with no history it lands on the Sets tab.
-export function BackButton() {
+export function BackButton({ compact = false }: BackButtonProps) {
   const { space, size } = useTheme();
   const router = useRouter();
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+  if (compact) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Back to sets"
+        onPress={back}
+        style={{
+          width: size.touch,
+          height: size.touch,
+          marginLeft: -space.m,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Icon name="back" size={22} />
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable

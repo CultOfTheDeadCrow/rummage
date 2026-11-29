@@ -1,0 +1,87 @@
+import { useSyncExternalStore } from 'react';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { formatCount } from '../format';
+import type { SortingStore } from '../sorting/store';
+import { useTheme } from '../theme/ThemeProvider';
+import { AppText } from './AppText';
+import { BackButton, HEADER_TOP } from './BackButton';
+import { ProgressRing } from './ProgressRing';
+
+export interface SortingHeaderProps {
+  name: string;
+  setNum: string;
+  /** Absent for a set with no parts: then there is no ring and the sub line is the set number. */
+  store?: SortingStore;
+}
+
+/** "<setNum> · N parts still to find", singular and "All parts found" included (SORT-01). */
+export function subLineText(setNum: string, left: number): string {
+  const text =
+    left <= 0
+      ? 'All parts found'
+      : left === 1
+        ? '1 part still to find'
+        : `${formatCount(left)} parts still to find`;
+  return `${setNum} · ${text}`;
+}
+
+// The two parts of the header that change with every tap read the live totals, so they move in the
+// same frame as the tile.
+function SubLine({ setNum, store }: { setNum: string; store: SortingStore }) {
+  useSyncExternalStore(store.subscribeTotals, store.totalsVersion);
+  const { required, found } = store.setTotals();
+  return (
+    <AppText variant="meta" color="textMuted" numberOfLines={2}>
+      {subLineText(setNum, Math.max(0, required - found))}
+    </AppText>
+  );
+}
+
+function OverallRing({ store }: { store: SortingStore }) {
+  useSyncExternalStore(store.subscribeTotals, store.totalsVersion);
+  const { required, found } = store.setTotals();
+  return <ProgressRing found={found} required={required} size={48} />;
+}
+
+// The sorting screen's header (SORT-01): a compact Back, the set name and the number with the parts
+// still to find, and the overall progress ring. The name stays on one line with an ellipsis; the sub
+// line may wrap to two; the ring and the controls never shrink.
+export function SortingHeader({ name, setNum, store }: SortingHeaderProps) {
+  const { space } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.s,
+        paddingHorizontal: Math.max(space.screenX, insets.left, insets.right),
+        paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
+        paddingBottom: space.xl,
+      }}
+    >
+      <View style={{ flexShrink: 0 }}>
+        <BackButton compact />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <AppText variant="title" role="heading" aria-level={1} numberOfLines={1}>
+          {name}
+        </AppText>
+        {store ? (
+          <SubLine setNum={setNum} store={store} />
+        ) : (
+          <AppText variant="meta" color="textMuted">
+            {setNum}
+          </AppText>
+        )}
+      </View>
+      {store ? (
+        <View style={{ flexShrink: 0 }}>
+          <OverallRing store={store} />
+        </View>
+      ) : null}
+    </View>
+  );
+}

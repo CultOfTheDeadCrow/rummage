@@ -31,6 +31,13 @@ export interface SetsRepository {
 
   /** Part rows of one set ordered by partNum, then colorId, ascending. [] for an unknown set. */
   loadParts(setNum: string): Promise<SetPartRecord[]>;
+
+  /**
+   * Stores the pile (colour family id) the user is viewing, or null to clear it (D-14). Changes
+   * nothing else: the set's updatedAt and every count stay as they are, because looking at a pile
+   * is not progress. An unknown set changes nothing and resolves.
+   */
+  setCurrentPile(setNum: string, familyId: string | null): Promise<void>;
 }
 
 export interface ProgressRepository {
