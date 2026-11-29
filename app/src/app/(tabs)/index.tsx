@@ -19,21 +19,31 @@ export default function SetsScreen() {
   const router = useRouter();
   const { sets } = useRepositories();
   const [stored, setStored] = useState<SetRecord[] | null>(null);
+  // A failed read is not an empty list: it gets its own message and a way to try again.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   // Reload on focus so a set added in the modal shows without a manual refresh.
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      // A retry clears the message first, so the screen shows it is trying again.
+      if (attempt > 0) setLoadFailed(false);
       sets.listSets().then(
         (list) => {
-          if (!cancelled) setStored(list);
+          if (cancelled) return;
+          setLoadFailed(false);
+          setStored(list);
         },
-        (e: unknown) => console.warn('Could not list sets:', e),
+        (e: unknown) => {
+          console.warn('Could not list sets:', e);
+          if (!cancelled) setLoadFailed(true);
+        },
       );
       return () => {
         cancelled = true;
       };
-    }, [sets]),
+    }, [sets, attempt]),
   );
 
   return (
@@ -62,7 +72,14 @@ export default function SetsScreen() {
           <PrimaryButton label="Add set" icon="plus" onPress={() => router.push('/add')} />
         </View>
         {/* Until the first load resolves, nothing, so the empty state never flashes. */}
-        {stored ? (
+        {loadFailed ? (
+          <View style={{ gap: space.l, alignItems: 'flex-start' }}>
+            <AppText variant="body" color="textMuted">
+              {"Couldn't read your sets. Your data is not deleted. Try again."}
+            </AppText>
+            <PrimaryButton label="Try again" onPress={() => setAttempt((n) => n + 1)} />
+          </View>
+        ) : stored ? (
           <SetsList sets={stored} onOpen={(setNum) => router.push(`/set/${setNum}`)} />
         ) : null}
       </View>

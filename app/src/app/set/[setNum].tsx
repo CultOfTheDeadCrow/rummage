@@ -28,7 +28,11 @@ export default function SetScreen() {
 
   // The result of the last lookup, tagged with the set number it answers; a result for another
   // number counts as still loading.
-  const [result, setResult] = useState<{ setNum: string; set: SetRecord | null } | null>(null);
+  const [result, setResult] = useState<{
+    setNum: string;
+    set: SetRecord | null;
+    error?: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (setNum === null) return;
@@ -39,7 +43,8 @@ export default function SetScreen() {
       },
       (e: unknown) => {
         console.warn('Could not load the set:', e);
-        if (!cancelled) setResult({ setNum, set: null });
+        // A failed read is not "not on this device": the set is probably still stored.
+        if (!cancelled) setResult({ setNum, set: null, error: true });
       },
     );
     return () => {
@@ -48,7 +53,8 @@ export default function SetScreen() {
   }, [sets, setNum]);
 
   const answered = setNum !== null && result?.setNum === setNum;
-  const missing = setNum === null || (answered && result.set === null);
+  const failed = answered && result.error === true;
+  const missing = setNum === null || (answered && result.set === null && !failed);
   const found = answered ? result.set : null;
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -88,6 +94,12 @@ export default function SetScreen() {
         {missing ? (
           <AppText variant="body" color="textMuted" style={{ marginTop: space.xxl }}>
             {"This set isn't on this device."}
+          </AppText>
+        ) : null}
+
+        {failed ? (
+          <AppText variant="body" color="textMuted" style={{ marginTop: space.xxl }}>
+            {"Couldn't read this set. Your data is not deleted. Go back and open it again."}
           </AppText>
         ) : null}
 
