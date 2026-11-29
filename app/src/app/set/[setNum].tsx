@@ -1,26 +1,21 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isValidSetNum } from '../../catalog/setNum';
 import { AppText } from '../../components/AppText';
-import { Icon } from '../../components/Icon';
+import { BackButton, HEADER_TOP } from '../../components/BackButton';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import type { SetRecord } from '../../data/types';
 import { formatCount } from '../../format';
-import { fontFamily } from '../../theme/fonts';
 import { useTheme } from '../../theme/ThemeProvider';
 import { layout } from '../../theme/tokens';
 
-// Screens with a Back or Cancel control sit 54 px from the top (DESIGN.md "Layout rules").
-const HEADER_TOP = 54;
-
 // D-13: the screen a set card opens. A placeholder that Phase 3 replaces with pile-by-pile sorting.
 export default function SetScreen() {
-  const { color, space, size } = useTheme();
+  const { color, space } = useTheme();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const { sets } = useRepositories();
   const params = useLocalSearchParams<{ setNum?: string | string[] }>();
   const raw = Array.isArray(params.setNum) ? params.setNum[0] : params.setNum;
@@ -57,8 +52,6 @@ export default function SetScreen() {
   const missing = setNum === null || (answered && result.set === null && !failed);
   const found = answered ? result.set : null;
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
-
   return (
     <View
       style={{
@@ -70,24 +63,7 @@ export default function SetScreen() {
       }}
     >
       <View style={{ width: '100%', maxWidth: layout.contentMax, alignSelf: 'center' }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={back}
-          style={{
-            alignSelf: 'flex-start',
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.tight,
-            minHeight: size.touch,
-            minWidth: size.touch,
-          }}
-        >
-          <Icon name="back" size={20} />
-          <AppText variant="body" style={{ fontFamily: fontFamily('body', 600) }}>
-            Back
-          </AppText>
-        </Pressable>
+        <BackButton />
 
         {/* While the lookup is pending only Back and the background show, so the not-found
             message never flashes. */}
