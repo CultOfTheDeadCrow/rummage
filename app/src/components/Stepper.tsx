@@ -22,10 +22,14 @@ export interface StepperProps {
   onFill: () => void;
 }
 
-// The part tile's counter (DESIGN.md "Stepper", UI-SPEC): a - button, the count (one tap fills the
-// part) and a + button, each at least 44 px. The labels are the UI-SPEC copy. react-native-web
-// drops several RN accessibility props, so role, aria-label and aria-disabled are set next to them
-// (RESEARCH Pitfall 1).
+// The part tile's counter (DESIGN.md "Stepper", UI-SPEC): the count (one tap fills the part), a -
+// button and a + button, each at least 44 px. It is stacked, not one row: the count button spans the
+// tile's inner width on its own row, and - (left edge) and + (right edge) sit on a row below it. A
+// one-row stepper cannot fit a 3-digit count between two 44 px buttons on a phone tile (UI-SPEC
+// Deviation 6, verification gap 2). The count and its status line are never ellipsised: a longer
+// count or larger text wraps inside the button, which grows. The labels are the UI-SPEC copy.
+// react-native-web drops several RN accessibility props, so role, aria-label and aria-disabled are
+// set next to them (RESEARCH Pitfall 1).
 export const Stepper = memo(function Stepper({
   found,
   required,
@@ -48,36 +52,7 @@ export const Stepper = memo(function Stepper({
     : `Mark all ${formatCount(required)} ${subject} found`;
 
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, height: size.touch }}>
-      <Pressable
-        role="button"
-        accessibilityRole="button"
-        aria-label={minusLabel}
-        accessibilityLabel={minusLabel}
-        aria-disabled={minusDisabled}
-        accessibilityState={{ disabled: minusDisabled }}
-        disabled={minusDisabled}
-        onPress={onMinus}
-        style={({ pressed }) => ({
-          ...WEB_TOUCH,
-          width: size.touch,
-          height: size.touch,
-          minWidth: size.touch,
-          minHeight: size.touch,
-          borderRadius: radius.control,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: pressed && !minusDisabled ? color.border : color.surfaceRaised,
-        })}
-      >
-        <Icon
-          name="minus"
-          size={18}
-          strokeWidth={2.5}
-          color={minusDisabled ? 'disabled' : 'text'}
-        />
-      </Pressable>
-
+    <View style={{ gap: space.xs }}>
       <Pressable
         role="button"
         accessibilityRole="button"
@@ -91,9 +66,7 @@ export const Stepper = memo(function Stepper({
         onPress={onFill}
         style={({ pressed }) => ({
           ...WEB_TOUCH,
-          flex: 1,
           minWidth: size.touch,
-          height: size.touch,
           minHeight: size.touch,
           borderRadius: radius.control,
           alignItems: 'center',
@@ -101,46 +74,89 @@ export const Stepper = memo(function Stepper({
           backgroundColor: pressed && !complete ? color.surfaceRaised : 'transparent',
         })}
       >
-        <AppText variant="number" numberOfLines={1}>
+        <AppText variant="number" testID="stepper-count" style={{ textAlign: 'center' }}>
           {`${formatCount(found)} / ${formatCount(required)}`}
         </AppText>
         <AppText
           variant="micro"
           color={complete ? 'success' : 'accent'}
-          numberOfLines={1}
+          testID="stepper-status"
           aria-live="polite"
           accessibilityLiveRegion="polite"
-          style={{ fontVariant: ['tabular-nums'] }}
+          style={{ fontVariant: ['tabular-nums'], textAlign: 'center' }}
         >
           {complete ? 'All found' : `${formatCount(required - found)} to find`}
         </AppText>
       </Pressable>
 
-      <Pressable
-        role="button"
-        accessibilityRole="button"
-        aria-label={plusLabel}
-        accessibilityLabel={plusLabel}
-        aria-disabled={complete}
-        accessibilityState={{ disabled: complete }}
-        disabled={complete}
-        onPress={onPlus}
-        style={({ pressed }) => ({
-          ...WEB_TOUCH,
-          width: size.touch,
-          height: size.touch,
-          minWidth: size.touch,
-          minHeight: size.touch,
-          borderRadius: radius.control,
+      <View
+        style={{
+          flexDirection: 'row',
           alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: complete ? color.surfaceRaised : color.accent,
-          // Momentary press feedback on a filled button (UI-SPEC), never a state signal.
-          opacity: pressed && !complete ? 0.85 : 1,
-        })}
+          justifyContent: 'space-between',
+          height: size.touch,
+        }}
       >
-        <Icon name="plus" size={18} strokeWidth={2.5} color={complete ? 'disabled' : 'onAccent'} />
-      </Pressable>
+        <Pressable
+          role="button"
+          accessibilityRole="button"
+          aria-label={minusLabel}
+          accessibilityLabel={minusLabel}
+          aria-disabled={minusDisabled}
+          accessibilityState={{ disabled: minusDisabled }}
+          disabled={minusDisabled}
+          onPress={onMinus}
+          style={({ pressed }) => ({
+            ...WEB_TOUCH,
+            width: size.touch,
+            height: size.touch,
+            minWidth: size.touch,
+            minHeight: size.touch,
+            borderRadius: radius.control,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: pressed && !minusDisabled ? color.border : color.surfaceRaised,
+          })}
+        >
+          <Icon
+            name="minus"
+            size={18}
+            strokeWidth={2.5}
+            color={minusDisabled ? 'disabled' : 'text'}
+          />
+        </Pressable>
+
+        <Pressable
+          role="button"
+          accessibilityRole="button"
+          aria-label={plusLabel}
+          accessibilityLabel={plusLabel}
+          aria-disabled={complete}
+          accessibilityState={{ disabled: complete }}
+          disabled={complete}
+          onPress={onPlus}
+          style={({ pressed }) => ({
+            ...WEB_TOUCH,
+            width: size.touch,
+            height: size.touch,
+            minWidth: size.touch,
+            minHeight: size.touch,
+            borderRadius: radius.control,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: complete ? color.surfaceRaised : color.accent,
+            // Momentary press feedback on a filled button (UI-SPEC), never a state signal.
+            opacity: pressed && !complete ? 0.85 : 1,
+          })}
+        >
+          <Icon
+            name="plus"
+            size={18}
+            strokeWidth={2.5}
+            color={complete ? 'disabled' : 'onAccent'}
+          />
+        </Pressable>
+      </View>
     </View>
   );
 });
