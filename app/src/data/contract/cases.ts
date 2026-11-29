@@ -590,6 +590,49 @@ export const fullCases: ContractCase<Repositories>[] = [
     },
   },
   {
+    name: 'sets.setCurrentPile stores the pile and leaves updatedAt and every count unchanged',
+    async run({ sets, progress }) {
+      await sets.addSet(test1(), T1);
+      await progress.setFound('TEST1-1', '3001', 5, 2, T2);
+      const before = await sets.getSet('TEST1-1');
+      const partsBefore = await sets.loadParts('TEST1-1');
+      await sets.setCurrentPile('TEST1-1', 'whites');
+      const after = await sets.getSet('TEST1-1');
+      checkEqual(after!.currentPile, 'whites', 'currentPile after setCurrentPile');
+      checkEqual({ ...after, currentPile: null }, { ...before, currentPile: null }, 'set row');
+      checkEqual(after!.updatedAt, before!.updatedAt, 'updatedAt');
+      checkEqual(await sets.loadParts('TEST1-1'), partsBefore, 'part rows');
+      checkEqual(
+        (await sets.listSets()).find((s) => s.setNum === 'TEST1-1')!.currentPile,
+        'whites',
+        'currentPile in the list',
+      );
+    },
+  },
+  {
+    name: 'sets.setCurrentPile replaces the stored pile, and null clears it',
+    async run({ sets }) {
+      await sets.addSet(test1(), T1);
+      await sets.addSet(test2(), T1);
+      await sets.setCurrentPile('TEST1-1', 'whites');
+      await sets.setCurrentPile('TEST1-1', 'reds');
+      checkEqual((await sets.getSet('TEST1-1'))!.currentPile, 'reds', 'replaced');
+      checkEqual((await sets.getSet('TEST2-1'))!.currentPile, null, 'another set is untouched');
+      await sets.setCurrentPile('TEST1-1', null);
+      checkEqual((await sets.getSet('TEST1-1'))!.currentPile, null, 'cleared');
+    },
+  },
+  {
+    name: 'sets.setCurrentPile for an unknown set changes nothing and resolves',
+    async run({ sets }) {
+      await sets.addSet(test1(), T1);
+      const before = await sets.listSets();
+      await sets.setCurrentPile('NOPE-1', 'whites');
+      checkEqual(await sets.listSets(), before, 'listSets');
+      checkEqual(await sets.getSet('NOPE-1'), null, 'no row appears');
+    },
+  },
+  {
     name: 'syncState.get on an empty store is all null',
     async run({ syncState }) {
       checkEqual(
