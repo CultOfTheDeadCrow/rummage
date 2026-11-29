@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: App Skeleton and Storage Spike
 status: executing
-stopped_at: Completed 02-06-PLAN.md
+stopped_at: Completed 02-07-PLAN.md
 last_updated: "2026-11-28T18:38:52.879Z"
 last_activity: 2026-11-29
-last_activity_desc: 02-06 complete, device round 1 recorded
+last_activity_desc: 02-07 complete, engine picked (Dexie)
 state_head: 486eca9bd29215614f525fa5ca1a4d50b9a2fe07
 progress:
   total_phases: 8
   completed_phases: 1
   total_plans: 13
-  completed_plans: 11
+  completed_plans: 12
   percent: 13
 milestone: null
 ---
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-11-28)
 ## Current Position
 
 Phase: 02 (App Skeleton and Storage Spike) — EXECUTING
-Plan: 7 of 8
+Plan: 8 of 8
 Status: Ready to execute
-Last activity: 2026-11-29 — 02-06 complete (device round 1 recorded)
+Last activity: 2026-11-29 — 02-07 complete: round 2 passed on both devices, user picked Dexie
 
 Progress: [█░░░░░░░░░] 13%
 
@@ -98,6 +98,8 @@ Recent decisions affecting current work:
 - [Phase 02]: Part rows order by plain string comparison of partNum then colorId in every implementation ('10' < '3001' < '9'); pinned by the contract
 - [Phase 02]: 02-03: spike deployed via the infra repo's image + dispatch route at rummage-spike.infinite-sidequests.dev; spike data committed in plan 02-06
 - [Phase 02]: 02-03: COEP is require-corp only (credentialless unsupported on Safari); ?coi=off drops COOP/COEP for one comparison run
+- [Phase 02]: 02-07: storage engine is Dexie (IndexedDB), user pick after rounds 1 and 2 tied on every criterion; spares are not stored locally
+- [Phase 02]: 02-07: COOP/COEP stay as optional hardening (not a storage requirement): Phase 4 keeps them on the host, Phase 5's service worker passes them through; drop COEP first if cross-origin images conflict
 
 ### Pending Todos
 
@@ -109,7 +111,6 @@ Open questions that need the user:
 
 - [Phase 1]: CR-01 residual: `build --input X/.v1.old --output X/v1` deletes the input because swap::begin removes `.old` unconditionally (contrived misuse); close before Phase 4 automation
 
-- [Phase 2]: Which local storage option (`expo-sqlite` web vs Dexie), asked after the spike; real-device spike needs an HTTPS tunnel because staging only arrives in Phase 4
 - [Phase 3]: FlashList web support is unchecked; fall back to web virtualisation behind the same list component if weak
 - [Phase 4]: Domain to confirm (likely `rummage.infinite-sidequests.dev` plus a staging subdomain)
 - [Phase 4]: Where nightly pipeline output lives in the image-based deploy flow (data image vs volume), and how staging/production map to services and tags
@@ -128,5 +129,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-11-29T12:00:00Z
-Stopped at: Completed 02-06; next is 02-07 (storage engine choice)
+Stopped at: Completed 02-07 (Dexie picked); next is 02-08 (adopt Dexie)
 Resume file: None

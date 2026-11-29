@@ -2,7 +2,7 @@
 phase: 02-app-skeleton-and-storage-spike
 plan: 07
 subsystem: storage-spike
-tags: [storage-spike, dexie, expo-sqlite, device-results, checkpoint]
+tags: [storage-spike, dexie, expo-sqlite, device-results, decision]
 requires:
   - phase: 02-app-skeleton-and-storage-spike
     provides: "02-06 round-1 device results, 02-05 desktop run and spike harness"
@@ -18,16 +18,17 @@ plan_head_after: ec64c1a5c7185f8e3f1d64cfe6f061c8178efc02
 key-files:
   created:
     - docs/storage-spike.md
-requirements-completed: []
-key-decisions: []
-status: checkpoint
+requirements-completed: [APP-03]
+key-decisions:
+  - "Engine: Dexie (IndexedDB) on the web, picked by the user after round 2 (tie on every criterion; secondary factors: no header dependency, no wasm/worker, smaller attack surface)"
+  - "Spares: not stored locally (RESEARCH A12); re-read from the set file when needed"
+  - "COOP/COEP stay as optional hardening, not a storage requirement: Phase 4 keeps them on the real host, Phase 5 passes them through the service worker; dropping COEP is the fallback if cross-origin images get in the way"
+status: complete
 ---
 
-# Phase 2 Plan 07: Storage spike record and engine pick (PARTIAL: stopped at Task 2)
+# Phase 2 Plan 07: Storage spike record and engine pick
 
-**Task 1 is done and committed: `docs/storage-spike.md` records the method, both devices, the round-1 runs, the scorecard, the headers finding, the trade-offs and the desktop baseline. Task 2 (device round 2) is a blocking human checkpoint and has not been run. Task 3 (the engine pick) has not been run. Nothing is adopted.**
-
-This SUMMARY is partial. The `## Device round 2` and `## Checkpoint decisions` sections the plan requires are not written yet; they come from Tasks 2 and 3.
+**All three tasks are done: `docs/storage-spike.md` records round 1, round 2 (update build `90c18a9`, then a device restart) passed on both devices with no lost count, and the user picked Dexie with spares not stored. Plan 02-08 adopts it.**
 
 ## Task 1 results
 
@@ -59,16 +60,7 @@ Sections, in the order the plan specifies: Question, Method, Devices, Round 1 re
 
 ## Known Stubs
 
-None. The Round 2 and update/reboot columns read "round 2" by design; they are filled in by Task 2.
-
-## Checkpoint status
-
-Stopped before Task 2 (`checkpoint:human-action`, `gate="blocking"`): the user deploys the update build and checks both installed apps. See the checkpoint report returned to the orchestrator.
-
-Not written yet (to be added after Tasks 2 and 3):
-
-- `## Device round 2`
-- `## Checkpoint decisions` with `Engine:` and `Spares:` lines
+None in this plan. `docs/storage-spike.md` still reads "round 2" in its update/reboot columns and has the round-1 status line; plan 02-08 writes round 2 and the pick into the doc when it adopts Dexie.
 
 ## Device round 2
 
@@ -102,6 +94,15 @@ The iPhone's pre-tap reading of `b2c0be71` after the update was not quoted; it i
 ### Round 2 result
 
 Both devices: new build running, counts survived the update, Record taps works after it, and the counts (`df2e7042`, both engines) survived a device restart. No write was lost on either device in rounds 1 or 2.
+
+## Checkpoint decisions
+
+User reply, verbatim: "dexie, spares: not stored"
+
+Engine: dexie
+Spares: not stored
+
+Context the user gave before the pick (verbatim): "Dexie sounds better, with optional coop/coep activated". Recorded as: COOP and COEP remain as optional hardening (Phase 4 host, Phase 5 service worker), not as a storage requirement.
 
 ## Self-Check: PASSED
 
