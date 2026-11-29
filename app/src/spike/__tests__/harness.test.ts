@@ -104,7 +104,7 @@ describe('scorecard.scoreVariant', () => {
   });
 
   it('fails both budgets, with the error as the reason, for a set with an error', () => {
-    const broken = variantResult('sqlite-default', [
+    const broken = variantResult('dexie', [
       setResult('A-1'),
       setResult('B-1', { error: 'load returned 0 rows, expected 58' }),
     ]);
@@ -133,7 +133,7 @@ const CONTEXT: DeviceContext = {
 };
 
 function reportInput(): ReportInput {
-  const variants = ['dexie', 'sqlite-default', 'sqlite-memory'];
+  const variants = ['dexie'];
   const sets = ['S-2', 'S-1'];
   const results = variants.map((v) =>
     variantResult(
@@ -170,14 +170,10 @@ describe('report.toMarkdown', () => {
     expect(toMarkdown(other)).toBe(toMarkdown(input));
   });
 
-  it('lists the variants as dexie, sqlite-default, sqlite-memory, sets in request order', () => {
+  it('lists the sets in request order with the dexie row in each table', () => {
     const md = toMarkdown(reportInput());
     const firstTable = md.slice(md.indexOf('### S-2'), md.indexOf('### S-1'));
     expect(firstTable.indexOf('| dexie |')).toBeGreaterThan(-1);
-    expect(firstTable.indexOf('| dexie |')).toBeLessThan(firstTable.indexOf('| sqlite-default |'));
-    expect(firstTable.indexOf('| sqlite-default |')).toBeLessThan(
-      firstTable.indexOf('| sqlite-memory |'),
-    );
     expect(md.indexOf('### S-2')).toBeLessThan(md.indexOf('### S-1'));
   });
 

@@ -1,11 +1,33 @@
 # Storage spike: expo-sqlite (web) vs Dexie
 
-Status: device rounds in progress, awaiting the user's pick
+Status: decided
+
+## Decision
+
+- **Engine:** Dexie (IndexedDB) for the web build.
+- **Journal mode:** not applicable. Journal modes are an expo-sqlite setting and expo-sqlite was not
+  chosen.
+- **Spares:** not stored locally. The spec's data model has no table for them; they are read again
+  from the set file when a later screen needs them (RESEARCH A12).
+- **Date:** 2026-11-29. The user's reply was "dexie, spares: not stored"; the date is that of the
+  commit that recorded it (`58dfd1f`), because the reply itself carried no date.
+
+Why, in plain terms: both engines passed every check on both devices. Taps and loads came in at a
+small fraction of the budgets (worst tap p95 1.7 ms against 16 ms; worst cold load 11.3 ms against
+300 ms), neither lost a count across closing the app, an app update and a device restart, and the
+offline check passed for both. With a tie on everything that was measured, the user chose the one with
+fewer moving parts. Dexie does not need special page headers (expo-sqlite failed 0 of 7 checks on the
+iPhone without them), ships no wasm file or worker, and has a smaller attack surface. The cost is a
+second implementation later if native builds come, because the same SQL would have served native. The
+user said: "Dexie sounds better, with optional coop/coep activated", which is why the headers stay on
+as hardening (see Headers).
+
+The app database is `rummage` (the spike's own `rummage-spike*` databases are separate and are never
+carried over). Schema changes go through the append-only version list in
+`app/src/data/engines/dexie/schema.ts`; a test opens a version-1 database holding a set under a
+version 2 and finds the set intact.
 
 Data: Rebrickable (https://rebrickable.com). Every number below is a measurement, not catalogue data.
-
-Nothing is adopted yet. Neither engine, and neither journal mode, is chosen until the user picks (see
-"What happens next" at the end).
 
 ## Question
 
@@ -309,6 +331,48 @@ Gaps to carry into round 2:
 - Last fingerprint on the iPhone: `b2c0be71` for dexie and sqlite-default (sets and found counts not
   pasted). This is the value round 2 must see unchanged after the update and after the reboot.
 
+## Round 2 results
+
+Update and restart, on both devices (D-07). The update build was
+`90c18a91f7cc036b8e230b074f381dfb69e424c5` (`90c18a9`), deployed through the "Spike deploy" action
+after the user pushed main (`bd7a923..90c18a9`). Before asking, the live headers check passed and the
+build stamp was found in the live chunks. At the end of round 1 the iPhone fingerprint was `b2c0be71`
+for both engines.
+
+### iPad (A16)
+
+User replies, verbatim: "checksum ipad 459286bb", then "build confirmed, i didnt tap on 7, after
+tapping it shows b2c0be71".
+
+| Step | Answer |
+|---|---|
+| 0 | Baseline before the round-2 check: `459286bb`. Round-1 step 7 had no Record taps on the iPad ("i didnt tap on 7"), so no write was lost |
+| 1 | New build shown: yes ("build confirmed", `90c18a9`) |
+| 2 | Fingerprint after the update equals the baseline: yes (`459286bb`) |
+| 4 | Record taps after the update works: yes, now `b2c0be71` (equal to the iPhone after the same number of taps) |
+| 3 | Reboot: one more Record taps gave `df2e7042` (user: "fingerprint now df2e7042 on both devices", "after tapping"); after a device restart still `df2e7042` (user: "both df2e7042 after reboot, both devices") |
+
+### iPhone 14
+
+User replies, verbatim: "fingerprint now df2e7042 on both devices", "after tapping", "both df2e7042
+after reboot, both devices".
+
+| Step | Answer |
+|---|---|
+| 1 | New build `90c18a9` running: implied (the Record taps that produced `df2e7042` ran on the update build, and the user confirmed the build on the iPad; the iPhone stamp was not quoted separately) |
+| 2 | Survives the update: yes. The write after the update started from `b2c0be71` and gave `df2e7042`, the same result as the iPad from the same start |
+| 4 | Record taps after the update works: yes (`df2e7042`) |
+| 3 | Reboot: after a device restart still `df2e7042` |
+
+The iPhone's reading of `b2c0be71` right after the update was not quoted; it is inferred from the
+deterministic result (same start, same taps, same checksum as the iPad).
+
+### Result
+
+Both devices: the new build was running, counts survived the update, Record taps worked after it, and
+the counts (`df2e7042`, both engines) survived a device restart. No write was lost on either device
+in rounds 1 or 2.
+
 ## Scorecard
 
 Per device, from the installed-app run. The two budgets are scored by the harness; the other columns
@@ -316,15 +380,18 @@ are the user's checklist answers. "worst" is the larger of the two sets.
 
 | device | variant | tap < 16 ms (p95) | load < 300 ms | survives close/reopen | rapid relaunch | background | offline | update | reboot |
 |---|---|---|---|---|---|---|---|---|---|
-| iPhone 14 | dexie | PASS (worst 1.6 ms) | PASS (worst cold 7.7 ms) | yes | yes | yes | yes | round 2 | round 2 |
-| iPhone 14 | sqlite-default | PASS (worst 1.7 ms) | PASS (worst cold 11.3 ms) | yes | yes | yes | yes | round 2 | round 2 |
-| iPhone 14 | sqlite-memory | PASS (worst 0.9 ms) | PASS (worst cold 10.9 ms) | not tested | not tested | not tested | not tested | round 2 | round 2 |
-| iPad A16 | dexie | PASS (worst 1.5 ms) | PASS (worst cold 5.1 ms) | yes (reported) | yes (reported) | yes (reported) | yes | round 2 | round 2 |
-| iPad A16 | sqlite-default | PASS (worst 1.7 ms) | PASS (worst cold 10.5 ms) | yes (reported) | yes (reported) | yes (reported) | yes | round 2 | round 2 |
-| iPad A16 | sqlite-memory | PASS (worst 0.6 ms) | PASS (worst cold 10.0 ms) | not tested | not tested | not tested | not tested | round 2 | round 2 |
+| iPhone 14 | dexie | PASS (worst 1.6 ms) | PASS (worst cold 7.7 ms) | yes | yes | yes | yes | yes | yes |
+| iPhone 14 | sqlite-default | PASS (worst 1.7 ms) | PASS (worst cold 11.3 ms) | yes | yes | yes | yes | yes | yes |
+| iPhone 14 | sqlite-memory | PASS (worst 0.9 ms) | PASS (worst cold 10.9 ms) | not tested | not tested | not tested | not tested | not tested | not tested |
+| iPad A16 | dexie | PASS (worst 1.5 ms) | PASS (worst cold 5.1 ms) | yes (reported) | yes (reported) | yes (reported) | yes | yes | yes |
+| iPad A16 | sqlite-default | PASS (worst 1.7 ms) | PASS (worst cold 10.5 ms) | yes (reported) | yes (reported) | yes (reported) | yes | yes | yes |
+| iPad A16 | sqlite-memory | PASS (worst 0.6 ms) | PASS (worst cold 10.0 ms) | not tested | not tested | not tested | not tested | not tested | not tested |
 
 How to read it:
 
+- "update" and "reboot" come from the second device round (see the results section above). "yes"
+  means the fingerprint (`b2c0be71`, then `df2e7042` after more taps) was unchanged by the app
+  update and by a device restart on that device, as the user reported it.
 - "yes (reported)" on the iPad means the user said "all done and green" for steps 5 to 10 without
   pasting numbers. It is the user's word, not a recorded measurement.
 - "background" is step 7: Record taps after more than a minute away, with no IndexedDB "connection
@@ -332,8 +399,8 @@ How to read it:
 - "offline" is the Offline check in airplane mode: 20 taps written and restored. On the iPhone it was
   PASS for both engines. On the iPad it was PASS for both engines (screenshot), with the airplane-mode
   state not stated.
-- `sqlite-memory` is "not tested" in the survival columns because the survival panel runs `dexie` and
-  `sqlite-default` only. It passed the benchmark and the 7 contract checks.
+- `sqlite-memory` is "not tested" in the survival, update and reboot columns because the survival
+  panel runs `dexie` and `sqlite-default` only. It passed the benchmark and the 7 contract checks.
 - On speed alone the round does not separate the engines: they differ by a few milliseconds, far below
   both budgets. `sqlite-memory` has the lowest tap p95 on both devices (0.6 to 0.9 ms). `dexie` has the
   fastest cold and warm loads on the real set (31388-1) on both devices.
@@ -362,6 +429,24 @@ What this changes:
 - If Dexie is chosen, no special headers are needed.
 - Caveat on the `?coi=off` run: airplane mode was on, so the page and data came from the Safari cache.
   The run itself reported `crossOriginIsolated: no`, which is the condition under test.
+
+### Phase 4 conclusion (Dexie chosen)
+
+Dexie does not need COOP or COEP, so the headers are no longer a storage requirement and nothing in
+the app depends on `crossOriginIsolated` now that expo-sqlite is gone. The spike page and its
+Markdown report still print the value, as a diagnostic only. The whole Playwright suite runs against
+a server that sends no COOP or COEP, and passes.
+
+The user chose to keep them as optional hardening ("with optional coop/coep activated"):
+
+- Phase 4 keeps the headers on the real host: the Traefik headers middleware with
+  `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Never
+  `credentialless`: Safari and iOS Safari do not support it.
+- Phase 5's service worker passes the headers through on the responses it serves.
+- If cross-origin images (for example Rebrickable part images) get in the way of `require-corp`,
+  dropping COEP is the fallback. Nothing breaks, because storage no longer relies on isolation.
+- The spike deploy's headers (`deploy/spike/`) and the optional `COI=1` mode of
+  `app/scripts/serve-export.mjs` stay as they are.
 
 ## Trade-offs
 
@@ -484,11 +569,22 @@ Reading the two together: on the desktop the default-journal SQLite was the slow
 The desktop run suggested the default-journal SQLite would be the slow one; on the devices it was not,
 which is why the device run decides.
 
-## What happens next
+## What was removed
 
-1. Round 2 on both devices: deploy the update build (the commit that adds this file), check that the
-   installed app shows a new build stamp, that both fingerprints equal the last round-1 values, then
-   reboot the device and check again (D-07).
-2. The user picks the engine, the journal mode if expo-sqlite, and whether spares stay unstored.
-   Nothing is adopted before that answer. The spike's own databases are never carried over; the app
-   starts with a fresh `rummage` database.
+The engine that was not chosen, deleted in plan 02-08 (D-05):
+
+- Code: `app/src/data/engines/sqlite/SqliteEngine.ts` (the whole `sqlite` folder).
+- Spike variants: `sqlite-default` and `sqlite-memory` in `app/src/spike/engines.ts`, together with
+  the journal-mode reporting in the benchmark harness, the report and the spike page.
+- npm package: `expo-sqlite` (`npm ls expo-sqlite` no longer lists it).
+- Build config: the `wasm` asset extension in `app/metro.config.js`.
+- Tests: the SQLite entries of the spike end-to-end specs and of the harness tests (the engine could
+  not run in Jest; its contract run lived on the spike page).
+
+Kept on purpose: the ESLint rule that allows `dexie` and `expo-sqlite` imports only under
+`src/data/engines` and `src/spike`, so neither engine can come back without a review.
+
+What the app uses now: `createDexieRepositories('rummage')` behind `createRepositories.web.ts`, the
+complete `sets`, `progress` and `syncState` repositories, the contract suite (12 cases) in Jest and in
+Playwright, and a desktop guard (`app/e2e/perf-guard.spec.ts`) that fails when tap p95 reaches 32 ms
+or loading 1,500 rows reaches 600 ms (twice the device budgets, so CI hardware does not flake).

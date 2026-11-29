@@ -4,7 +4,7 @@ import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../components/AppText';
-import { runCases, subsetCases, type CaseResult, type SubsetTarget } from '../data/contract/cases';
+import { allCases, runCases, type CaseResult } from '../data/contract/cases';
 import type { SpikeEngine } from '../data/engines/types';
 import type { SetFile } from '../data/types';
 import { fontFamily } from '../theme/fonts';
@@ -120,14 +120,12 @@ function ResultBlock({
   variantId,
   label,
   openMs,
-  journalMode,
   set,
   times,
 }: {
   variantId: string;
   label: string;
   openMs: number;
-  journalMode: string | undefined;
   set: SetResult;
   times: { fetchMs: number; parseMs: number } | undefined;
 }) {
@@ -146,7 +144,6 @@ function ResultBlock({
       <AppText variant="cardTitle">{label}</AppText>
       <AppText variant="meta" color="textMuted">
         {set.setNum} · {set.rows} rows
-        {journalMode ? ` · journal mode applied: ${journalMode}` : ''}
       </AppText>
       {set.error ? (
         <AppText variant="body" color="danger" testID={id('error')}>
@@ -319,7 +316,7 @@ export default function SpikeScreen() {
       setFinished(true);
     });
 
-  // The shared subset contract on every variant, in a real browser (SQLite cannot run in Jest).
+  // The full repository contract on every variant, in a real browser (the same cases Jest runs).
   // Each case gets its own freshly created database, destroyed afterwards.
   const runContract = () =>
     run('Contract checks', async () => {
@@ -328,14 +325,14 @@ export default function SpikeScreen() {
       for (const variant of SPIKE_VARIANTS) {
         setStatus(`Contract checks: ${variant.id}`);
         let counter = 0;
-        const make = async (): Promise<SubsetTarget> => {
+        const make = async (): Promise<SpikeEngine> => {
           const engine = variant.contract(`rummage-spike-contract-${variant.id}-${counter++}`);
           contractCount.current = Math.max(contractCount.current, counter);
           await engine.open();
           return engine;
         };
         try {
-          collected[variant.id] = await runCases(subsetCases, make, (target) =>
+          collected[variant.id] = await runCases(allCases, make, (target) =>
             (target as SpikeEngine).destroy(),
           );
         } catch (e) {
@@ -539,7 +536,6 @@ export default function SpikeScreen() {
                     variantId={variant.id}
                     label={variant.label}
                     openMs={result.openMs}
-                    journalMode={result.journalMode}
                     set={set}
                     times={times[setNum]}
                   />

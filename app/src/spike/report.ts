@@ -69,10 +69,6 @@ export function toMarkdown(input: ReportInput): string {
   } else {
     out.push('- Device context: not available');
   }
-  const journals = present
-    .map((id) => [id, input.results.find((r) => r.variant === id)?.journalMode] as const)
-    .filter(([, mode]) => mode);
-  for (const [id, mode] of journals) out.push(`- ${id}: journal mode applied: ${mode}`);
   out.push('');
 
   out.push('## Results', '');

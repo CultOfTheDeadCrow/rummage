@@ -1,15 +1,10 @@
-// Expo's Metro config plus two things:
-//  - wasm as an asset type (expo-sqlite on web ships a wasm file)
-//  - the /data/v1/ middleware, so `expo start --web` serves the same URL path as production
+// Expo's Metro config plus the /data/v1/ middleware, so `expo start --web` serves the same URL path
+// as production.
 const { getDefaultConfig } = require('expo/metro-config');
 const { dataDir } = require('./scripts/data-dir');
 const dataMiddleware = require('./scripts/data-middleware');
 
 const config = getDefaultConfig(__dirname);
-
-if (!config.resolver.assetExts.includes('wasm')) {
-  config.resolver.assetExts.push('wasm');
-}
 
 const previous = config.server.enhanceMiddleware;
 config.server.enhanceMiddleware = (middleware, server) => {
