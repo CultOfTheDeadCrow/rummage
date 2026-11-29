@@ -1,10 +1,15 @@
 import { memo } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, type ViewStyle } from 'react-native';
 
 import { formatCount } from '../format';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
+
+// Web-only style props: no text selection on a double tap, and no double-tap zoom on rapid taps
+// (RESEARCH Pitfall 10; Safari must be checked on the device). react-native-web emits both; the RN
+// types only list the native values, so the object is cast the way WEB_NO_OUTLINE is in add.tsx.
+const WEB_TOUCH = { userSelect: 'none', touchAction: 'manipulation' } as unknown as ViewStyle;
 
 export interface StepperProps {
   found: number;
@@ -37,6 +42,7 @@ export const Stepper = memo(function Stepper({
 
   const minusLabel = `One fewer ${subject} found`;
   const plusLabel = `Found one more ${subject}`;
+  const valueText = `${formatCount(found)} of ${formatCount(required)} found`;
   const countLabel = complete
     ? `${subject}, all ${formatCount(required)} found`
     : `Mark all ${formatCount(required)} ${subject} found`;
@@ -53,6 +59,7 @@ export const Stepper = memo(function Stepper({
         disabled={minusDisabled}
         onPress={onMinus}
         style={({ pressed }) => ({
+          ...WEB_TOUCH,
           width: size.touch,
           height: size.touch,
           minWidth: size.touch,
@@ -76,11 +83,14 @@ export const Stepper = memo(function Stepper({
         accessibilityRole="button"
         aria-label={countLabel}
         accessibilityLabel={countLabel}
+        accessibilityValue={{ text: valueText }}
+        aria-valuetext={valueText}
         aria-disabled={complete}
         accessibilityState={{ disabled: complete }}
         disabled={complete}
         onPress={onFill}
         style={({ pressed }) => ({
+          ...WEB_TOUCH,
           flex: 1,
           minWidth: size.touch,
           height: size.touch,
@@ -98,6 +108,8 @@ export const Stepper = memo(function Stepper({
           variant="micro"
           color={complete ? 'success' : 'accent'}
           numberOfLines={1}
+          aria-live="polite"
+          accessibilityLiveRegion="polite"
           style={{ fontVariant: ['tabular-nums'] }}
         >
           {complete ? 'All found' : `${formatCount(required - found)} to find`}
@@ -114,6 +126,7 @@ export const Stepper = memo(function Stepper({
         disabled={complete}
         onPress={onPlus}
         style={({ pressed }) => ({
+          ...WEB_TOUCH,
           width: size.touch,
           height: size.touch,
           minWidth: size.touch,

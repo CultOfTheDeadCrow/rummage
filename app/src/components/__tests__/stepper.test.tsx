@@ -125,12 +125,11 @@ describe('Stepper', () => {
 const HIDDEN = { includeHiddenElements: true };
 
 describe('PartImage', () => {
-  const FLAG = 'EXPO_PUBLIC_DEV_IMAGES';
-  const original = process.env[FLAG];
+  const original = process.env.EXPO_PUBLIC_DEV_IMAGES;
 
   afterEach(() => {
-    if (original === undefined) delete process.env[FLAG];
-    else process.env[FLAG] = original;
+    if (original === undefined) delete process.env.EXPO_PUBLIC_DEV_IMAGES;
+    else process.env.EXPO_PUBLIC_DEV_IMAGES = original;
   });
 
   // A part number whose rule gives no sample image, so the real imgUrl path is used.
@@ -149,14 +148,14 @@ describe('PartImage', () => {
   });
 
   it('with the dev flag off never renders an Image, even with an imgUrl', async () => {
-    delete process.env[FLAG];
+    delete process.env.EXPO_PUBLIC_DEV_IMAGES;
     await renderThemed(<PartImage partNum="3004" colorHex="05131D" imgUrl="/img/parts/3004.jpg" />);
     expect(screen.getByText('3004', HIDDEN)).toBeTruthy();
     expect(screen.queryByTestId('part-image', HIDDEN)).toBeNull();
   });
 
   it('with the dev flag on shows the image, and an error swaps to the placeholder in place', async () => {
-    process.env[FLAG] = '1';
+    process.env.EXPO_PUBLIC_DEV_IMAGES = '1';
     const partNum = partWithoutSample();
     await renderThemed(<PartImage partNum={partNum} colorHex="C91A09" imgUrl="/img/missing.jpg" />);
     const image = screen.getByTestId('part-image', HIDDEN);
@@ -168,23 +167,22 @@ describe('PartImage', () => {
 });
 
 describe('devImageUri', () => {
-  const FLAG = 'EXPO_PUBLIC_DEV_IMAGES';
-  const original = process.env[FLAG];
+  const original = process.env.EXPO_PUBLIC_DEV_IMAGES;
 
   afterEach(() => {
-    if (original === undefined) delete process.env[FLAG];
-    else process.env[FLAG] = original;
+    if (original === undefined) delete process.env.EXPO_PUBLIC_DEV_IMAGES;
+    else process.env.EXPO_PUBLIC_DEV_IMAGES = original;
   });
 
   it('is null whenever the dev flag is not "1"', () => {
-    delete process.env[FLAG];
+    delete process.env.EXPO_PUBLIC_DEV_IMAGES;
     expect(devImageUri('3004', '05131D')).toBeNull();
-    process.env[FLAG] = '0';
+    process.env.EXPO_PUBLIC_DEV_IMAGES = '0';
     expect(devImageUri('3004', '05131D')).toBeNull();
   });
 
   it('with the flag on gives an inline svg for about one part in three and null for the rest', () => {
-    process.env[FLAG] = '1';
+    process.env.EXPO_PUBLIC_DEV_IMAGES = '1';
     const results = Array.from({ length: 60 }, (_, i) => devImageUri(`part-${i}`, 'C91A09'));
     const svgs = results.filter((r) => r !== null);
     expect(svgs.length).toBeGreaterThan(5);
