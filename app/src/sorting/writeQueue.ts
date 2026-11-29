@@ -4,8 +4,10 @@ import type { ApplyResult, Change } from '../data/types';
 // on one part are written in tap order while different parts write concurrently (RESEARCH
 // Pattern 4). A write that fails puts the screen back on the stored count (D-02), drops the writes
 // queued behind it for that part, and is kept in a failure list that one retry replays in order.
-// The list is resolved per part: a stored write of a part removes that part's entries only, never
-// another part's, so a failed count stays listed (and its banner stays) until it is stored.
+// Every entry of the list is resolved by itself (D-02): a replay that is stored removes its own entry,
+// a new write of a part that is stored removes that part's entries that are not being replayed (the
+// user redid the part by hand and the stored count is on screen), and nothing else removes one. So a
+// failed count stays listed, and its banner stays, until that very change is stored.
 
 /** A change that was not stored: the failed write or a write dropped behind it. */
 export interface FailedWrite {
@@ -33,9 +35,10 @@ export interface WriteQueue {
   failures(): readonly FailedWrite[];
   subscribeFailures(cb: () => void): () => void;
   /**
-   * Re-applies the failed changes once, in order. A part's entries leave the list when a write of
-   * that part is stored; a write of another part never removes them. Resolves when every replayed
-   * write has finished.
+   * Re-applies each failed change once, in order. An entry leaves the list only when its own replay
+   * is stored (or when it no longer changes anything); a replay that fails again keeps it. Entries
+   * that are already being replayed are skipped, so pressing retry again replays nothing twice.
+   * Resolves when the replays this call started have finished.
    */
   retry(): Promise<void>;
   subscribeStored(cb: (key: string, result: ApplyResult) => void): () => void;
@@ -49,27 +52,42 @@ interface KeyState {
   dropping: boolean;
 }
 
+/** One change on the failure list. `replaying` is set while a retry has its replay queued. */
+interface Entry {
+  id: number;
+  key: string;
+  change: Change;
+  replaying: boolean;
+}
+
+function sameChange(a: Change, b: Change): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
   const states = new Map<string, KeyState>();
   const storedListeners = new Set<(key: string, result: ApplyResult) => void>();
   const failureListeners = new Set<() => void>();
-  let failed: FailedWrite[] = [];
-  // Set by retry(): the list on screen is from before the retry, so the first new failure starts a
-  // fresh list instead of adding to it.
-  let replaced = false;
+  let entries: Entry[] = [];
+  let snapshot: FailedWrite[] = [];
+  let nextId = 1;
 
-  function setFailures(next: FailedWrite[]): void {
-    failed = next;
+  // The array returned by failures() is a useSyncExternalStore snapshot: it is replaced, and the
+  // listeners are called, once per actual change of the list.
+  function publish(): void {
+    snapshot = entries.map((e) => ({ key: e.key, change: e.change }));
     failureListeners.forEach((cb) => cb());
   }
 
-  function recordFailure(key: string, change: Change): void {
-    const base = replaced ? [] : failed;
-    replaced = false;
-    setFailures([...base, { key, change }]);
+  function remove(keep: (e: Entry) => boolean): boolean {
+    const rest = entries.filter(keep);
+    if (rest.length === entries.length) return false;
+    entries = rest;
+    return true;
   }
 
-  function enqueue(key: string, change: Change): Promise<void> {
+  /** `entryId` is set for a replay of a listed change, undefined for a new write. */
+  function enqueue(key: string, change: Change, entryId?: number): Promise<void> {
     let state = states.get(key);
     if (!state) {
       state = { tail: Promise.resolve(), queued: 0, dropping: false };
@@ -91,13 +109,25 @@ export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
       const idle = s.queued === 0;
       if (result === null) {
         s.dropping = true;
-        recordFailure(key, change);
+        const own = entryId === undefined ? undefined : entries.find((e) => e.id === entryId);
+        if (own) {
+          // A replay that did not store keeps its own place on the list.
+          own.replaying = false;
+          if (!sameChange(own.change, change)) {
+            own.change = change;
+            publish();
+          }
+        } else {
+          entries = [...entries, { id: nextId++, key, change, replaying: false }];
+          publish();
+        }
         options.onFailed(key);
       } else {
-        replaced = false;
-        // Only this part's entries are resolved; another part's failure stays listed.
-        const rest = failed.filter((f) => f.key !== key);
-        if (rest.length !== failed.length) setFailures(rest);
+        const resolved =
+          entryId === undefined
+            ? remove((e) => e.key !== key || e.replaying)
+            : remove((e) => e.id !== entryId);
+        if (resolved) publish();
         const stored = result;
         options.onSettled(key, stored.found, idle);
         storedListeners.forEach((cb) => cb(key, stored));
@@ -112,7 +142,7 @@ export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
       void enqueue(key, change);
     },
 
-    failures: () => failed,
+    failures: () => snapshot,
 
     subscribeFailures(cb) {
       failureListeners.add(cb);
@@ -122,21 +152,21 @@ export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
     },
 
     async retry() {
-      const items = failed;
-      if (items.length === 0) return;
-      replaced = true;
-      const pending: Promise<void>[] = [];
-      for (const item of items) {
-        const change = options.reapply ? options.reapply(item.key, item.change) : item.change;
-        if (change) pending.push(enqueue(item.key, change));
+      const started: Promise<void>[] = [];
+      const moot = new Set<number>();
+      for (const entry of [...entries]) {
+        if (entry.replaying) continue;
+        const change = options.reapply ? options.reapply(entry.key, entry.change) : entry.change;
+        if (change === null) {
+          // Already applied (the part shows that count): nothing to write, the failure is moot.
+          moot.add(entry.id);
+          continue;
+        }
+        entry.replaying = true;
+        started.push(enqueue(entry.key, change, entry.id));
       }
-      if (pending.length === 0) {
-        // Nothing left to replay (every change is already applied): the failure is moot.
-        replaced = false;
-        setFailures([]);
-        return;
-      }
-      await Promise.all(pending);
+      if (moot.size > 0 && remove((e) => !moot.has(e.id))) publish();
+      await Promise.all(started);
     },
 
     subscribeStored(cb) {
