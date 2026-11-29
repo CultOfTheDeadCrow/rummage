@@ -7,8 +7,7 @@ import type { SpikeEngine } from '../data/engines/types';
 // the Markdown export. Only the engine the app shipped with is left (Dexie, picked after the
 // device rounds); the list stays a list so the page and report need no rewrite for a second one.
 //  - bench:    a database that every benchmark run destroys and recreates
-//  - survival: the database whose contents must outlive an app close or a reboot (D-07), or null
-//              for a variant that is only benchmarked
+//  - survival: the database whose contents must outlive an app close or a reboot (D-07)
 // Benchmark runs never touch the survival databases (rummage-spike*, separate from the app's
 // `rummage` database).
 export interface SpikeVariant {
@@ -17,7 +16,7 @@ export interface SpikeVariant {
   bench: () => SpikeEngine;
   /** A database for one contract case, named by the caller. */
   contract: (name: string) => SpikeEngine;
-  survival: (() => SpikeEngine) | null;
+  survival: () => SpikeEngine;
 }
 
 export const SPIKE_VARIANTS: SpikeVariant[] = [
@@ -41,7 +40,7 @@ const SPIKE_DB_PREFIX = 'rummage-spike';
 export async function destroyAllSpikeData(contractCount: number): Promise<void> {
   for (const variant of SPIKE_VARIANTS) {
     await variant.bench().destroy();
-    await variant.survival?.().destroy();
+    await variant.survival().destroy();
     for (let i = 0; i < contractCount; i++) {
       await variant.contract(`rummage-spike-contract-${variant.id}-${i}`).destroy();
     }

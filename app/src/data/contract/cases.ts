@@ -5,7 +5,7 @@
 import type { ProgressRepository, Repositories, SetsRepository } from '../repositories';
 import type { SetFile, SetFilePart } from '../types';
 
-/** What the spike engines implement (D-05): add a set, load a set, write a tap. */
+/** The part of Repositories the first group of cases needs: add a set, load a set, write a tap. */
 export type SubsetTarget = {
   sets: Pick<SetsRepository, 'addSet' | 'getSet' | 'loadParts'>;
   progress: ProgressRepository;

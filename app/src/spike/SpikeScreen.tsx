@@ -205,8 +205,6 @@ export default function SpikeScreen() {
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [clearedNote, setClearedNote] = useState('');
 
-  const survivalVariants = SPIKE_VARIANTS.filter((v) => v.survival !== null);
-
   // Runs one action at a time; a second call while one is running does nothing.
   async function run(label: string, action: () => Promise<void>): Promise<void> {
     if (busyRef.current) return;
@@ -228,7 +226,7 @@ export default function SpikeScreen() {
     variant: SpikeVariant,
     action: (engine: SpikeEngine) => Promise<T>,
   ): Promise<T> {
-    const engine = variant.survival!();
+    const engine = variant.survival();
     await engine.open();
     try {
       return await action(engine);
@@ -239,7 +237,7 @@ export default function SpikeScreen() {
 
   async function refreshSurvival(nums: string[]): Promise<void> {
     const next: Record<string, Fingerprint> = {};
-    for (const variant of survivalVariants) {
+    for (const variant of SPIKE_VARIANTS) {
       next[variant.id] = await withSurvival(variant, (engine) => readFingerprint(engine, nums));
     }
     setSurvival(next);
@@ -256,8 +254,8 @@ export default function SpikeScreen() {
     void run('Measuring loads since launch', async () => {
       const loads: Record<string, LaunchLoad[]> = {};
       const fingerprints: Record<string, Fingerprint> = {};
-      for (const variant of survivalVariants) {
-        const engine = variant.survival!();
+      for (const variant of SPIKE_VARIANTS) {
+        const engine = variant.survival();
         try {
           loads[variant.id] = (await sinceLaunch(engine, nums)).loads;
           fingerprints[variant.id] = await readFingerprint(engine, nums);
@@ -354,7 +352,7 @@ export default function SpikeScreen() {
         cache.set(setNum, file);
         return file;
       };
-      for (const variant of survivalVariants) {
+      for (const variant of SPIKE_VARIANTS) {
         setStatus(`Recording taps: ${variant.id}`);
         await withSurvival(variant, (engine) => recordTaps(engine, setNums, getFile));
       }
@@ -365,7 +363,7 @@ export default function SpikeScreen() {
   const doOfflineCheck = () =>
     run('Offline check', async () => {
       const next: Record<string, OfflineResult> = {};
-      for (const variant of survivalVariants) {
+      for (const variant of SPIKE_VARIANTS) {
         setStatus(`Offline check: ${variant.id}`);
         next[variant.id] = await withSurvival(variant, (engine) => offlineCheck(engine, setNums));
       }
@@ -606,7 +604,7 @@ export default function SpikeScreen() {
           <AppText variant="meta" color="textMuted">
             Open plus the first load of each stored spike set, measured when this page opened.
           </AppText>
-          {survivalVariants.map((variant) => {
+          {SPIKE_VARIANTS.map((variant) => {
             const loads = launch[variant.id] ?? [];
             if (loads.length === 0) {
               return <Metric key={variant.id} label={variant.id} value="no stored set yet" />;
@@ -626,7 +624,7 @@ export default function SpikeScreen() {
           <AppText variant="meta" color="textMuted">
             What the stored spike data holds. Record taps, close the app, reopen it and compare.
           </AppText>
-          {survivalVariants.map((variant) => {
+          {SPIKE_VARIANTS.map((variant) => {
             const fp = survival[variant.id];
             return (
               <View key={variant.id} style={{ gap: space.tight }}>

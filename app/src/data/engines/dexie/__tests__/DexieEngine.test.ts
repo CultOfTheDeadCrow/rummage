@@ -18,9 +18,7 @@ async function make(): Promise<DexieEngine> {
   return engine;
 }
 
-describeRepositoryContract('dexie (full)', make, 'full', (engine) =>
-  (engine as DexieEngine).destroy(),
-);
+describeRepositoryContract('dexie (full)', make, (engine) => (engine as DexieEngine).destroy());
 
 const FILE: SetFile = {
   setNum: 'REOPEN-1',
