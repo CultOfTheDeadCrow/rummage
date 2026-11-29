@@ -13,7 +13,7 @@ Rummage is built in the order the spec lays out, one phase per milestone, becaus
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Pipeline MVP** - Rust CLI turns Rebrickable CSV dumps into static JSON, with golden tests (completed 2026-11-28)
-- [ ] **Phase 2: App Skeleton and Storage Spike** - Expo Router tabs, repositories, storage chosen from a real-device spike, add a set from pipeline data
+- [x] **Phase 2: App Skeleton and Storage Spike** - Expo Router tabs, repositories, storage chosen from a real-device spike, add a set from pipeline data (completed 2026-11-29)
 - [ ] **Phase 3: Sorting Screen** - Pile rail, pile view with steppers, "Next pile" footer, fast responsive grid
 - [ ] **Phase 4: Staging Deployment** - App, data and image route live over HTTPS on the existing Traefik server, with CI, nightly data and image-based deploy
 - [ ] **Phase 5: PWA and Offline** - Installable home-screen app whose sets, images included, work in airplane mode
@@ -57,14 +57,14 @@ Plans:
 **Depends on**: Phase 1 (pipeline output supplies the set index and set files)
 **Requirements**: APP-01, APP-02, APP-03, APP-04, APP-05, SETS-01, SETS-03
 **Success Criteria** (what must be TRUE):
-  1. The Expo web export builds as a static single-page app with Sets, Shopping list and Settings tabs, in dark mode first with light mode supported, following `/docs/design/DESIGN.md`
+  1. The Expo web export builds as a static single-page app with Sets, Shopping list and Settings tabs, in dark mode first (light mode deferred to v2, D-09/D-10), following `/docs/design/DESIGN.md`
   2. User can search the set index by number or name, add a set, and see it in the Sets list with name, set number, part count and a progress ring; it is still there after closing and reopening the app
   3. All data access goes through `SetsRepository`, `ProgressRepository` and `SyncStateRepository`, with platform-specific code in `*.web.ts` / `*.native.ts` files, so the storage engine can be swapped without touching screens
   4. `/docs/storage-spike.md` records `expo-sqlite` on web against Dexie, measured on a real installed iPhone and iPad, and the user has chosen one before it is adopted
   5. The chosen storage writes a tap in under 16 ms, loads a 1,500-part set in under 300 ms, and keeps its data across closing the app, rebooting and an app update
 **Open decisions (ask first)**: Which storage option, after the spike results are in. Do not adopt either option before the user picks. If `expo-sqlite` on web wins, COOP/COEP headers are needed on every route (Phase 4 sets them in one Traefik middleware).
 **Notes**: Real-device testing as an installed app needs HTTPS, but staging does not exist until Phase 4. Use a tunnel for the spike, and ask before installing any tooling for it. Check `expo-sqlite` web maturity and header needs as part of the spike. Settings and Shopping list tabs may be placeholders here; their content arrives in Phases 5-7.
-**Plans**: 5/8 plans executed
+**Plans**: 8/8 plans complete
 
 Plans:
 **Wave 1**
@@ -79,13 +79,13 @@ Plans:
 - [x] 02-05-PLAN.md — Storage candidates: Dexie and expo-sqlite spike engines, /spike benchmark, contract, survival and Markdown export
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-06-PLAN.md — Spike live: synthetic 1,500-row set and spike data, go-live (human action), device round 1 on iPhone 14 and iPad A16 (human action)
+- [x] 02-06-PLAN.md — Spike live: synthetic 1,500-row set and spike data, go-live (human action), device round 1 on iPhone 14 and iPad A16 (human action)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 02-07-PLAN.md — docs/storage-spike.md round 1 and the update build, device round 2 (update, reboot), user picks the engine (checkpoint)
+- [x] 02-07-PLAN.md — docs/storage-spike.md round 1 and the update build, device round 2 (update, reboot), user picks the engine (checkpoint)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 02-08-PLAN.md — Adopt the pick: engine behind createRepositories, persistence e2e, full contract and migrations, loser deleted, final spike record
+- [x] 02-08-PLAN.md — Adopt the pick: engine behind createRepositories, persistence e2e, full contract and migrations, loser deleted, final spike record
 **UI hint**: yes
 
 ### Phase 3: Sorting Screen
@@ -188,7 +188,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Pipeline MVP | 5/5 | Complete    | 2026-11-28 |
-| 2. App Skeleton and Storage Spike | 5/8 | In Progress | - |
+| 2. App Skeleton and Storage Spike | 8/8 | Complete    | 2026-11-29 |
 | 3. Sorting Screen | 0/TBD | Not started | - |
 | 4. Staging Deployment | 0/TBD | Not started | - |
 | 5. PWA and Offline | 0/TBD | Not started | - |
