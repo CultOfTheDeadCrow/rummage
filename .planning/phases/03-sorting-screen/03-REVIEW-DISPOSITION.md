@@ -3,18 +3,34 @@ phase: 03
 review: 03-REVIEW.md
 titles: json
 findings:
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "A late write result re-arms the move timer on a disposed store"
+  - id: WR-02
+    severity: warning
+    disposition: open
+    title: "A throw inside the load's success callback leaves the screen on \"loading\" forever"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "Duplicate disposal of the same store (necessity)"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "Unreachable `failed` branch for \"set and parts present but no sorting\" (necessity)"
+  - id: IN-03
+    severity: info
+    disposition: open
+    title: "A stalled catalog still holds the screen on \"loading\" for up to 10 s"
+  - id: IN-04
+    severity: info
+    disposition: open
+    title: "Over-long, badly wrapped doc comment"
   - id: CR-01
     severity: critical
     disposition: fixed
     title: "A successful write for any key clears the whole failure list, so failed changes are lost without a retry"
-  - id: WR-01
-    severity: warning
-    disposition: fixed
-    title: "A hanging catalog fetch keeps the sorting screen on \"loading\" forever"
-  - id: WR-02
-    severity: warning
-    disposition: fixed
-    title: "A part moved by a failed write or a settle is left in the wrong section with no timer running"
   - id: WR-03
     severity: warning
     disposition: fixed
@@ -23,22 +39,6 @@ findings:
     severity: warning
     disposition: fixed
     title: "Store, write queue and actions are created inside `useMemo`"
-  - id: IN-01
-    severity: info
-    disposition: deferred
-    title: "Undo can be applied repeatedly to the same history entry"
-  - id: IN-02
-    severity: info
-    disposition: deferred
-    title: "Unused tokens and a duplicated limit"
-  - id: IN-03
-    severity: info
-    disposition: deferred
-    title: "Misleading and ineffective render isolation in the rail"
-  - id: IN-04
-    severity: info
-    disposition: fixed
-    title: "Unbounded retry of `scrollToIndex` after a failure"
   - id: IN-05
     severity: info
     disposition: deferred
@@ -47,26 +47,26 @@ findings:
     severity: info
     disposition: deferred
     title: "Fixed sleeps and a brittle jest path mapping"
-open: 0
+open: 6
 total: 11
-recorded: 2026-11-29T20:49:19.986Z
+recorded: 2026-11-29T20:57:22.325Z
 ---
 
 # Phase 03: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | fixed | 03-07 |
-| WR-01 | warning | fixed | 03-09 |
-| WR-02 | warning | fixed | 03-07 |
-| WR-03 | warning | fixed | 03-08 |
-| WR-04 | warning | fixed | 03-07 |
-| IN-01 | info | deferred | Not on the failed-write path; each Undo press is recorded as its own history entry, so nothing is hidden and − or another Undo corrects it; preventing a repeat needs a product choice (mark undone entries or disable the row) for a later polish task |
-| IN-02 | info | deferred | Cosmetic: unused tokens and a duplicated constant, no behaviour change; tokens.ts and RecentChangesSheet.tsx are not touched by the gap fixes |
-| IN-03 | info | deferred | Render cost only; belongs with the on-device SORT-09 scroll check, where its effect can be measured; PileRail and PileChip are not touched here |
-| IN-04 | info | fixed | 03-08 |
-| IN-05 | info | deferred | History times are stamped when the write runs, milliseconds after the tap in normal use; stamping at tap time changes the write queue's apply contract that 03-07 reshaped and needs a decision for retried entries (tap time or store time) |
-| IN-06 | info | deferred | Test hygiene with no user-facing effect; the new specs of this round use polled assertions, and the lucide path mapping is pinned by the committed lockfile |
+| WR-01 | warning | open | - |
+| WR-02 | warning | open | - |
+| IN-01 | info | open | - |
+| IN-02 | info | open | - |
+| IN-03 | info | open | - |
+| IN-04 | info | open | - |
+| CR-01 | critical | fixed | 03-07 (not in the current review) |
+| WR-03 | warning | fixed | 03-08 (not in the current review) |
+| WR-04 | warning | fixed | 03-07 (not in the current review) |
+| IN-05 | info | deferred | History times are stamped when the write runs, milliseconds after the tap in normal use; stamping at tap time changes the write queue's apply contract that 03-07 reshaped and needs a decision for retried entries (tap time or store time) (not in the current review) |
+| IN-06 | info | deferred | Test hygiene with no user-facing effect; the new specs of this round use polled assertions, and the lucide path mapping is pinned by the committed lockfile (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
