@@ -1,8 +1,8 @@
 import { Dexie, type Table } from 'dexie';
 
-import { toPartRecords, toSetRecord } from '../../fromSetFile';
+import { pileTotals, toPartRecords, toSetRecord } from '../../fromSetFile';
 import type { Repositories } from '../../repositories';
-import type { SetFile, SetPartRecord, SetRecord, SyncState } from '../../types';
+import type { Catalog, SetFile, SetPartRecord, SetRecord, SyncState } from '../../types';
 import type { SpikeEngine } from '../types';
 import { applyVersions, DEXIE_VERSIONS } from './schema';
 
@@ -12,6 +12,7 @@ type PartKey = [string, string, number];
 type SyncRow = SyncState & { id: number };
 
 const SYNC_ROW_ID = 1;
+const CATALOG_KEY = 'catalog';
 const EMPTY_SYNC: SyncState = { syncKey: null, lastSyncedAt: null, lastError: null };
 
 export class RummageDexie extends Dexie {
@@ -19,6 +20,7 @@ export class RummageDexie extends Dexie {
   set_parts!: Table<SetPartRecord, PartKey>;
   ui_state!: Table<{ setNum: string; hideFound: boolean }, string>;
   sync_state!: Table<SyncRow, number>;
+  catalog!: Table<{ key: string } & Catalog, string>;
 
   constructor(name: string) {
     super(name);
@@ -136,13 +138,21 @@ export function createDexieEngine(name: string): DexieEngine {
             const next = Math.max(0, Math.min(part.required, Math.trunc(found)));
             if (next === part.found) return next;
             await db.set_parts.update([setNum, partNum, colorId], { found: next });
-            await db.sets
-              .where('setNum')
-              .equals(setNum)
-              .modify((s) => {
-                s.partsFound += next - part.found;
-                s.updatedAt = nowIso;
+            const set = await db.sets.get(setNum);
+            if (set) {
+              const delta = next - part.found;
+              const entry = set.piles?.find((p) => p.familyId === part.familyId);
+              // A set row with no entry for this family cannot be moved by a delta: recompute from
+              // the part rows (already updated above), inside the same transaction.
+              const piles = entry
+                ? set.piles.map((p) => (p === entry ? { ...p, found: p.found + delta } : p))
+                : pileTotals(await db.set_parts.where('setNum').equals(setNum).toArray());
+              await db.sets.update(setNum, {
+                partsFound: set.partsFound + delta,
+                updatedAt: nowIso,
+                piles,
               });
+            }
             return next;
           }),
         );
@@ -167,6 +177,21 @@ export function createDexieEngine(name: string): DexieEngine {
         ),
     },
 
+    catalog: {
+      get: () =>
+        guarded(async () => {
+          const row = await db.catalog.get(CATALOG_KEY);
+          return row
+            ? { families: row.families, categories: row.categories, fetchedAt: row.fetchedAt }
+            : null;
+        }),
+
+      put: (catalog) =>
+        guarded(async () => {
+          await db.catalog.put({ key: CATALOG_KEY, ...catalog });
+        }),
+    },
+
     open: async () => {
       await db.open();
     },
@@ -185,5 +210,10 @@ export async function createDexieRepositories(name = 'rummage'): Promise<Reposit
   const engine = createDexieEngine(name);
   // Opened now so a blocked or broken database reaches the provider's error screen, not a tap.
   await engine.open();
-  return { sets: engine.sets, progress: engine.progress, syncState: engine.syncState };
+  return {
+    sets: engine.sets,
+    progress: engine.progress,
+    syncState: engine.syncState,
+    catalog: engine.catalog,
+  };
 }

@@ -1,4 +1,4 @@
-import type { SetFile, SetPartRecord, SetRecord, SyncState } from './types';
+import type { Catalog, SetFile, SetPartRecord, SetRecord, SyncState } from './types';
 
 // The only way screens and catalog code reach storage (APP-02). Engines implement these in plainly
 // named files; createRepositories is the single platform-split file. Later phases add methods
@@ -24,7 +24,8 @@ export interface SetsRepository {
 export interface ProgressRepository {
   /**
    * Stores a found count: fractions are truncated, then the value is clamped to 0..required. In the
-   * same write the set's partsFound moves by the delta and its updatedAt becomes nowIso. A count
+   * same write the set's partsFound moves by the delta, the set's `piles` entry for the part's
+   * family moves by the same delta and its updatedAt becomes nowIso. A count
    * equal to the stored one changes nothing (updatedAt stays). Returns the stored value, or null
    * (changing nothing) when the part does not exist. Rejects with a RangeError, storing nothing,
    * when `found` is not a finite number.
@@ -46,8 +47,17 @@ export interface SyncStateRepository {
   update(patch: Partial<SyncState>): Promise<SyncState>;
 }
 
+export interface CatalogRepository {
+  /** The cached families and categories, or null when nothing is cached yet. */
+  get(): Promise<Catalog | null>;
+
+  /** Replaces the cached catalog in one write. */
+  put(catalog: Catalog): Promise<void>;
+}
+
 export interface Repositories {
   sets: SetsRepository;
   progress: ProgressRepository;
   syncState: SyncStateRepository;
+  catalog: CatalogRepository;
 }

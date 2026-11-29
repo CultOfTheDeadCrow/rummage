@@ -1,4 +1,7 @@
-import type { Dexie } from 'dexie';
+import type { Dexie, Transaction } from 'dexie';
+
+import { pileTotals } from '../../fromSetFile';
+import type { SetPartRecord } from '../../types';
 
 // The Dexie schema as an append-only list (RESEARCH Open Question 6, T-02-13). A later phase adds an
 // entry with the next version number, listing only the stores that change, and never edits an entry
@@ -7,6 +10,24 @@ import type { Dexie } from 'dexie';
 export interface DexieVersion {
   version: number;
   stores: Record<string, string>;
+  /** Runs once, inside the upgrade transaction, when a stored database moves up to this version. */
+  upgrade?: (tx: Transaction) => Promise<void>;
+}
+
+// Version 2: every set row gains `piles`, derived from its part rows. Only awaited reads and
+// updates, no synchronous modify callback (RESEARCH Pitfall 5): Dexie's upgrade transaction commits
+// as soon as no request is pending, so an await on anything but the transaction's own tables would
+// let it close early. No found count is touched; the upgrade only adds `piles`.
+async function backfillPiles(tx: Transaction): Promise<void> {
+  const setNums = (await tx.table('sets').toCollection().primaryKeys()) as string[];
+  for (const setNum of setNums) {
+    const parts = (await tx
+      .table('set_parts')
+      .where('setNum')
+      .equals(setNum)
+      .toArray()) as SetPartRecord[];
+    await tx.table('sets').update(setNum, { piles: pileTotals(parts) });
+  }
 }
 
 export const DEXIE_VERSIONS: DexieVersion[] = [
@@ -19,11 +40,19 @@ export const DEXIE_VERSIONS: DexieVersion[] = [
       sync_state: 'id',
     },
   },
+  {
+    // change_log is first written by plan 03-02 (history, D-06); it is declared here so the phase
+    // ships exactly one new version. catalog holds the one cached families/categories row.
+    version: 2,
+    stores: { change_log: '++id,setNum', catalog: 'key' },
+    upgrade: backfillPiles,
+  },
 ];
 
 /** Declares every version on a Dexie instance, in order. */
 export function applyVersions(db: Dexie, versions: DexieVersion[]): void {
-  for (const { version, stores } of versions) {
-    db.version(version).stores(stores);
+  for (const { version, stores, upgrade } of versions) {
+    const declared = db.version(version).stores(stores);
+    if (upgrade) declared.upgrade(upgrade);
   }
 }

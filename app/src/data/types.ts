@@ -49,6 +49,17 @@ export interface SetRecord {
   // Denormalised sums so the Sets list needs no part scan.
   partsRequired: number;
   partsFound: number;
+  // Per-family totals, so a set's card and pile rail need no part scan. Derived and local only:
+  // kept in step with every found-count write, recomputable from set_parts, and never part of the
+  // Phase 6 sync document.
+  piles: PileTotal[];
+}
+
+/** One colour pile of a set: how many pieces it needs and how many are found. */
+export interface PileTotal {
+  familyId: string;
+  required: number;
+  found: number;
 }
 
 // Key: (setNum, partNum, colorId). Spares are not stored locally (RESEARCH A12).
@@ -73,4 +84,25 @@ export interface SyncState {
   syncKey: string | null;
   lastSyncedAt: string | null;
   lastError: string | null;
+}
+
+// The colour-family and part-category lists, fetched once and cached locally so sorting works
+// offline once a set has been added.
+export interface CatalogFamily {
+  id: string;
+  name: string;
+  swatchHex: string; // 6 hex digits, no '#'
+  sortOrder: number;
+}
+
+export interface CatalogCategory {
+  id: number;
+  name: string;
+  sortOrder: number;
+}
+
+export interface Catalog {
+  families: CatalogFamily[];
+  categories: CatalogCategory[];
+  fetchedAt: string;
 }

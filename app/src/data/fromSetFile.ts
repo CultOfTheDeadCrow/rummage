@@ -1,7 +1,30 @@
-import type { SetFile, SetPartRecord, SetRecord } from './types';
+import type { PileTotal, SetFile, SetPartRecord, SetRecord } from './types';
 
-// Every repository implementation builds its rows with these two functions, so the mapping from
+// Every repository implementation builds its rows with these functions, so the mapping from
 // the wire file to local records cannot drift between engines.
+
+/** Sums required and found per family, sorted by familyId (plain code-unit order). */
+export function pileTotals(
+  rows: readonly { familyId: string; required: number; found: number }[],
+): PileTotal[] {
+  const byFamily = new Map<string, PileTotal>();
+  for (const row of rows) {
+    const total = byFamily.get(row.familyId);
+    if (total) {
+      total.required += row.required;
+      total.found += row.found;
+    } else {
+      byFamily.set(row.familyId, {
+        familyId: row.familyId,
+        required: row.required,
+        found: row.found,
+      });
+    }
+  }
+  return [...byFamily.values()].sort((a, b) =>
+    a.familyId < b.familyId ? -1 : a.familyId > b.familyId ? 1 : 0,
+  );
+}
 
 export function toSetRecord(file: SetFile, nowIso: string): SetRecord {
   return {
@@ -17,6 +40,9 @@ export function toSetRecord(file: SetFile, nowIso: string): SetRecord {
     currentPile: null,
     partsRequired: file.parts.reduce((sum, p) => sum + p.quantity, 0),
     partsFound: 0,
+    piles: pileTotals(
+      file.parts.map((p) => ({ familyId: p.familyId, required: p.quantity, found: 0 })),
+    ),
   };
 }
 

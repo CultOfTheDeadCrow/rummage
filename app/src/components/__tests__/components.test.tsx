@@ -5,6 +5,7 @@ import type { SetRecord } from '../../data/types';
 import { percentFound } from '../../format';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { darkPalette } from '../../theme/tokens';
+import { catalogLookup } from '../../sorting/catalogLookup';
 import { ProgressRing } from '../ProgressRing';
 import { SetCard } from '../SetCard';
 import { SetsList } from '../SetsList';
@@ -27,6 +28,7 @@ function makeSet(overrides: Partial<SetRecord> = {}): SetRecord {
     currentPile: null,
     partsRequired: 1536,
     partsFound: 0,
+    piles: [],
     ...overrides,
   };
 }
@@ -113,11 +115,37 @@ describe('SetCard', () => {
     expect(screen.getByText('0%')).toBeTruthy();
   });
 
+  it('shows the live sorting line from the stored counts', async () => {
+    const lookup = catalogLookup({
+      families: [{ id: 'reds', name: 'Reds', swatchHex: 'C91A09', sortOrder: 1 }],
+      categories: [],
+      fetchedAt: 'test',
+    });
+    const sorting = makeSet({
+      partsRequired: 30,
+      partsFound: 6,
+      piles: [{ familyId: 'reds', required: 30, found: 6 }],
+    });
+    await renderThemed(<SetCard set={sorting} lookup={lookup} onPress={() => undefined} />);
+    expect(screen.getByText('Sorting reds · 24 left')).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: 'Wild Animals: Family of Koalas, 31388-1, 20 percent found, Sorting reds · 24 left',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('shows Ready to build for a complete set, with no catalog needed', async () => {
+    const ready = makeSet({ partsRequired: 30, partsFound: 30 });
+    await renderThemed(<SetCard set={ready} lookup={null} onPress={() => undefined} />);
+    expect(screen.getByText('Ready to build')).toBeTruthy();
+  });
+
   it('is a button labelled with the name, number and percentage, and calls onPress', async () => {
     const onPress = jest.fn();
     await renderThemed(<SetCard set={makeSet()} onPress={onPress} />);
     const card = screen.getByRole('button', {
-      name: 'Wild Animals: Family of Koalas, 31388-1, 0 percent found',
+      name: 'Wild Animals: Family of Koalas, 31388-1, 0 percent found, Not started',
     });
     await fireEvent.press(card);
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -147,9 +175,9 @@ describe('SetsList', () => {
     await renderThemed(<SetsList sets={sets} onOpen={() => undefined} />);
     const names = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel as string);
     expect(names).toEqual([
-      'Newest, 9-1, 0 percent found',
-      'Middle, 1-1, 0 percent found',
-      'Oldest, 5-1, 0 percent found',
+      'Newest, 9-1, 0 percent found, Not started',
+      'Middle, 1-1, 0 percent found, Not started',
+      'Oldest, 5-1, 0 percent found, Not started',
     ]);
   });
 
