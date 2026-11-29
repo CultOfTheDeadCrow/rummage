@@ -244,6 +244,169 @@ describe('write queue failure and retry', () => {
     expect(queue.failures()).toEqual([{ key: B, change: { kind: 'step', delta: 1 } }]);
   });
 
+  describe('retry resolves each failed change by its own replay', () => {
+    const STEP = { kind: 'step', delta: 1 } as const;
+
+    // Like setup(), with optional gates that hold the storage of one key until released.
+    function gatedSetup(requiredA = 12) {
+      const parts = [part('A', requiredA), part('B', 5)];
+      const storage = fakeStorage(parts);
+      const gates = new Map<string, Promise<void>>();
+      const apply = (p: SetPartRecord, change: Change) => {
+        const gate = gates.get(partKey(p.partNum, p.colorId));
+        return gate ? gate.then(() => storage.apply(p, change)) : storage.apply(p, change);
+      };
+      const sorting = createSorting(parts, apply);
+      return { ...storage, ...sorting, gates };
+    }
+
+    function deferred() {
+      let release!: () => void;
+      const promise = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return { promise, release };
+    }
+
+    it("a retry keeps a part's second failure when another part's replay succeeds", async () => {
+      const { store, actions, queue, failing } = setup();
+      failing.add(A);
+      failing.add(B);
+      actions.step(A, 1);
+      actions.step(B, 1);
+      await flush();
+      expect(queue.failures()).toHaveLength(2);
+
+      failing.delete(B);
+      await queue.retry();
+      await flush();
+
+      expect(queue.failures()).toEqual([{ key: A, change: STEP }]);
+      expect(store.getStored(B)).toBe(1);
+      expect(store.getFound(A)).toBe(0);
+    });
+
+    it("a retry keeps another part's failure when a replay fails", async () => {
+      const { store, actions, queue, failing, gates } = gatedSetup();
+      failing.add(A);
+      failing.add(B);
+      actions.step(A, 1);
+      actions.step(B, 1);
+      await flush();
+
+      failing.delete(A); // B keeps failing
+      const gate = deferred();
+      gates.set(A, gate.promise); // B's replay settles before A's
+      const retried = queue.retry();
+      await flush();
+      expect(queue.failures()).toEqual([
+        { key: A, change: STEP },
+        { key: B, change: STEP },
+      ]); // B's replay failed again, A's is still running: both stay listed
+
+      gate.release();
+      await retried;
+      await flush();
+
+      expect(queue.failures()).toEqual([{ key: B, change: STEP }]);
+      expect(store.getStored(A)).toBe(1);
+      expect(store.getFound(B)).toBe(0);
+    });
+
+    it('pressing retry twice replays each failed change once', async () => {
+      const { store, actions, queue, failing, calls } = setup();
+      failing.add(A);
+      actions.step(A, 1);
+      actions.step(A, 1);
+      await flush();
+      expect(queue.failures()).toHaveLength(2);
+
+      failing.delete(A);
+      await Promise.all([queue.retry(), queue.retry()]);
+      await flush();
+
+      expect(calls.filter((c) => c.key === A && c.found !== null)).toHaveLength(2);
+      expect(store.getStored(A)).toBe(2);
+      expect(store.getFound(A)).toBe(2);
+      expect(queue.failures()).toEqual([]);
+    });
+
+    it('a retry drops a change that no longer changes anything and keeps the rest', async () => {
+      const { store, actions, queue, failing, calls } = gatedSetup(1);
+      failing.add(A);
+      failing.add(B);
+      actions.step(A, 1);
+      await flush();
+      actions.step(A, 1); // A shows 0 again, so this one is a real change too
+      actions.step(B, 1);
+      await flush();
+      expect(queue.failures()).toHaveLength(3);
+
+      failing.delete(A);
+      failing.delete(B);
+      await queue.retry();
+      await flush();
+
+      // A needs 1: its first replay fills it, the second no longer changes anything.
+      expect(calls.filter((c) => c.key === A && c.found !== null)).toHaveLength(1);
+      expect(store.getStored(A)).toBe(1);
+      expect(store.getStored(B)).toBe(1);
+      expect(queue.failures()).toEqual([]);
+    });
+
+    it('keeps a replay dropped behind a failed replay of the same part, in order after it', async () => {
+      const { store, actions, queue, failing } = setup();
+      failing.add(A);
+      actions.step(A, 1);
+      actions.step(A, 1);
+      await flush();
+
+      await queue.retry(); // A keeps failing
+      await flush();
+
+      expect(queue.failures()).toEqual([
+        { key: A, change: STEP },
+        { key: A, change: STEP },
+      ]);
+      expect(store.getFound(A)).toBe(0);
+    });
+
+    it('lists a new tap dropped behind a failing replay after the existing entry', async () => {
+      const { store, actions, queue, failing, gates } = gatedSetup();
+      failing.add(A);
+      actions.step(A, 1);
+      await flush();
+
+      const gate = deferred();
+      gates.set(A, gate.promise);
+      const retried = queue.retry();
+      actions.step(A, 1); // queued behind the running replay
+      expect(store.getFound(A)).toBe(2);
+      gate.release();
+      await retried;
+      await flush();
+
+      expect(queue.failures()).toEqual([
+        { key: A, change: STEP },
+        { key: A, change: STEP },
+      ]);
+      expect(store.getFound(A)).toBe(0);
+    });
+
+    it('an empty failure list means no banner and a retry replays nothing', async () => {
+      const { actions, queue, calls } = setup();
+      actions.step(B, 1);
+      await flush();
+      const before = calls.length;
+
+      await queue.retry();
+      await flush();
+
+      expect(queue.failures()).toEqual([]);
+      expect(calls).toHaveLength(before);
+    });
+  });
+
   it('tells stored-write subscribers what was stored', async () => {
     const { actions, queue } = setup();
     const onStored = jest.fn();
