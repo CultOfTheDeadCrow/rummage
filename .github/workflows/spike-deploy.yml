@@ -12,6 +12,12 @@ on: workflow_dispatch
 permissions:
   contents: read
 
+# One deploy at a time. A newer run waits for the running one instead of cancelling it, so a deploy
+# is never cut off half way and the newest dispatch always finishes last.
+concurrency:
+  group: spike-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     # The called workflow pushes to GHCR with the caller's GITHUB_TOKEN, so the job must grant it.
