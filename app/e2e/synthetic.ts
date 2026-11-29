@@ -29,3 +29,22 @@ export async function routeSynthetic1500(page: Page): Promise<SetFile> {
   );
   return synthetic;
 }
+
+/**
+ * Adds the synthetic set to the served set index, so the Add set search finds it. The real fixture
+ * index is fetched and extended; every other entry stays as it is.
+ */
+export async function routeSyntheticIndex(page: Page, file: SetFile): Promise<void> {
+  await page.route('**/data/v1/sets/index.json', async (route) => {
+    const response = await route.fetch();
+    const index = (await response.json()) as unknown[];
+    index.push({
+      setNum: file.setNum,
+      name: file.name,
+      year: file.year,
+      numParts: file.parts.reduce((sum, p) => sum + p.quantity, 0),
+      imgUrl: null,
+    });
+    await route.fulfill({ response, json: index });
+  });
+}

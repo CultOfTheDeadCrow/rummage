@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useRef, type ReactElement } from 'react';
-import { FlatList, View } from 'react-native';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, type ReactElement } from 'react';
+import { FlatList, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import type { Row } from '../sorting/flatten';
 import type { SortingStore } from '../sorting/store';
@@ -22,6 +22,25 @@ export interface SortingGridProps {
 
 function rowKey(row: Row): string {
   return row.key;
+}
+
+// The row at the top of the view, remembered so it can stay there when the columns change: a tile
+// row by its first part (a part's key survives a re-cut into rows, a row's key does not), any other
+// row by its own key.
+type Anchor = { part: string } | { row: string };
+
+// Stable object: FlatList does not support a changing viewabilityConfig.
+const VIEWABILITY = { itemVisiblePercentThreshold: 50 } as const;
+
+function anchorOf(row: Row): Anchor {
+  return row.kind === 'tiles' ? { part: row.keys[0] } : { row: row.key };
+}
+
+function indexOfAnchor(rows: readonly Row[], anchor: Anchor): number {
+  if ('part' in anchor) {
+    return rows.findIndex((r) => r.kind === 'tiles' && r.keys.includes(anchor.part));
+  }
+  return rows.findIndex((r) => r.key === anchor.row);
 }
 
 interface TilesRowProps {
@@ -70,10 +89,66 @@ export function SortingGrid({
   const { space } = useTheme();
   const list = useRef<FlatList<Row>>(null);
 
+  // First visible row and scroll offset, kept for the column-change anchor (RESEARCH Pattern 5).
+  // FlatList needs a stable onViewableItemsChanged, so it is a callback with no dependencies.
+  const firstVisible = useRef<Anchor | null>(null);
+  const offsetY = useRef(0);
+  const onViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: { item?: Row; isViewable: boolean }[] }) => {
+      const row = viewableItems.find((v) => v.isViewable && v.item !== undefined)?.item;
+      firstVisible.current = row ? anchorOf(row) : null;
+    },
+    [],
+  );
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offsetY.current = e.nativeEvent.contentOffset.y;
+  }, []);
+
+  // When the column count changes the rows are cut again, and viewability then reports the new
+  // layout over the old. The row that was first in view is frozen here, in the layout effect of the
+  // commit that brings the new count, before that report (RESEARCH Pitfall 3). Not frozen at the top
+  // of the list, where the header must stay in view.
+  const frozen = useRef<Anchor | null>(null);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    frozen.current = offsetY.current > 0 ? firstVisible.current : null;
+  }, [columns]);
+
   // A new pile starts at the top, not where the previous one was scrolled to (SORT-07).
   useEffect(() => {
+    frozen.current = null;
     list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [scrollResetKey]);
+
+  // Put the frozen row back at the top once the new rows are in.
+  useEffect(() => {
+    const anchor = frozen.current;
+    frozen.current = null;
+    if (anchor === null) return;
+    const index = indexOfAnchor(rows, anchor);
+    if (index >= 0) list.current?.scrollToIndex({ index, animated: false });
+    // Only a change of the columns anchors; a later rows change (a part moving) must not scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [columns]);
+
+  // The row's height is not known before it was rendered, so scrollToIndex can fail for a row far
+  // outside the window: go to its estimated offset, then try once more on the next frame.
+  const onScrollToIndexFailed = useCallback(
+    (info: { index: number; averageItemLength: number }) => {
+      list.current?.scrollToOffset({
+        offset: info.averageItemLength * info.index,
+        animated: false,
+      });
+      requestAnimationFrame(() => {
+        list.current?.scrollToIndex({ index: info.index, animated: false });
+      });
+    },
+    [],
+  );
 
   const renderItem = useCallback(
     ({ item, index }: { item: Row; index: number }) => {
@@ -118,6 +193,11 @@ export function SortingGrid({
       keyExtractor={rowKey}
       initialNumToRender={8}
       windowSize={7}
+      viewabilityConfig={VIEWABILITY}
+      onViewableItemsChanged={onViewableItemsChanged}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      onScrollToIndexFailed={onScrollToIndexFailed}
       ListHeaderComponent={header ?? undefined}
       contentContainerStyle={{ paddingHorizontal: space.xxl, paddingTop: space.l }}
     />
