@@ -70,6 +70,26 @@ Not written yet (to be added after Tasks 2 and 3):
 - `## Device round 2`
 - `## Checkpoint decisions` with `Engine:` and `Spares:` lines
 
+## Device round 2
+
+Update build: `90c18a91f7cc036b8e230b074f381dfb69e424c5`, deployed via Actions "Spike deploy" after the user pushed main (`bd7a923..90c18a9`). Live check before asking: `check-headers.sh` all PASS including the unchanged wasm path `/assets/node_modules/expo-sqlite/web/wa-sqlite/wa-sqlite.5e61fe84c4a4f49e0b1a33661b45c791.wasm`; the stamp `90c18a91f7cc036b8e230b074f381dfb69e424c5` was found in the live chunks.
+
+### iPad (A16)
+
+User replies, verbatim: "checksum ipad 459286bb", then "build confirmed, i didnt tap on 7, after tapping it shows b2c0be71".
+
+| Step | Answer |
+| --- | --- |
+| 0 | Baseline before the round-2 check: `459286bb`, equal to round 1 after two Record taps. Round-1 step 7 had no Record taps on the iPad ("i didnt tap on 7"), so no write was lost |
+| 1 | New build shown: yes ("build confirmed", `90c18a9`) |
+| 2 | Fingerprint after the update equals the baseline: yes (`459286bb`) |
+| 4 | Record taps after the update works: yes, now `b2c0be71` (equal to the iPhone after the same number of taps) |
+| 3 | Reboot: PENDING (compare against `b2c0be71`) |
+
+### iPhone 14
+
+PENDING (steps 1 to 4; compare against `b2c0be71`).
+
 ## Self-Check: PASSED
 
 - `docs/storage-spike.md` exists and is committed in `ec64c1a`, an ancestor of HEAD.
