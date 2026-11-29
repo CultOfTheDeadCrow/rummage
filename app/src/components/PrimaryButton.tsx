@@ -10,18 +10,31 @@ export interface PrimaryButtonProps {
   icon?: IconName;
   onPress: () => void;
   disabled?: boolean;
+  /** `secondary` is outlined with no accent anywhere (UI-SPEC Component Inventory). */
+  variant?: 'primary' | 'secondary';
+  /** Defaults to the label; give it when the visible label is a bare verb ("Undo"). */
+  accessibilityLabel?: string;
 }
 
 // The one accent-filled button (DESIGN.md): accent background, onAccent text, 44 px minimum height.
-// Disabled falls back to surfaceRaised with the disabled text colour.
-export function PrimaryButton({ label, icon, onPress, disabled = false }: PrimaryButtonProps) {
+// Disabled falls back to surfaceRaised with the disabled text colour. The secondary variant has the
+// same size and radius with a transparent fill, a 1 px borderStrong border and a `text` label.
+export function PrimaryButton({
+  label,
+  icon,
+  onPress,
+  disabled = false,
+  variant = 'primary',
+  accessibilityLabel,
+}: PrimaryButtonProps) {
   const { color, radius, space, size } = useTheme();
-  const textColor = disabled ? 'disabled' : 'onAccent';
+  const secondary = variant === 'secondary';
+  const textColor = disabled ? 'disabled' : secondary ? 'text' : 'onAccent';
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -33,7 +46,9 @@ export function PrimaryButton({ label, icon, onPress, disabled = false }: Primar
         minHeight: size.touch,
         paddingHorizontal: space.xl,
         borderRadius: radius.control,
-        backgroundColor: disabled ? color.surfaceRaised : color.accent,
+        ...(secondary
+          ? { backgroundColor: 'transparent', borderWidth: 1, borderColor: color.borderStrong }
+          : { backgroundColor: disabled ? color.surfaceRaised : color.accent }),
         // Momentary press feedback, the one place opacity is allowed (UI-SPEC).
         opacity: pressed && !disabled ? 0.85 : 1,
       })}

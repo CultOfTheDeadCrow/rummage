@@ -1,6 +1,14 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentRef,
+} from 'react';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isValidSetNum } from '../../catalog/setNum';
@@ -9,8 +17,10 @@ import { AppText } from '../../components/AppText';
 import { BackButton, HEADER_TOP } from '../../components/BackButton';
 import { Banner } from '../../components/Banner';
 import { FooterBar } from '../../components/FooterBar';
+import { focusNode } from '../../components/focusNode';
 import { PileDoneBanner, PileHeader } from '../../components/PileHeader';
 import { PileRail } from '../../components/PileRail';
+import { RecentChangesSheet } from '../../components/RecentChangesSheet';
 import { SortingGrid } from '../../components/SortingGrid';
 import { SortingHeader } from '../../components/SortingHeader';
 import { columnsFor, contentWidthFor, flatten, type PileItem } from '../../sorting/flatten';
@@ -59,6 +69,15 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
     order: railOrder(store.pileTotals(), lookup.familyOrder),
   }));
   const { pile, order } = nav;
+
+  // The "Recent changes" sheet (D-05). Closing it returns focus to the button that opened it.
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyButton = useRef<ComponentRef<typeof Pressable>>(null);
+  const closeHistory = useCallback(() => {
+    setHistoryOpen(false);
+    // After the sheet has unmounted, so the browser does not hand focus back to the page body.
+    setTimeout(() => focusNode(historyButton.current), 0);
+  }, []);
 
   // From 1000 px wide the rail is a column beside the grid (iPad, SORT-08, D-19); below that it is a
   // scroller above it. Both follow the window live, so rotation and split view switch at once, and
@@ -198,7 +217,13 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
-      <SortingHeader name={set.name} setNum={setNum} store={store} />
+      <SortingHeader
+        name={set.name}
+        setNum={setNum}
+        store={store}
+        onHistory={() => setHistoryOpen(true)}
+        historyButtonRef={historyButton}
+      />
 
       {/* One tree for both layouts, so a rotation moves the rail without remounting the grid. */}
       <View style={{ flex: 1, flexDirection: railOnSide ? 'row' : 'column' }}>
@@ -219,6 +244,15 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
           onNext={selectPile}
         />
       )}
+
+      <RecentChangesSheet
+        visible={historyOpen}
+        setNum={setNum}
+        onClose={closeHistory}
+        store={store}
+        actions={ready.actions}
+        queue={ready.queue}
+      />
     </View>
   );
 }
