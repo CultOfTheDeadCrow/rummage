@@ -1,6 +1,6 @@
-// Contract cases that every repository implementation must pass: memory in Jest here, both spike
-// engines in a browser page (plan 02-05), and the chosen engine (plan 02-08). No Jest, no Node
-// APIs, so a browser page can run them too (SQLite cannot run in Jest, RESEARCH Open Question 5).
+// Contract cases that every repository implementation must pass: memory and Dexie in Jest, and
+// Dexie again in a real browser on the /spike page and in Playwright. No Jest and no Node APIs, so a
+// browser page can run them too.
 
 import type { ProgressRepository, Repositories, SetsRepository } from '../repositories';
 import type { SetFile, SetFilePart } from '../types';
@@ -278,6 +278,9 @@ export const fullCases: ContractCase<Repositories>[] = [
     },
   },
 ];
+
+/** Every case a complete Repositories must pass: the engine's Jest run and the /spike page run this. */
+export const allCases: ContractCase<Repositories>[] = [...subsetCases, ...fullCases];
 
 /**
  * Runs the cases one by one. makeTarget() is called fresh for every case and disposeTarget (when

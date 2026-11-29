@@ -10,8 +10,8 @@ import { buildSyntheticSet } from '../src/spike/syntheticSet';
 // desktop run, so the numbers are not device data; the tests only check shape, not speed.
 const QUICK = '/spike?sets=4535-1,4186868-1&taps=20&warm=3';
 const NUMBER = /^\d+\.\d ms$/;
-const VARIANTS = ['dexie', 'sqlite-default', 'sqlite-memory'];
-const SURVIVAL = ['dexie', 'sqlite-default'];
+const VARIANTS = ['dexie'];
+const SURVIVAL = ['dexie'];
 
 // The page measures loads since launch when it opens and disables every button meanwhile.
 async function ready(page: Page) {
@@ -49,7 +49,7 @@ test('the benchmark runs every variant on the fixture sets and shows numeric tim
     await expect(page.getByTestId(`scorecard-${variant}-tap`)).toContainText(/PASS|FAIL/);
     await expect(page.getByTestId(`scorecard-${variant}-load`)).toContainText(/PASS|FAIL/);
   }
-  await expect(page.getByTestId('result-sqlite-memory-4535-1-error')).toHaveCount(0);
+  await expect(page.getByTestId('result-dexie-4535-1-error')).toHaveCount(0);
 });
 
 test('running the benchmark twice gives two independent results and disables every button meanwhile', async ({
@@ -87,7 +87,7 @@ test('running the benchmark twice gives two independent results and disables eve
   }
 });
 
-test('every variant passes the same subset contract cases in a real browser', async ({ page }) => {
+test('dexie passes every repository contract case in a real browser', async ({ page }) => {
   await page.goto(QUICK);
   await ready(page);
   await page.getByRole('button', { name: 'Run contract checks' }).click();
@@ -99,7 +99,8 @@ test('every variant passes the same subset contract cases in a real browser', as
     const match = /: (\d+)\/(\d+) passed$/.exec(text);
     expect(match, `${variant} line: ${text}`).not.toBeNull();
     expect(match![1], `${variant} failed some cases: ${text}`).toBe(match![2]);
-    expect(Number(match![2])).toBeGreaterThanOrEqual(7);
+    // 7 subset cases plus 5 full ones: the page runs the whole repository contract.
+    expect(Number(match![2])).toBeGreaterThanOrEqual(12);
   }
   await expect(page.getByText(/^FAIL /)).toHaveCount(0);
 });
@@ -129,8 +130,6 @@ test('recorded taps change the fingerprint and survive a reload', async ({ page 
     expect(checksums[variant]).toMatch(/^[0-9a-f]{8}$/);
     expect(checksums[variant]).not.toBe(emptyChecksum);
   }
-  // The same data in both engines gives the same checksum (the fingerprint is engine independent).
-  expect(checksums['sqlite-default']).toBe(checksums['dexie']);
 
   await page.reload();
   await ready(page);
@@ -164,10 +163,7 @@ test('the offline check writes and restores 20 taps with the network off', async
   await expect(page.getByTestId('survival-dexie-checksum')).toHaveText(before ?? '');
 });
 
-test('Copy as Markdown lists dexie before sqlite-default before sqlite-memory', async ({
-  page,
-  context,
-}) => {
+test('Copy as Markdown lists the dexie row and the build and device', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto(QUICK);
   await ready(page);
@@ -186,12 +182,8 @@ test('Copy as Markdown lists dexie before sqlite-default before sqlite-memory', 
     markdown = await page.evaluate(() => navigator.clipboard.readText());
   }
   const table = markdown.slice(markdown.indexOf('### 4535-1'));
-  const a = table.indexOf('| dexie |');
-  const b = table.indexOf('| sqlite-default |');
-  const c = table.indexOf('| sqlite-memory |');
-  expect(a).toBeGreaterThan(-1);
-  expect(a).toBeLessThan(b);
-  expect(b).toBeLessThan(c);
+  expect(table.indexOf('| dexie |')).toBeGreaterThan(-1);
+  expect(table).not.toContain('sqlite');
   expect(markdown).toContain('Desktop Chromium test');
   expect(markdown).toMatch(/\| (PASS|FAIL) \| (PASS|FAIL) \|/);
   await expect(page.getByText('Data: Rebrickable', { exact: true })).toBeVisible();

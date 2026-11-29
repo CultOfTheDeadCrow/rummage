@@ -1,13 +1,15 @@
 import 'fake-indexeddb/auto';
 
+import { Dexie } from 'dexie';
+
 import { describeRepositoryContract } from '../../../contract/describeRepositoryContract';
-import { subsetCases } from '../../../contract/cases';
+import { fullCases, subsetCases } from '../../../contract/cases';
 import type { SetFile } from '../../../types';
 import { createDexieEngine, type DexieEngine } from '../DexieEngine';
+import { applyVersions, DEXIE_VERSIONS } from '../schema';
 
-// The Dexie spike engine against the shared subset contract, each case on a fresh database name
-// that is destroyed afterwards. SQLite cannot run in Jest (RESEARCH Open Question 5); it runs the
-// same cases in a real browser on the /spike page.
+// The Dexie engine against the shared contract, each case on a fresh database name that is
+// destroyed afterwards. The same cases run in a real browser on the /spike page and in Playwright.
 let counter = 0;
 
 async function make(): Promise<DexieEngine> {
@@ -16,7 +18,7 @@ async function make(): Promise<DexieEngine> {
   return engine;
 }
 
-describeRepositoryContract('dexie (subset)', make, 'subset', (engine) =>
+describeRepositoryContract('dexie (full)', make, 'full', (engine) =>
   (engine as DexieEngine).destroy(),
 );
 
@@ -75,6 +77,52 @@ describe('dexie reopen on a lost connection', () => {
   });
 });
 
-it('runs every subset case the page runs', () => {
+describe('dexie migrations (T-02-13)', () => {
+  it('keeps a stored set intact when a later version adds a store', async () => {
+    const name = `migrate-${counter++}`;
+
+    // A version-1 database holding TEST1-1 with a found count, as a phone would have stored it.
+    const v1 = createDexieEngine(name);
+    await v1.open();
+    const parts = [
+      { ...FILE.parts[0], partNum: '3001', colorId: 1, quantity: 4 },
+      { ...FILE.parts[0], partNum: '3002', colorId: 5, quantity: 2 },
+    ];
+    await v1.sets.addSet({ ...FILE, setNum: 'TEST1-1', parts }, '2026-11-28T10:00:00.000Z');
+    await v1.progress.setFound('TEST1-1', '3001', 1, 3, '2026-11-28T10:01:00.000Z');
+    const before = await v1.sets.getSet('TEST1-1');
+    const partsBefore = await v1.sets.loadParts('TEST1-1');
+    expect(before?.partsFound).toBe(3);
+    await v1.close();
+
+    // The test-only version 2 adds an empty store; opening upgrades the stored database.
+    const v2 = new Dexie(name);
+    applyVersions(v2, [...DEXIE_VERSIONS, { version: 2, stores: { test_only: 'id' } }]);
+    try {
+      await v2.open();
+      expect(v2.tables.map((t) => t.name)).toContain('test_only');
+      expect(await v2.table('test_only').count()).toBe(0);
+      expect(await v2.table('sets').get('TEST1-1')).toEqual(before);
+      expect(await v2.table('set_parts').where('setNum').equals('TEST1-1').count()).toBe(
+        partsBefore.length,
+      );
+      const found = await v2.table('set_parts').get(['TEST1-1', '3001', 1]);
+      expect(found.found).toBe(3);
+    } finally {
+      v2.close();
+      await Dexie.delete(name);
+    }
+  });
+
+  it('lists version 1 first and numbers the versions ascending', () => {
+    expect(DEXIE_VERSIONS[0].version).toBe(1);
+    const numbers = DEXIE_VERSIONS.map((v) => v.version);
+    expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+    expect(new Set(numbers).size).toBe(numbers.length);
+  });
+});
+
+it('runs every contract case the page runs', () => {
   expect(subsetCases.length).toBeGreaterThanOrEqual(7);
+  expect(fullCases.length).toBeGreaterThanOrEqual(5);
 });

@@ -26,8 +26,6 @@ export interface SetResult {
 export interface VariantResult {
   variant: string;
   openMs: number;
-  /** The journal mode SQLite applied (SQLite variants only). */
-  journalMode?: string;
   sets: SetResult[];
 }
 
@@ -44,8 +42,6 @@ export interface BenchOptions {
 }
 
 export const BURST_SIZE = 20;
-
-type JournalReporter = { journalMode(): string };
 
 const now = () => performance.now();
 
@@ -75,8 +71,6 @@ export async function runBench(options: BenchOptions): Promise<VariantResult> {
 
   onStatus?.(`${variant}: opening`);
   const [, openMs] = await timed(() => engine.open());
-  const journalMode =
-    'journalMode' in engine ? (engine as JournalReporter).journalMode() : undefined;
 
   const sets: SetResult[] = [];
   for (const file of files) {
@@ -170,5 +164,5 @@ export async function runBench(options: BenchOptions): Promise<VariantResult> {
   }
 
   await engine.close();
-  return { variant, openMs, journalMode, sets };
+  return { variant, openMs, sets };
 }

@@ -4,6 +4,7 @@ import { toPartRecords, toSetRecord } from '../../fromSetFile';
 import type { Repositories } from '../../repositories';
 import type { SetFile, SetPartRecord, SetRecord, SyncState } from '../../types';
 import type { SpikeEngine } from '../types';
+import { applyVersions, DEXIE_VERSIONS } from './schema';
 
 // The Dexie engine (the storage pick, APP-03): the spike variant and the app's repositories.
 // The schema is the spec's data model: ui_state and sync_state stay empty until later phases.
@@ -21,12 +22,7 @@ export class RummageDexie extends Dexie {
 
   constructor(name: string) {
     super(name);
-    this.version(1).stores({
-      sets: 'setNum',
-      set_parts: '[setNum+partNum+colorId],setNum',
-      ui_state: 'setNum',
-      sync_state: 'id',
-    });
+    applyVersions(this, DEXIE_VERSIONS);
   }
 }
 
@@ -55,7 +51,7 @@ function bySetListOrder(a: SetRecord, b: SetRecord): number {
   return a.setNum < b.setNum ? -1 : 1;
 }
 
-export type DexieEngine = SpikeEngine & Repositories & { readonly db: RummageDexie };
+export type DexieEngine = SpikeEngine & { readonly db: RummageDexie };
 
 export function createDexieEngine(name: string): DexieEngine {
   const db = new RummageDexie(name);
