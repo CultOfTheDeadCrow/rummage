@@ -22,6 +22,7 @@ created: "2026-11-29"
 > 3. The Back control in this header is the **icon-only chevron** of the mockup (44×44, accessible label "Back to sets"), not the "Back" text control of the Phase 2 placeholder, to keep vertical space for the grid. It is the same `BackButton` component with a `compact` prop.
 > 4. At 100% the 64 px Sets-card ring shows a **check icon in `success`** instead of "100%" (DESIGN.md: "or a green check circle when complete"), with the same accessible label "100 percent found".
 > 5. The sorting screen is **not capped at `layout.contentMax` (640)**: the grid needs the full width (SORT-08). Header, rail, footer and grid use the window width; only the Recent changes sheet and the full-width "Next" button are capped.
+> 6. **Stacked stepper.** The stepper is stacked, not one row: the count button ("found / required" over the status line) spans the tile's inner width on its own row, and − and + sit on a row below it (− at the left edge, + at the right edge, each 44×44). DESIGN.md's single row cannot fit: two 44 px buttons and two 6 px gaps leave about 16 px for the count at 320 px and about 51 px at 390 px, too narrow for a 3-digit count (verification gap 2, 2026-11-29). Tiles are one 44 px row plus a 6 px gap taller. Reversible: presentation only.
 
 ---
 
@@ -57,7 +58,7 @@ Tool is `none`, so no design-system package exists to enumerate. First-party com
 | `SortingGrid` | `app/src/components/SortingGrid.tsx` | new | The virtualised list. Rows come from the pure flattening function (`app/src/sorting/flatten.ts`) |
 | `PartTile` | `app/src/components/PartTile.tsx` | new | `React.memo`; re-renders only when its own found count, required or pending state changes |
 | `PartImage` | `app/src/components/PartImage.tsx` | new | Image or part-number placeholder |
-| `Stepper` | `app/src/components/Stepper.tsx` | new | −, count button, + |
+| `Stepper` | `app/src/components/Stepper.tsx` | new | count button (full width) over a row with − and + (deviation 6) |
 | `SwitchRow` | `app/src/components/SwitchRow.tsx` | new | Labelled switch (Hide found) |
 | `FooterBar` | `app/src/components/FooterBar.tsx` | new | Fixed footer with the Next button |
 | `Banner` | `app/src/components/Banner.tsx` | new | One component, two tones: `success` (pile done) and `danger` (save failed) |
@@ -322,10 +323,10 @@ Row, `alignItems: center`, `space.s` gaps: compact Back (44×44, margin-left −
 - In this phase production tiles always show the placeholder (nothing serves `/img/`). A dev-only switch (planner names the env flag, build-time, off in production exports) serves a few bundled sample images so the loaded, sizing and error paths are exercised. No Rebrickable CDN request is ever made.
 
 ### Stepper (DESIGN.md `Stepper`)
-- Row, `space-between`, `space.xs` gap, height 44.
+- Column, `space.xs` gap: the count button on top, spanning the tile's inner width, then a row (height 44, `space-between`) with − at its left edge and + at its right edge (deviation 6).
 - **− button:** 44×44, radius `radius.control` 12, `surfaceRaised`, `minus` icon 18 stroke 2.5 in `text`. Pressed: fill `border`. Disabled at 0 found (fill `surfaceRaised`, icon `disabled`, `accessibilityState.disabled`). Disabled state follows the optimistic count.
 - **+ button:** 44×44, radius 12, `accent` fill, `plus` icon 18 stroke 2.5 in `onAccent`. Pressed: opacity 0.85. **Complete:** `surfaceRaised` fill, icon `disabled`, disabled, no pressed state.
-- **Count button (D-03):** flexible width (minimum 44), height 44, radius 12, centred column: `number` "found / required" over `micro` status ("N to find" in `accent`, "All found" in `success`). Pressed: fill `surfaceRaised`. A tap **fills the part to required** (never resets). Disabled when complete. The status line is a polite live region.
+- **Count button (D-03):** full inner width, minimum height 44 (it grows when the count wraps), radius 12, centred column: `number` "found / required" over `micro` status ("N to find" in `accent`, "All found" in `success`). Pressed: fill `surfaceRaised`. A tap **fills the part to required** (never resets). Disabled when complete. The status line is a polite live region. The count and the status line are never ellipsised: up to 3 digits per side stay on one line from 320 px and 4 digits from 390 px; a longer count or larger text wraps inside the button instead of clipping.
 - All three controls: single tap, no long-press or repeat, `user-select: none`, `-webkit-touch-callout: none`, and `touch-action: manipulation` on web so rapid taps never trigger Safari double-tap zoom (verify on the installed iPhone).
 - **Optimistic behaviour (D-01, D-04):** the count, status, both rings and "N to find" change in the same frame as the tap. Enabling and disabling of − and + follows the optimistic value, so ten fast taps are ten steps. Writes are serialised per part.
 - **Failure (D-02):** if a write rejects, the count reverts to the last stored value, the failure banner appears, and nothing else changes.
@@ -376,7 +377,7 @@ Row, `alignItems: center`, `space.s` gaps: compact Back (44×44, margin-left −
 
 **Default visual hierarchy (focal point, in reading order):** on opening a pile, the eye goes first to the **pile heading** (`section` 20/700, `text`), then to the **first unfinished tile** (the first tile in the first category, `surface` fill with the `accent` "N to find" status and the accent + button), then to the **filled accent "Next: <Pile>" button in the footer**, the one filled action on screen. Everything else (header, rail, category headings, hint text) is lower in weight; the only other accent fills are the + buttons on tiles, and no state is shown by reduced opacity.
 
-- **Phone (iPhone 14, 390 × 844):** one column, 2 tile columns (tile width about 174), 3.5 chips visible in the rail. Visible grid area is about 520 px, roughly two tile rows plus a heading, which is a consequence of the DESIGN.md layout (header, rail and footer are fixed).
+- **Phone (iPhone 14, 390 × 844):** one column, 2 tile columns (tile width about 174), 3.5 chips visible in the rail. Visible grid area is about 520 px, roughly two tile rows plus a heading, which is a consequence of the DESIGN.md layout (header, rail and footer are fixed). With the stacked stepper a tile is about 270 px high, so about 1.9 tile rows show at once on an iPhone 14.
 - **iPad portrait (820 × 1180, 744 × 1133):** same layout, header and rail full width, 4 columns, horizontal rail.
 - **iPad landscape and wide windows (1024, 1180, 1366):** vertical side rail (116 px) left of the grid, 5 to 6 columns.
 - **Split view and Stage Manager:** the window width, not the device, selects rail layout and columns, re-evaluated live.
@@ -409,7 +410,7 @@ Applicable state considerations resolved: 57 covered, 8 backstop, 2 unresolved.
 | S4 | Stepper | error | ✅ covered | A failed write reverts the count to the stored value and shows the save-failure banner |
 | S4 | Stepper | partial | ✅ covered | At 0 found − is disabled; at required + and the count button are disabled; the rest follow the optimistic count |
 | S4 | Stepper | interaction | ✅ covered | Ten fast taps are ten steps; rapid taps never zoom the page (`touch-action: manipulation`) |
-| S4 | Stepper | long-text | ✅ covered | Counts of up to 3 digits per side ("found / required") stay on one line in the flexible middle column with tabular figures |
+| S4 | Stepper | long-text | ✅ covered | Counts up to 3 digits per side stay on one line from 320 px and 4 digits from 390 px in the full-width count button, with tabular figures; a longer count or larger text wraps inside the button instead of clipping (stepper-fit.spec at 320 and 390 px) |
 | S5 | Hide found | populated | ✅ covered | Persisted per set; on hides the Found section and fades completing tiles |
 | S5 | Hide found | empty | ✅ covered | With everything found and the switch on, the grid is empty and the pile-done banner explains |
 | S6 | Next button | empty | ✅ covered | No other unfinished pile: `Last pile` (disabled); everything found: `All piles done` (disabled) |
