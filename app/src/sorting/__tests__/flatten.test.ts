@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { catalogLookup } from '../catalogLookup';
 import { columnsFor, compareParts, contentWidthFor, flatten, type PileItem } from '../flatten';
 
@@ -147,5 +150,222 @@ describe('compareParts', () => {
       item('Brick', { key: 'a', partNum: '3001', colorName: 'Blue', colorId: 9 }),
     ];
     expect(sorted(items)).toEqual(['a', 'b1', 'b2', 'c']);
+  });
+});
+
+// A small catalog: Bricks before Plates before Tiles, like the real one (ids differ on purpose).
+const catalog = catalogLookup({
+  families: [],
+  categories: [
+    { id: 11, name: 'Bricks', sortOrder: 1 },
+    { id: 14, name: 'Plates', sortOrder: 2 },
+    { id: 19, name: 'Tiles', sortOrder: 3 },
+  ],
+  fetchedAt: '2026-11-29T00:00:00.000Z',
+});
+
+const BRICKS = 11;
+const PLATES = 14;
+const TILES = 19;
+
+function part(key: string, categoryId: number, overrides: Partial<PileItem> = {}): PileItem {
+  return item(key, { key, categoryId, ...overrides });
+}
+
+// 13 open parts: 6 bricks, 4 plates, 3 tiles, listed out of order on purpose.
+function thirteen(): PileItem[] {
+  const bricks = Array.from({ length: 6 }, (_, i) => part(`b${i}`, BRICKS, { sizeKey: i + 1 }));
+  const plates = Array.from({ length: 4 }, (_, i) => part(`p${i}`, PLATES, { sizeKey: i + 1 }));
+  const tiles = Array.from({ length: 3 }, (_, i) => part(`t${i}`, TILES, { sizeKey: i + 1 }));
+  return [...tiles, ...plates, ...bricks];
+}
+
+function tileKeys(rows: ReturnType<typeof flatten>): string[] {
+  return rows.flatMap((r) => (r.kind === 'tiles' ? r.keys : []));
+}
+
+function headings(rows: ReturnType<typeof flatten>): string[] {
+  return rows.flatMap((r) => (r.kind === 'heading' ? [r.title] : []));
+}
+
+describe('flatten headings and rows', () => {
+  it('gives only the spacer for no items and heading, tile row and spacer for one', () => {
+    expect(flatten([], 4, { lookup: catalog })).toEqual([{ kind: 'spacer', key: 'end' }]);
+    expect(flatten([part('a', BRICKS)], 4, { lookup: catalog })).toEqual([
+      { kind: 'heading', key: 'h-11', title: 'Bricks' },
+      { kind: 'tiles', key: 'r-a', keys: ['a'] },
+      { kind: 'spacer', key: 'end' },
+    ]);
+  });
+
+  it.each([2, 4, 5, 6])(
+    'at %d columns rows hold at most that many keys and never mix two categories',
+    (columns) => {
+      const items = thirteen();
+      const rows = flatten(items, columns, { lookup: catalog });
+      const category = new Map(items.map((i) => [i.key, i.categoryId]));
+
+      let current: number | null = null;
+      for (const row of rows) {
+        if (row.kind === 'heading') current = Number(row.key.slice(2));
+        if (row.kind !== 'tiles') continue;
+        expect(row.keys.length).toBeGreaterThan(0);
+        expect(row.keys.length).toBeLessThanOrEqual(columns);
+        expect(new Set(row.keys.map((k) => category.get(k)))).toEqual(new Set([current]));
+      }
+      expect(tileKeys(rows)).toHaveLength(13);
+      expect(headings(rows)).toEqual(['Bricks', 'Plates', 'Tiles']);
+    },
+  );
+
+  it('orders categories by the catalog, unknown ones last by id and without a heading', () => {
+    const rows = flatten(
+      [part('x9', 9), part('t', TILES), part('x7', 7), part('b', BRICKS), part('p', PLATES)],
+      4,
+      { lookup: catalog },
+    );
+    expect(tileKeys(rows)).toEqual(['b', 'p', 't', 'x7', 'x9']);
+    expect(headings(rows)).toEqual(['Bricks', 'Plates', 'Tiles']);
+  });
+
+  it('puts size 1 before 2 before 24 and a missing size last within a category', () => {
+    const rows = flatten(
+      [
+        part('none', BRICKS, { name: 'Brick', sizeKey: null }),
+        part('s24', BRICKS, { name: 'Brick', sizeKey: 24 }),
+        part('s1', BRICKS, { name: 'Brick', sizeKey: 1 }),
+        part('s2', BRICKS, { name: 'Brick', sizeKey: 2 }),
+      ],
+      6,
+      { lookup: catalog },
+    );
+    expect(tileKeys(rows)).toEqual(['s1', 's2', 's24', 'none']);
+  });
+
+  it("breaks ties by name, then part number naturally ('3001' < '3001a' < '30010'), colour name, colour id", () => {
+    const same = { sizeKey: 2, name: 'Brick' };
+    const rows = flatten(
+      [
+        part('30010', BRICKS, { ...same, partNum: '30010' }),
+        part('3001a', BRICKS, { ...same, partNum: '3001a' }),
+        part('3001-blue-9', BRICKS, { ...same, partNum: '3001', colorName: 'Blue', colorId: 9 }),
+        part('3001-red-2', BRICKS, { ...same, partNum: '3001', colorName: 'Red', colorId: 2 }),
+        part('3001-red-1', BRICKS, { ...same, partNum: '3001', colorName: 'Red', colorId: 1 }),
+        part('aardvark', BRICKS, { ...same, name: 'Aardvark', partNum: '9999' }),
+      ],
+      6,
+      { lookup: catalog },
+    );
+    expect(tileKeys(rows)).toEqual([
+      'aardvark',
+      '3001-blue-9',
+      '3001-red-1',
+      '3001-red-2',
+      '3001a',
+      '30010',
+    ]);
+  });
+
+  it('orders Bricks, Plates, Tiles with the real fixture categories', () => {
+    const file = path.resolve(
+      __dirname,
+      '../../../../server/pipeline/tests/fixtures/expected/categories.json',
+    );
+    const categories = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+      id: number;
+      name: string;
+      sortOrder: number;
+    }[];
+    const real = catalogLookup({ families: [], categories, fetchedAt: '2026-11-29T00:00:00.000Z' });
+    const id = (name: string) => categories.find((c) => c.name === name)!.id;
+    const rows = flatten(
+      [part('tile', id('Tiles')), part('plate', id('Plates')), part('brick', id('Bricks'))],
+      4,
+      { lookup: real },
+    );
+    expect(headings(rows)).toEqual(['Bricks', 'Plates', 'Tiles']);
+  });
+});
+
+describe('flatten Found section', () => {
+  const mixed = () => [
+    part('b-open', BRICKS, { sizeKey: 2 }),
+    part('b-done', BRICKS, { sizeKey: 1, complete: true }),
+    part('p-done', PLATES, { sizeKey: 1, complete: true }),
+    part('t-open', TILES),
+  ];
+
+  it("collects complete parts under 'Found (N)' in comparator order, without category headings", () => {
+    const rows = flatten(mixed(), 4, { lookup: catalog });
+    expect(rows.map((r) => (r.kind === 'tiles' ? r.keys.join(',') : r.kind))).toEqual([
+      'heading',
+      'b-open',
+      'heading',
+      't-open',
+      'foundHeading',
+      'b-done,p-done',
+      'spacer',
+    ]);
+    expect(rows.find((r) => r.kind === 'foundHeading')).toEqual({
+      kind: 'foundHeading',
+      key: 'found',
+      title: 'Found (2)',
+    });
+  });
+
+  it('has no heading for a category whose parts are all found, and no Found heading with none found', () => {
+    expect(headings(flatten(mixed(), 4, { lookup: catalog }))).toEqual(['Bricks', 'Tiles']);
+    const none = flatten(thirteen(), 4, { lookup: catalog });
+    expect(none.some((r) => r.kind === 'foundHeading')).toBe(false);
+  });
+
+  it('counts only tiles that are in the section: a pending complete part is not counted', () => {
+    const rows = flatten(mixed(), 4, { lookup: catalog, pendingIds: new Set(['p-done']) });
+    expect(rows.find((r) => r.kind === 'foundHeading')).toMatchObject({ title: 'Found (1)' });
+    // The pending complete part stays in its category, which therefore keeps its heading.
+    expect(headings(rows)).toEqual(['Bricks', 'Plates', 'Tiles']);
+  });
+
+  it('keeps an incomplete part that is pending in Found until the flush', () => {
+    const items = mixed().map((i) => (i.key === 'b-done' ? { ...i, complete: false } : i));
+    const rows = flatten(items, 4, { lookup: catalog, pendingIds: new Set(['b-done']) });
+    const foundIndex = rows.findIndex((r) => r.kind === 'foundHeading');
+    expect(foundIndex).toBeGreaterThan(-1);
+    expect(tileKeys(rows.slice(foundIndex))).toEqual(['b-done', 'p-done']);
+    // After the flush (nothing pending) the same part is back under its category.
+    const flushed = flatten(items, 4, { lookup: catalog });
+    expect(tileKeys(flushed).slice(0, 2)).toEqual(['b-done', 'b-open']);
+    expect(flushed.find((r) => r.kind === 'foundHeading')).toMatchObject({ title: 'Found (1)' });
+  });
+
+  it('drops the Found heading and its rows with hideFound and keeps everything else identical', () => {
+    const shown = flatten(mixed(), 4, { lookup: catalog });
+    const hidden = flatten(mixed(), 4, { lookup: catalog, hideFound: true });
+    const foundIndex = shown.findIndex((r) => r.kind === 'foundHeading');
+    expect(hidden).toEqual([...shown.slice(0, foundIndex), { kind: 'spacer', key: 'end' }]);
+  });
+
+  it('flattens a pile whose parts are all found with hideFound to the spacer only', () => {
+    const done = [part('a', BRICKS, { complete: true }), part('b', PLATES, { complete: true })];
+    expect(flatten(done, 4, { lookup: catalog, hideFound: true })).toEqual([
+      { kind: 'spacer', key: 'end' },
+    ]);
+  });
+});
+
+describe('flatten keys', () => {
+  it('gives identical rows when the same parts are flattened twice, in any input order', () => {
+    const items = thirteen();
+    const first = flatten(items, 4, { lookup: catalog });
+    const second = flatten([...items].reverse(), 4, { lookup: catalog });
+    expect(second).toEqual(first);
+    expect(first.map((r) => r.key)).toEqual([...new Set(first.map((r) => r.key))]);
+  });
+
+  it("keys headings 'h-' + category id, rows 'r-' + first part key and the section 'found'", () => {
+    const rows = flatten([part('a', BRICKS), part('z', PLATES, { complete: true })], 4, {
+      lookup: catalog,
+    });
+    expect(rows.map((r) => r.key)).toEqual(['h-11', 'r-a', 'found', 'r-z', 'end']);
   });
 });
