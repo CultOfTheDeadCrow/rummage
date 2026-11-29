@@ -49,3 +49,17 @@ test('a stored set opens while the catalog never answers', async ({ page }) => {
   });
   await expect(page.getByTestId(/^part-tile-/)).toHaveCount(1);
 });
+
+test('Add set finishes while the catalog never answers', async ({ page }) => {
+  test.setTimeout(60_000);
+
+  await neverAnswer(page, '**/data/v1/families.json');
+  await page.goto('/');
+  await addSetFromSearch(page, 'leopard', /^Racing Leopard/);
+
+  // The Sets tab sits under the Add modal and the new card can show through it, so the proof that
+  // Add finished is the modal being gone: the URL is back on the Sets tab and the search field is.
+  await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
+  await expect(page.getByLabel('Search sets')).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Racing Leopard, 1403-1/ })).toBeVisible();
+});

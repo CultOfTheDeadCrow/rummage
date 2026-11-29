@@ -4,10 +4,11 @@ import path from 'node:path';
 import { createMemoryRepositories } from '../../data/memory/MemoryRepositories';
 import type { Catalog, IndexEntry, SetFile } from '../../data/types';
 import { loadIndex, resetIndexCache } from '../fetchIndex';
-import { CatalogError } from '../fetchJson';
+import { CatalogError, fetchJson } from '../fetchJson';
 import { fetchSetFile } from '../fetchSetFile';
 import { checkCategories, checkFamilies, checkIndex, checkSetFile } from '../guards';
 import {
+  CATALOG_TIMEOUT_MS,
   CATEGORIES_URL,
   FAMILIES_URL,
   fetchCatalog,
@@ -400,8 +401,14 @@ describe('loadCatalog', () => {
   it('a cached catalog is returned without waiting on the network', async () => {
     const { catalog: repo } = createMemoryRepositories();
     await repo.put(cachedCatalog);
-    global.fetch = jest.fn(() => new Promise<Response>(() => undefined)); // never answers
-    expect(await loadCatalog(repo)).toEqual(cachedCatalog);
+    jest.useFakeTimers(); // the refresh holds a deadline timer; run it out so none outlives the test
+    try {
+      global.fetch = jest.fn(() => new Promise<Response>(() => undefined)); // never answers
+      expect(await loadCatalog(repo)).toEqual(cachedCatalog);
+      await jest.advanceTimersByTimeAsync(CATALOG_TIMEOUT_MS);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('refreshes a cached catalog in the background, once per session', async () => {
@@ -463,5 +470,167 @@ describe('loadCatalog', () => {
     };
     global.fetch = serve({ [FAMILIES_URL]: familiesBody, [CATEGORIES_URL]: categoriesBody });
     expect((await loadCatalog(repo))?.families).toHaveLength(14);
+  });
+});
+
+// Review WR-01: the two small catalog downloads give up at a deadline, so the screens that wait on
+// them (the sorting screen, Add set) are never held by a request that never answers.
+describe('the catalog download deadline', () => {
+  const realFetch = global.fetch;
+  const familiesBody = fs.readFileSync(path.join(EXPECTED_DIR, 'families.json'), 'utf8');
+  const categoriesBody = fs.readFileSync(path.join(EXPECTED_DIR, 'categories.json'), 'utf8');
+  const URL = '/data/v1/x.json';
+  let warn: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    resetCatalogSession();
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    global.fetch = realFetch;
+    warn.mockRestore();
+  });
+
+  // Runs a promise to its end without rejecting, so a test can look at it while time moves.
+  function track<T>(promise: Promise<T>) {
+    const state: { done: boolean; value?: T; error?: unknown } = { done: false };
+    void promise.then(
+      (value) => {
+        state.done = true;
+        state.value = value;
+      },
+      (error: unknown) => {
+        state.done = true;
+        state.error = error;
+      },
+    );
+    return state;
+  }
+
+  function answering(input: unknown): Response {
+    return {
+      ok: true,
+      status: 200,
+      text: async () => (String(input) === FAMILIES_URL ? familiesBody : categoriesBody),
+    } as Response;
+  }
+
+  it('fetchJson waits at 49 ms and rejects as offline at 50 ms, aborting the request', async () => {
+    let signal: AbortSignal | undefined;
+    global.fetch = jest.fn((_url: unknown, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>(() => undefined);
+    }) as unknown as typeof fetch;
+
+    const outcome = track(fetchJson(URL, { timeoutMs: 50 }));
+    await jest.advanceTimersByTimeAsync(49);
+    expect(outcome.done).toBe(false);
+    expect(signal?.aborted).toBe(false);
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(outcome.done).toBe(true);
+    expect(outcome.error).toBeInstanceOf(CatalogError);
+    expect((outcome.error as CatalogError).kind).toBe('offline');
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('a body that never finishes is offline at the deadline too', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: () => new Promise<string>(() => undefined),
+    });
+    const outcome = track(fetchJson(URL, { timeoutMs: 50 }));
+    await jest.advanceTimersByTimeAsync(49);
+    expect(outcome.done).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect((outcome.error as CatalogError).kind).toBe('offline');
+  });
+
+  it('an answer inside the deadline is parsed and leaves no timer behind', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => '{"a":1}',
+    });
+    expect(await fetchJson(URL, { timeoutMs: 50 })).toEqual({ a: 1 });
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('an error answer inside the deadline keeps its own kind and leaves no timer behind', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 503, text: async () => '' });
+    await expect(fetchJson(URL, { timeoutMs: 50 })).rejects.toMatchObject({ kind: 'http' });
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('without options fetch is called with the URL only', async () => {
+    const mock = jest.fn().mockResolvedValue({ ok: true, status: 200, text: async () => '[]' });
+    global.fetch = mock;
+    await fetchJson(URL);
+    expect(mock).toHaveBeenCalledWith(URL);
+    expect(mock.mock.calls[0]).toHaveLength(1);
+  });
+
+  it('loadCatalog with nothing cached resolves null at the deadline, stores nothing, and fetches next time', async () => {
+    const { catalog: repo } = createMemoryRepositories();
+    global.fetch = jest.fn(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
+
+    const outcome = track(loadCatalog(repo));
+    await jest.advanceTimersByTimeAsync(CATALOG_TIMEOUT_MS - 1);
+    expect(outcome.done).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(outcome).toMatchObject({ done: true, value: null });
+    expect(await repo.get()).toBeNull();
+
+    const online = jest.fn(async (input: unknown) =>
+      answering(input),
+    ) as unknown as jest.MockedFunction<typeof fetch>;
+    global.fetch = online;
+    expect((await loadCatalog(repo))?.families).toHaveLength(14);
+    expect(online).toHaveBeenCalledTimes(2);
+    expect((await repo.get())?.families).toHaveLength(14);
+  });
+
+  it('a catalog answered at the deadline minus 1 ms is used and stored', async () => {
+    const { catalog: repo } = createMemoryRepositories();
+    global.fetch = jest.fn(
+      (input: unknown) =>
+        new Promise<Response>((resolve) =>
+          setTimeout(() => resolve(answering(input)), CATALOG_TIMEOUT_MS - 1),
+        ),
+    ) as unknown as typeof fetch;
+
+    const outcome = track(loadCatalog(repo));
+    await jest.advanceTimersByTimeAsync(CATALOG_TIMEOUT_MS - 1);
+    expect(outcome.done).toBe(true);
+    expect(outcome.value?.families).toHaveLength(14);
+    expect((await repo.get())?.families).toHaveLength(14);
+  });
+
+  it('the background refresh of a cached catalog gives up at the same deadline', async () => {
+    const { catalog: repo } = createMemoryRepositories();
+    const cached: Catalog = {
+      families: [{ id: 'reds', name: 'Reds', swatchHex: 'C91A09', sortOrder: 1 }],
+      categories: [],
+      fetchedAt: '2026-11-01T00:00:00.000Z',
+    };
+    await repo.put(cached);
+    const signals: AbortSignal[] = [];
+    global.fetch = jest.fn((_url: unknown, init?: RequestInit) => {
+      if (init?.signal) signals.push(init.signal);
+      return new Promise<Response>(() => undefined);
+    }) as unknown as typeof fetch;
+
+    expect(await loadCatalog(repo)).toEqual(cached);
+    expect(signals).toHaveLength(2);
+    await jest.advanceTimersByTimeAsync(CATALOG_TIMEOUT_MS - 1);
+    expect(signals.every((s) => !s.aborted)).toBe(true);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    expect(await repo.get()).toEqual(cached);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });
