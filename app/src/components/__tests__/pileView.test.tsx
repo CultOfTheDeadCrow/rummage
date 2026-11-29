@@ -1,6 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState, type ReactElement } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, type EmitterSubscription } from 'react-native';
+import {
+  AccessibilityInfo,
+  Animated,
+  StyleSheet,
+  Text,
+  type EmitterSubscription,
+} from 'react-native';
 
 import { createSortingStore, partKey, type SortingStore } from '../../sorting/store';
 import { useReducedMotion } from '../../sorting/useReducedMotion';
@@ -139,7 +145,8 @@ describe('PartTile motion', () => {
     expect(rootOpacity() ?? 1).toBe(1);
   });
 
-  it('fades a leaving tile out and shows it at full opacity otherwise', async () => {
+  it('fades a leaving tile out over 150 ms, and not before, and shows it at full opacity otherwise', async () => {
+    const timing = jest.spyOn(Animated, 'timing');
     const store = createSortingStore([part('A', 2, 1)]);
     store.setActivePile('reds');
     await renderThemed(<PartTile partKey={A} width={170} store={store} actions={actions} />);
@@ -147,13 +154,25 @@ describe('PartTile motion', () => {
 
     await act(async () => {
       store.step(A, 1);
-      jest.advanceTimersByTime(1000);
+      jest.advanceTimersByTime(999);
+    });
+    expect(timing).not.toHaveBeenCalled();
+    expect(rootOpacity() ?? 1).toBe(1);
+
+    await act(async () => {
+      jest.advanceTimersByTime(1);
     });
     expect(store.isLeaving(A)).toBe(true);
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing.mock.calls[0][1]).toMatchObject({ toValue: 0, duration: 150 });
+
+    // After the move the tile is back at full opacity in its new place.
     await act(async () => {
-      jest.advanceTimersByTime(100);
+      jest.advanceTimersByTime(150);
     });
-    expect(rootOpacity() ?? 1).toBeLessThan(1);
+    expect(store.isLeaving(A)).toBe(false);
+    expect(rootOpacity() ?? 1).toBe(1);
+    timing.mockRestore();
   });
 });
 

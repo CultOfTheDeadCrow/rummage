@@ -1,5 +1,7 @@
-import { Pressable, View, type ViewStyle } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Platform, Pressable, View, type ViewStyle } from 'react-native';
 
+import { useReducedMotion } from '../sorting/useReducedMotion';
 import { sorting } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
@@ -8,6 +10,7 @@ import { AppText } from './AppText';
 const WEB_TOUCH = { userSelect: 'none', touchAction: 'manipulation' } as unknown as ViewStyle;
 
 const INSET = 3;
+const SLIDE_MS = 150;
 
 export interface SwitchRowProps {
   /** The visible label; it is also the accessible name. */
@@ -22,6 +25,22 @@ export interface SwitchRowProps {
 export function SwitchRow({ label, value, onChange }: SwitchRowProps) {
   const { color, size, space } = useTheme();
   const knobTravel = sorting.switchTrackWidth - sorting.switchKnob - 2 * INSET;
+  const reducedMotion = useReducedMotion();
+
+  // The knob slides over 150 ms; under reduced motion it jumps.
+  const [slide] = useState(() => new Animated.Value(value ? knobTravel : 0));
+  useEffect(() => {
+    const target = value ? knobTravel : 0;
+    if (reducedMotion) {
+      slide.setValue(target);
+      return;
+    }
+    Animated.timing(slide, {
+      toValue: target,
+      duration: SLIDE_MS,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [value, reducedMotion, knobTravel, slide]);
 
   return (
     <Pressable
@@ -53,10 +72,11 @@ export function SwitchRow({ label, value, onChange }: SwitchRowProps) {
           justifyContent: 'center',
         }}
       >
-        <View
+        <Animated.View
           style={{
             position: 'absolute',
-            left: INSET + (value ? knobTravel : 0),
+            left: INSET,
+            transform: [{ translateX: slide }],
             width: sorting.switchKnob,
             height: sorting.switchKnob,
             borderRadius: sorting.switchKnob / 2,

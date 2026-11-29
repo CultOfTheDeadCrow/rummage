@@ -1,8 +1,9 @@
-import { memo, useCallback, useSyncExternalStore } from 'react';
-import { View } from 'react-native';
+import { memo, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { Animated, Platform, View } from 'react-native';
 
 import type { SortingActions } from '../sorting/createSorting';
 import type { SortingStore } from '../sorting/store';
+import { sorting } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { PartImage } from './PartImage';
@@ -21,20 +22,40 @@ export interface PartTileProps {
 export const PartTile = memo(function PartTile({ partKey, width, store, actions }: PartTileProps) {
   const { color, radius, space } = useTheme();
   const part = store.part(partKey);
-  const found = useSyncExternalStore(
-    useCallback((cb: () => void) => store.subscribeKey(partKey, cb), [store, partKey]),
-    () => store.getFound(partKey),
+  const subscribe = useCallback(
+    (cb: () => void) => store.subscribeKey(partKey, cb),
+    [store, partKey],
   );
+  const found = useSyncExternalStore(subscribe, () => store.getFound(partKey));
   const complete = found >= part.required;
+
+  // A part that is about to move into the Found section fades out (D-09). The fade is motion during
+  // a move, never a state: at every other time the tile is at full opacity, complete or not
+  // (UI-SPEC Color, SORT-10).
+  const leaving = useSyncExternalStore(subscribe, () => store.isLeaving(partKey));
+  const opacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (leaving) {
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: sorting.fadeMs,
+        useNativeDriver: Platform.OS !== 'web',
+      }).start();
+    } else {
+      opacity.stopAnimation();
+      opacity.setValue(1);
+    }
+  }, [leaving, opacity]);
 
   const onMinus = useCallback(() => actions.step(partKey, -1), [actions, partKey]);
   const onPlus = useCallback(() => actions.step(partKey, 1), [actions, partKey]);
   const onFill = useCallback(() => actions.fill(partKey), [actions, partKey]);
 
   return (
-    <View
+    <Animated.View
       testID={`part-tile-${partKey}`}
       style={{
+        opacity,
         width,
         backgroundColor: color.surface,
         borderRadius: radius.tile,
@@ -64,6 +85,6 @@ export const PartTile = memo(function PartTile({ partKey, width, store, actions 
         onPlus={onPlus}
         onFill={onFill}
       />
-    </View>
+    </Animated.View>
   );
 });

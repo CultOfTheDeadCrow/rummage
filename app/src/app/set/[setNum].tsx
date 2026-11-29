@@ -13,6 +13,7 @@ import { formatCount } from '../../format';
 import { columnsFor, contentWidthFor, flatten, type PileItem } from '../../sorting/flatten';
 import { initialPile } from '../../sorting/piles';
 import { partKey, type SortingStore } from '../../sorting/store';
+import { useReducedMotion } from '../../sorting/useReducedMotion';
 import { useSortingSet } from '../../sorting/useSortingSet';
 import type { WriteQueue } from '../../sorting/writeQueue';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -80,6 +81,12 @@ export default function SetScreen() {
   const store = ready?.store ?? null;
   const hideFound = ready?.hideFound ?? false;
   const setHideFound = ready?.setHideFound;
+
+  // Under reduced motion a completed part moves without the fade (D-09).
+  const reducedMotion = useReducedMotion();
+  useEffect(() => {
+    store?.setReducedMotion(reducedMotion);
+  }, [store, reducedMotion]);
 
   // The pile on screen decides which parts wait for the move timer; leaving it applies them.
   useEffect(() => {
