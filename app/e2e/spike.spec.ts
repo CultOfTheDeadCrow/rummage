@@ -66,6 +66,8 @@ test('running the benchmark twice gives two independent results and disables eve
   ]) {
     await expect(page.getByRole('button', { name })).toBeDisabled();
   }
+  // Back is the way out of the page, so it stays enabled while a run is in progress.
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeEnabled();
   await expect(page.getByText('Benchmark finished', { exact: true })).toBeVisible({
     timeout: 120_000,
   });
@@ -108,6 +110,27 @@ test('Settings opens the Storage spike page', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Run benchmark' })).toBeVisible();
   await expect(page.getByText('Data: Rebrickable', { exact: true })).toBeVisible();
   await expect(page.getByText(/never moves to the real app/).first()).toBeVisible();
+});
+
+test('Back on the spike page returns to Settings', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Storage spike' }).click();
+  await expect(page).toHaveURL(/\/spike$/);
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  await expect(back).toBeVisible();
+  const box = await back.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  await back.click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByText('Build', { exact: true })).toBeVisible();
+});
+
+test('Back on a spike deep link with no history lands on the Sets tab', async ({ page }) => {
+  await page.goto(QUICK);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText('Your sets', { exact: true })).toBeVisible();
 });
 
 test('recorded taps change the fingerprint and survive a reload', async ({ page }) => {
