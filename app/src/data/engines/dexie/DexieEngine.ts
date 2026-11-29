@@ -1,8 +1,16 @@
-import { Dexie, type Table } from 'dexie';
+import { Dexie, type EntityTable, type Table } from 'dexie';
 
+import { assertChange, nextCount, toEntryWithoutId } from '../../changes';
 import { pileTotals, toPartRecords, toSetRecord } from '../../fromSetFile';
-import type { Repositories } from '../../repositories';
-import type { Catalog, SetFile, SetPartRecord, SetRecord, SyncState } from '../../types';
+import { HISTORY_LIMIT, type Repositories } from '../../repositories';
+import type {
+  Catalog,
+  ChangeEntry,
+  SetFile,
+  SetPartRecord,
+  SetRecord,
+  SyncState,
+} from '../../types';
 import type { SpikeEngine } from '../types';
 import { applyVersions, DEXIE_VERSIONS } from './schema';
 
@@ -21,6 +29,7 @@ export class RummageDexie extends Dexie {
   ui_state!: Table<{ setNum: string; hideFound: boolean }, string>;
   sync_state!: Table<SyncRow, number>;
   catalog!: Table<{ key: string } & Catalog, string>;
+  change_log!: EntityTable<ChangeEntry, 'id'>;
 
   constructor(name: string) {
     super(name);
@@ -157,6 +166,52 @@ export function createDexieEngine(name: string): DexieEngine {
           }),
         );
       },
+
+      applyChange: (setNum, partNum, colorId, change, nowIso) => {
+        // Validated first: nothing reaches durable storage for a change that cannot be stored.
+        try {
+          assertChange(change);
+        } catch (e) {
+          return Promise.reject(e);
+        }
+        return guarded(() =>
+          db.transaction('rw', db.set_parts, db.sets, db.change_log, async () => {
+            const part = await db.set_parts.get([setNum, partNum, colorId]);
+            if (!part) return null;
+            const set = await db.sets.get(setNum);
+            if (!set) return null;
+            const to = nextCount(change, part.found, part.required);
+            if (to === part.found) return { found: to, entry: null };
+
+            await db.set_parts.update([setNum, partNum, colorId], { found: to });
+            const delta = to - part.found;
+            const pile = set.piles?.find((p) => p.familyId === part.familyId);
+            // Same missing-entry recompute as setFound (the part row above is already updated).
+            const piles = pile
+              ? set.piles.map((p) => (p === pile ? { ...p, found: p.found + delta } : p))
+              : pileTotals(await db.set_parts.where('setNum').equals(setNum).toArray());
+            await db.sets.update(setNum, {
+              partsFound: set.partsFound + delta,
+              updatedAt: nowIso,
+              piles,
+            });
+
+            const fields = toEntryWithoutId(part, part.found, to, change.kind, nowIso);
+            const id = await db.change_log.add(fields as ChangeEntry);
+            // Prune to the newest HISTORY_LIMIT: primary keys of the set's entries ascend by id.
+            const keys = await db.change_log.where('setNum').equals(setNum).primaryKeys();
+            if (keys.length > HISTORY_LIMIT) {
+              await db.change_log.bulkDelete(keys.slice(0, keys.length - HISTORY_LIMIT));
+            }
+            return { found: to, entry: { ...fields, id } };
+          }),
+        );
+      },
+
+      listChanges: (setNum) =>
+        guarded(() =>
+          db.change_log.where('setNum').equals(setNum).reverse().limit(HISTORY_LIMIT).toArray(),
+        ),
     },
 
     syncState: {

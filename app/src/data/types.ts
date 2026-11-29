@@ -80,6 +80,34 @@ export interface SetPartRecord {
   imgUrl: string | null;
 }
 
+// One counting step, as the sorting screen asks for it. `undo` carries the opposite delta of the
+// history entry being undone (it is applied clamped, never restored as an absolute value).
+export type ChangeKind = 'step' | 'fill' | 'undo';
+
+export type Change =
+  { kind: 'step'; delta: 1 | -1 } | { kind: 'fill' } | { kind: 'undo'; delta: number };
+
+// One row of the per-set history (D-05, D-06). partName and colourName are copied from the part row
+// so the history needs no join. Local only, never part of the Phase 6 sync document.
+export interface ChangeEntry {
+  id: number;
+  setNum: string;
+  partNum: string;
+  colorId: number;
+  partName: string;
+  colorName: string;
+  from: number;
+  to: number;
+  kind: ChangeKind;
+  at: string; // ISO-8601 UTC
+}
+
+/** What applyChange stored: the part's count after the change and the history entry, if any. */
+export interface ApplyResult {
+  found: number;
+  entry: ChangeEntry | null;
+}
+
 export interface SyncState {
   syncKey: string | null;
   lastSyncedAt: string | null;
