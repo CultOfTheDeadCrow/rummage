@@ -1,18 +1,23 @@
 import { Dexie, type Table } from 'dexie';
 
 import { toPartRecords, toSetRecord } from '../../fromSetFile';
+import type { Repositories } from '../../repositories';
 import type { SetFile, SetPartRecord, SetRecord, SyncState } from '../../types';
 import type { SpikeEngine } from '../types';
 
-// The Dexie candidate for the storage pick (APP-03), implementing only the spike subset (D-05).
-// The schema is the spec's data model: ui_state and sync_state stay empty in Phase 2.
+// The Dexie engine (the storage pick, APP-03): the spike variant and the app's repositories.
+// The schema is the spec's data model: ui_state and sync_state stay empty until later phases.
 type PartKey = [string, string, number];
+type SyncRow = SyncState & { id: number };
+
+const SYNC_ROW_ID = 1;
+const EMPTY_SYNC: SyncState = { syncKey: null, lastSyncedAt: null, lastError: null };
 
 export class RummageDexie extends Dexie {
   sets!: Table<SetRecord, string>;
   set_parts!: Table<SetPartRecord, PartKey>;
   ui_state!: Table<{ setNum: string; hideFound: boolean }, string>;
-  sync_state!: Table<SyncState & { id: number }, number>;
+  sync_state!: Table<SyncRow, number>;
 
   constructor(name: string) {
     super(name);
@@ -39,7 +44,18 @@ function maxKey(): typeof Dexie.maxKey {
   return Array.isArray(Dexie.maxKey) ? [[]] : Dexie.maxKey;
 }
 
-export type DexieEngine = SpikeEngine & { readonly db: RummageDexie };
+function toSyncState(row: SyncRow): SyncState {
+  return { syncKey: row.syncKey, lastSyncedAt: row.lastSyncedAt, lastError: row.lastError };
+}
+
+// addedAt descending, then setNum ascending (plain code-unit comparison, like the other engines).
+function bySetListOrder(a: SetRecord, b: SetRecord): number {
+  if (a.addedAt !== b.addedAt) return a.addedAt < b.addedAt ? 1 : -1;
+  if (a.setNum === b.setNum) return 0;
+  return a.setNum < b.setNum ? -1 : 1;
+}
+
+export type DexieEngine = SpikeEngine & Repositories & { readonly db: RummageDexie };
 
 export function createDexieEngine(name: string): DexieEngine {
   const db = new RummageDexie(name);
@@ -60,6 +76,13 @@ export function createDexieEngine(name: string): DexieEngine {
     db,
 
     sets: {
+      // A scan, not an index lookup: the Sets list is a family's sets, not thousands of rows.
+      listSets: () =>
+        guarded(async () => {
+          const rows = await db.sets.filter((s) => s.deletedAt === null).toArray();
+          return rows.sort(bySetListOrder);
+        }),
+
       getSet: (setNum) => guarded(async () => (await db.sets.get(setNum)) ?? null),
 
       addSet: (file: SetFile, nowIso: string) =>
@@ -104,6 +127,24 @@ export function createDexieEngine(name: string): DexieEngine {
         ),
     },
 
+    syncState: {
+      get: () =>
+        guarded(async () => {
+          const row = await db.sync_state.get(SYNC_ROW_ID);
+          return row ? toSyncState(row) : { ...EMPTY_SYNC };
+        }),
+
+      update: (patch) =>
+        guarded(() =>
+          db.transaction('rw', db.sync_state, async () => {
+            const row = await db.sync_state.get(SYNC_ROW_ID);
+            const next: SyncState = { ...(row ? toSyncState(row) : EMPTY_SYNC), ...patch };
+            await db.sync_state.put({ id: SYNC_ROW_ID, ...next });
+            return next;
+          }),
+        ),
+    },
+
     open: async () => {
       await db.open();
     },
@@ -115,4 +156,12 @@ export function createDexieEngine(name: string): DexieEngine {
       await db.delete();
     },
   };
+}
+
+/** The app's storage: the repositories on the Dexie database `name` (default `rummage`, D-05). */
+export async function createDexieRepositories(name = 'rummage'): Promise<Repositories> {
+  const engine = createDexieEngine(name);
+  // Opened now so a blocked or broken database reaches the provider's error screen, not a tap.
+  await engine.open();
+  return { sets: engine.sets, progress: engine.progress, syncState: engine.syncState };
 }
