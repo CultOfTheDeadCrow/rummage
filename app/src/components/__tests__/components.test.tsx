@@ -206,7 +206,7 @@ describe('SetCard', () => {
     const piles = families.map((f) => ({ familyId: f.id, required: 4, found: 1 }));
     const set = makeSet({ partsRequired: 20, partsFound: 5, piles });
     await renderThemed(<SetCard set={set} lookup={lookup} onPress={() => undefined} />);
-    expect(screen.getAllByTestId('card-swatch')).toHaveLength(3);
+    expect(screen.getAllByTestId('card-swatch', { includeHiddenElements: true })).toHaveLength(3);
     expect(screen.getByText('Sorting reds · 3 left')).toBeTruthy();
   });
 
@@ -228,7 +228,7 @@ describe('SetCard', () => {
       ],
     });
     await renderThemed(<SetCard set={set} lookup={lookup} onPress={() => undefined} />);
-    expect(screen.getAllByTestId('card-swatch')).toHaveLength(1);
+    expect(screen.getAllByTestId('card-swatch', { includeHiddenElements: true })).toHaveLength(1);
   });
 
   it('shows Ready to build with a check for a complete set, with no catalog needed', async () => {

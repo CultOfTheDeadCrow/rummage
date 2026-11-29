@@ -4,6 +4,7 @@ import type { SetRecord } from '../data/types';
 import { formatCount, percentFound } from '../format';
 import type { CatalogLookup } from '../sorting/catalogLookup';
 import { cardState, type CardState } from '../sorting/piles';
+import { swatchColor, swatchEdgeColor } from '../theme/swatch';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
@@ -71,14 +72,36 @@ export function SetCard({ set, onPress, lookup = null }: SetCardProps) {
           </AppText>
         ) : null}
         {state.kind === 'sorting' ? (
-          <AppText
-            variant="meta"
-            color="textSoft"
-            numberOfLines={2}
-            style={{ marginTop: space.xs }}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.xs,
+              marginTop: space.xs,
+            }}
           >
-            {text}
-          </AppText>
+            {state.swatches.map((swatch) => (
+              <View
+                key={swatch.familyId}
+                testID="card-swatch"
+                aria-hidden
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: radius.pill,
+                  flexShrink: 0,
+                  backgroundColor: swatchColor(swatch.swatchHex),
+                  borderWidth: 1,
+                  borderColor: swatchEdgeColor(swatch.familyId),
+                }}
+              />
+            ))}
+            <AppText variant="meta" color="textSoft" numberOfLines={2} style={{ flexShrink: 1 }}>
+              {text}
+            </AppText>
+          </View>
         ) : null}
         {state.kind === 'ready' ? (
           <View
@@ -89,7 +112,9 @@ export function SetCard({ set, onPress, lookup = null }: SetCardProps) {
               marginTop: space.xs,
             }}
           >
-            <Icon name="check" size={16} color="success" />
+            <View testID="ready-check">
+              <Icon name="check" size={16} color="success" />
+            </View>
             <AppText variant="meta" color="success">
               Ready to build
             </AppText>

@@ -31,20 +31,27 @@ export const font = {
   mono: 'JetBrains Mono', // only the sync key, weight 500
 } as const;
 
+// lineHeight is set on every token (UI-SPEC Typography): AppText applies it, so wrapped lines never
+// clip and single lines keep a steady height.
 export const type = {
-  screenTitle: { family: 'display', size: 30, weight: 700, letterSpacing: -0.5 },
-  title: { family: 'display', size: 22, weight: 700 }, // sorting screen header
-  section: { family: 'display', size: 20, weight: 700 }, // "Your sets", pile name
-  number: { family: 'display', size: 17, weight: 700 }, // stepper count, quantities (18)
-  cardTitle: { family: 'body', size: 17, weight: 600 },
-  body: { family: 'body', size: 15, weight: 500 },
-  bodySmall: { family: 'body', size: 14, weight: 400 },
-  meta: { family: 'body', size: 13, weight: 400 }, // usually textMuted
-  caption: { family: 'body', size: 12, weight: 500 },
-  micro: { family: 'body', size: 11, weight: 600 }, // stepper status line
+  screenTitle: { family: 'display', size: 30, weight: 700, letterSpacing: -0.5, lineHeight: 36 },
+  title: { family: 'display', size: 22, weight: 700, lineHeight: 26 }, // sorting screen header
+  section: { family: 'display', size: 20, weight: 700, lineHeight: 24 }, // "Your sets", pile name
+  number: { family: 'display', size: 17, weight: 700, lineHeight: 20 }, // stepper count, quantities (18)
+  cardTitle: { family: 'body', size: 17, weight: 600, lineHeight: 22 },
+  body: { family: 'body', size: 15, weight: 500, lineHeight: 21 },
+  bodySmall: { family: 'body', size: 14, weight: 400, lineHeight: 20 },
+  meta: { family: 'body', size: 13, weight: 400, lineHeight: 18 }, // usually textMuted
+  caption: { family: 'body', size: 12, weight: 500, lineHeight: 18 },
+  micro: { family: 'body', size: 11, weight: 600, lineHeight: 14 }, // stepper status line
   // Not in DESIGN.md (UI-SPEC token additions). The search field must be 16 px or larger: iOS
   // Safari zooms the page on focus into any text input below that.
-  input: { family: 'body', size: 16, weight: 500 },
+  input: { family: 'body', size: 16, weight: 500, lineHeight: 20 },
+  // Phase 3 additions (UI-SPEC Typography): part tile title, pile chip name, ring percentage.
+  tileTitle: { family: 'body', size: 14, weight: 600, lineHeight: 18 },
+  chipName: { family: 'body', size: 13, weight: 600, lineHeight: 16 },
+  ringValue: { family: 'display', size: 16, weight: 700, lineHeight: 16 }, // 64 px ring
+  ringValueSmall: { family: 'display', size: 13, weight: 700, lineHeight: 16 }, // 48 and 44 px rings
 } as const;
 
 export const radius = {
@@ -80,6 +87,33 @@ export const size = {
 
 // Content on wide screens (iPad) is capped to a centred column of this width (UI-SPEC Layout).
 export const layout = { contentMax: 640 } as const;
+
+// Sorting screen constants (UI-SPEC Spacing and Layout). Kept out of `space` and `size`, which
+// must equal DESIGN.md value for value.
+export const sorting = {
+  chipWidth: 92,
+  railSideMinWidth: 1000, // viewport width from which the pile rail moves to the side
+  railSideWidth: 116,
+  tileTarget: 170,
+  tileImageHeight: 60,
+  maxColumns: 6,
+  switchTrackWidth: 44,
+  switchTrackHeight: 26,
+  switchKnob: 20,
+  completeMoveDelayMs: 1000,
+  fadeMs: 150,
+  historyLimit: 10,
+  tileRowEstimate: 200,
+  headingRowEstimate: 36,
+} as const;
+
+// Swatch circle edges (UI-SPEC Color): without them the near-black and transparent swatches vanish
+// on the dark background.
+export const swatchEdge = {
+  default: 'rgba(0,0,0,0.25)',
+  blacks: '#5A5F67',
+  transparent: '#8FA9B3',
+} as const;
 
 export const darkTheme = {
   color: darkPalette as Palette,
