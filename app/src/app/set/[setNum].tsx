@@ -23,7 +23,13 @@ import { PileRail } from '../../components/PileRail';
 import { RecentChangesSheet } from '../../components/RecentChangesSheet';
 import { SortingGrid } from '../../components/SortingGrid';
 import { SortingHeader } from '../../components/SortingHeader';
-import { columnsFor, contentWidthFor, flatten, type PileItem } from '../../sorting/flatten';
+import {
+  columnsFor,
+  contentWidthFor,
+  flatten,
+  gridSidePadding,
+  type PileItem,
+} from '../../sorting/flatten';
 import { initialPile, railOrder } from '../../sorting/piles';
 import { partKey } from '../../sorting/store';
 import { useReducedMotion } from '../../sorting/useReducedMotion';
@@ -35,12 +41,27 @@ import { useTheme } from '../../theme/ThemeProvider';
 // D-02: while a write has failed the count on screen is the stored one, and this banner says so.
 // It sits in the layout flow below the grid, never over a tile; one tap re-applies the failed
 // changes once, in order.
-function SaveFailureBanner({ queue }: { queue: WriteQueue }) {
+function SaveFailureBanner({
+  queue,
+  padLeft,
+  padRight,
+}: {
+  queue: WriteQueue;
+  padLeft: number;
+  padRight: number;
+}) {
   const { space } = useTheme();
   const failures = useSyncExternalStore(queue.subscribeFailures, queue.failures);
   if (failures.length === 0) return null;
   return (
-    <View style={{ marginHorizontal: space.xxl, marginTop: space.s, marginBottom: space.s }}>
+    <View
+      style={{
+        marginLeft: padLeft,
+        marginRight: padRight,
+        marginTop: space.s,
+        marginBottom: space.s,
+      }}
+    >
       <Banner
         tone="danger"
         title="Couldn't save. Tap to retry."
@@ -84,6 +105,7 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
   // the column count is recomputed with the side rail's width. The screen uses the full window width
   // (UI-SPEC Deviation 5).
   const railOnSide = width >= sorting.railSideMinWidth;
+  const pad = gridSidePadding(insets);
   const contentWidth = contentWidthFor(width, insets, railOnSide);
   const columns = columnsFor(contentWidth);
   const tileWidth = (contentWidth - space.m * (columns - 1)) / columns;
@@ -193,6 +215,8 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
         rows={rows}
         columns={columns}
         tileWidth={tileWidth}
+        padLeft={pad.left}
+        padRight={pad.right}
         store={store}
         actions={ready.actions}
         scrollResetKey={pile}
@@ -211,7 +235,7 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
           )
         }
       />
-      <SaveFailureBanner queue={ready.queue} />
+      <SaveFailureBanner queue={ready.queue} padLeft={pad.left} padRight={pad.right} />
     </View>
   );
 

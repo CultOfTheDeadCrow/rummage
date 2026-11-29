@@ -2,7 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { catalogLookup } from '../catalogLookup';
-import { columnsFor, compareParts, contentWidthFor, flatten, type PileItem } from '../flatten';
+import {
+  columnsFor,
+  compareParts,
+  contentWidthFor,
+  flatten,
+  gridSidePadding,
+  type PileItem,
+} from '../flatten';
+import { sorting } from '../../theme/tokens';
 
 const NO_INSETS = { left: 0, right: 0 };
 
@@ -52,6 +60,43 @@ describe('contentWidthFor', () => {
     expect(contentWidthFor(844, { left: 47, right: 47 }, false)).toBe(750);
     expect(contentWidthFor(844, { left: 10, right: 16 }, false)).toBe(812);
   });
+});
+
+describe('gridSidePadding', () => {
+  it('is 16 on each side without insets and for insets of 16 or less', () => {
+    expect(gridSidePadding({ left: 0, right: 0 })).toEqual({ left: 16, right: 16 });
+    expect(gridSidePadding({ left: 16, right: 16 })).toEqual({ left: 16, right: 16 });
+  });
+
+  it('becomes the inset when the inset is above 16', () => {
+    expect(gridSidePadding({ left: 17, right: 0 })).toEqual({ left: 17, right: 16 });
+    expect(gridSidePadding({ left: 47, right: 59 })).toEqual({ left: 47, right: 59 });
+  });
+
+  it('follows each side on its own', () => {
+    expect(gridSidePadding({ left: 47, right: 0 })).toEqual({ left: 47, right: 16 });
+  });
+
+  it.each([320, 390, 430, 744, 820, 834, 844, 1024, 1180, 1366])(
+    'content width plus both paddings plus the side rail equals the window width at %d',
+    (windowWidth) => {
+      const railOnSide = windowWidth >= sorting.railSideMinWidth;
+      for (const insets of [
+        { left: 0, right: 0 },
+        { left: 47, right: 47 },
+        { left: 0, right: 59 },
+        { left: 10, right: 16 },
+      ]) {
+        const pad = gridSidePadding(insets);
+        const total =
+          contentWidthFor(windowWidth, insets, railOnSide) +
+          pad.left +
+          pad.right +
+          (railOnSide ? sorting.railSideWidth : 0);
+        expect(total).toBe(windowWidth);
+      }
+    },
+  );
 });
 
 function item(name: string, overrides: Partial<PileItem> = {}): PileItem {

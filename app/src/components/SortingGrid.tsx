@@ -12,6 +12,9 @@ export interface SortingGridProps {
   rows: Row[];
   columns: number;
   tileWidth: number;
+  /** Left and right padding of the content: 16, or the safe-area inset when larger (WR-03). */
+  padLeft: number;
+  padRight: number;
   store: SortingStore;
   actions: SortingActions;
   /** Scrolls with the grid (the pile heading, summary and Hide found switch). */
@@ -75,12 +78,15 @@ const TilesRow = memo(function TilesRow({
 });
 
 // The one virtualised list of the pile view (SORT-08, SORT-09). It never sees columns: the rows
-// come from flatten(). windowSize 7, not the default 21, so only a few screens of rows stay mounted
+// come from flatten(). The side padding comes from the safe area (WR-03), the same amount the
+// column arithmetic takes off. windowSize 7, not the default 21, so only a few screens of rows stay mounted
 // (RESEARCH Pitfall 2). FlashList stays the documented fallback behind this component.
 export function SortingGrid({
   rows,
   columns,
   tileWidth,
+  padLeft,
+  padRight,
   store,
   actions,
   header,
@@ -199,7 +205,7 @@ export function SortingGrid({
       scrollEventThrottle={16}
       onScrollToIndexFailed={onScrollToIndexFailed}
       ListHeaderComponent={header ?? undefined}
-      contentContainerStyle={{ paddingHorizontal: space.xxl, paddingTop: space.l }}
+      contentContainerStyle={{ paddingLeft: padLeft, paddingRight: padRight, paddingTop: space.l }}
     />
   );
 }

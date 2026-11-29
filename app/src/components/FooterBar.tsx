@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCount } from '../format';
+import { gridSidePadding } from '../sorting/flatten';
 import { nextPile, piecesLeft } from '../sorting/piles';
 import type { SortingStore } from '../sorting/store';
 import { fontFamily } from '../theme/fonts';
@@ -91,6 +92,7 @@ function NextButton({ next, pileHasLeft, nameOf, onNext, wide }: NextButtonProps
 export function FooterBar({ store, familyId, pileName, order, nameOf, onNext }: FooterBarProps) {
   const { color, space } = useTheme();
   const insets = useSafeAreaInsets();
+  const pad = gridSidePadding(insets);
   useSyncExternalStore(store.subscribeTotals, store.totalsVersion);
 
   const total = store.pileTotal(familyId);
@@ -116,11 +118,13 @@ export function FooterBar({ store, familyId, pileName, order, nameOf, onNext }: 
 
   return (
     <View
+      testID="footer-bar"
       style={{
         backgroundColor: color.barBg,
         borderTopWidth: 1,
         borderTopColor: color.border,
-        paddingHorizontal: space.xxl,
+        paddingLeft: pad.left,
+        paddingRight: pad.right,
         paddingTop: space.l,
         paddingBottom: Math.max(space.l, insets.bottom),
         flexDirection: wide ? 'column' : 'row',
