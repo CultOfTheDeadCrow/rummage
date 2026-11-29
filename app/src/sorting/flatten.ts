@@ -21,21 +21,28 @@ export function columnsFor(
 }
 
 /**
- * The width of the pile view's content: the window minus the side padding on both sides, minus the
- * side rail when it sits beside the grid, minus any left and right safe-area inset above 16.
+ * The side padding of the pile view and the footer: 16 on each side, or the safe-area inset on that
+ * side when it is larger (a landscape notch). It is also the amount contentWidthFor takes off each
+ * side, so the tiles exactly fill the space between the paddings (WR-03).
+ */
+export function gridSidePadding(insets: { left: number; right: number }): {
+  left: number;
+  right: number;
+} {
+  return { left: Math.max(space.xxl, insets.left), right: Math.max(space.xxl, insets.right) };
+}
+
+/**
+ * The width of the pile view's content: the window minus the side padding on both sides (16, or the
+ * safe-area inset when larger), minus the side rail when it sits beside the grid.
  */
 export function contentWidthFor(
   windowWidth: number,
   insets: { left: number; right: number },
   railOnSide: boolean,
 ): number {
-  return (
-    windowWidth -
-    2 * space.xxl -
-    (railOnSide ? sorting.railSideWidth : 0) -
-    Math.max(0, insets.left - 16) -
-    Math.max(0, insets.right - 16)
-  );
+  const pad = gridSidePadding(insets);
+  return windowWidth - pad.left - pad.right - (railOnSide ? sorting.railSideWidth : 0);
 }
 
 /** What flatten needs to know about one part of the pile. */

@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, type ReactElemen
 import { FlatList, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import type { Row } from '../sorting/flatten';
+import { createScrollRetry } from '../sorting/scrollRetry';
 import type { SortingStore } from '../sorting/store';
 import type { SortingActions } from '../sorting/createSorting';
 import { useTheme } from '../theme/ThemeProvider';
@@ -12,6 +13,9 @@ export interface SortingGridProps {
   rows: Row[];
   columns: number;
   tileWidth: number;
+  /** Left and right padding of the content: 16, or the safe-area inset when larger (WR-03). */
+  padLeft: number;
+  padRight: number;
   store: SortingStore;
   actions: SortingActions;
   /** Scrolls with the grid (the pile heading, summary and Hide found switch). */
@@ -75,12 +79,15 @@ const TilesRow = memo(function TilesRow({
 });
 
 // The one virtualised list of the pile view (SORT-08, SORT-09). It never sees columns: the rows
-// come from flatten(). windowSize 7, not the default 21, so only a few screens of rows stay mounted
+// come from flatten(). The side padding comes from the safe area (WR-03), the same amount the
+// column arithmetic takes off. windowSize 7, not the default 21, so only a few screens of rows stay mounted
 // (RESEARCH Pitfall 2). FlashList stays the documented fallback behind this component.
 export function SortingGrid({
   rows,
   columns,
   tileWidth,
+  padLeft,
+  padRight,
   store,
   actions,
   header,
@@ -124,31 +131,42 @@ export function SortingGrid({
     list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [scrollResetKey]);
 
+  // The row's height is not known before it was rendered, so scrollToIndex can fail for a row far
+  // outside the window: go to its estimated offset, then try once more on the next frame, with the
+  // index kept inside the current rows (IN-04). The retry is re-armed before each anchor restore.
+  const rowCount = useRef(rows.length);
+  useEffect(() => {
+    rowCount.current = rows.length;
+  }, [rows]);
+  const retry = useRef<ReturnType<typeof createScrollRetry> | null>(null);
+  useEffect(() => {
+    retry.current = createScrollRetry({
+      rowCount: () => rowCount.current,
+      scrollToOffset: (offset) => list.current?.scrollToOffset({ offset, animated: false }),
+      scrollToIndex: (index) => list.current?.scrollToIndex({ index, animated: false }),
+      nextFrame: (callback) => {
+        requestAnimationFrame(callback);
+      },
+    });
+  }, []);
+  const onScrollToIndexFailed = useCallback(
+    (info: { index: number; averageItemLength: number }) => retry.current?.onFailed(info),
+    [],
+  );
+
   // Put the frozen row back at the top once the new rows are in.
   useEffect(() => {
     const anchor = frozen.current;
     frozen.current = null;
     if (anchor === null) return;
     const index = indexOfAnchor(rows, anchor);
-    if (index >= 0) list.current?.scrollToIndex({ index, animated: false });
+    if (index >= 0) {
+      retry.current?.reset();
+      list.current?.scrollToIndex({ index, animated: false });
+    }
     // Only a change of the columns anchors; a later rows change (a part moving) must not scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columns]);
-
-  // The row's height is not known before it was rendered, so scrollToIndex can fail for a row far
-  // outside the window: go to its estimated offset, then try once more on the next frame.
-  const onScrollToIndexFailed = useCallback(
-    (info: { index: number; averageItemLength: number }) => {
-      list.current?.scrollToOffset({
-        offset: info.averageItemLength * info.index,
-        animated: false,
-      });
-      requestAnimationFrame(() => {
-        list.current?.scrollToIndex({ index: info.index, animated: false });
-      });
-    },
-    [],
-  );
 
   const renderItem = useCallback(
     ({ item, index }: { item: Row; index: number }) => {
@@ -199,7 +217,7 @@ export function SortingGrid({
       scrollEventThrottle={16}
       onScrollToIndexFailed={onScrollToIndexFailed}
       ListHeaderComponent={header ?? undefined}
-      contentContainerStyle={{ paddingHorizontal: space.xxl, paddingTop: space.l }}
+      contentContainerStyle={{ paddingLeft: padLeft, paddingRight: padRight, paddingTop: space.l }}
     />
   );
 }
