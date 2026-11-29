@@ -121,6 +121,15 @@ Plans:
 **Wave 6** *(blocked on Wave 5 completion)*
 - [x] 03-06-PLAN.md — Resize anchor, big-pile virtualisation guard, keyboard focus and DOM accessibility checks, end-of-phase device check (FlashList documented as the fallback)
 
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- UI-SPEC S3 partial: partial counts show '<found> / <required>' and 'N to find'; complete shows 'All found' with successBorder and a disabled +
+- UI-SPEC S4 error: a failed write reverts the count to the stored value and shows the save-failure banner
+- UI-SPEC S4 partial: at 0 found − is disabled; at required + and the count button are disabled; the rest follow the optimistic count
+- UI-SPEC S4 interaction: ten fast taps are ten steps; rapid taps never zoom the page (touch-action: manipulation on the controls)
+- UI-SPEC S4 loading: no loading state by design; writes are optimistic and never block the control
+- UI-SPEC S7 overflow: the failure banner text wraps at 320 px width without clipping and does not cover a tile. Needs a visual check at a narrow viewport
+- UI-SPEC S1 partial: a part completing stays in place for 1,000 ms after the last tap, then moves; a − within the pause keeps it; pending tiles show 'All found' while still in the open section
+
 **Gap closure** *(from 03-VERIFICATION.md and 03-REVIEW.md)*
 **Wave 1**
 - [ ] 03-07-PLAN.md — Never lose a count: failures resolved per change (another part's save never clears them), exact retry, move timer after a revert, one store per set visit (CR-01, WR-02, WR-04)
