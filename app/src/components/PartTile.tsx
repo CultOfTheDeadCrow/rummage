@@ -4,8 +4,8 @@ import { View } from 'react-native';
 import type { SortingActions } from '../sorting/createSorting';
 import type { SortingStore } from '../sorting/store';
 import { useTheme } from '../theme/ThemeProvider';
-import { sorting } from '../theme/tokens';
 import { AppText } from './AppText';
+import { PartImage } from './PartImage';
 import { Stepper } from './Stepper';
 
 export interface PartTileProps {
@@ -44,23 +44,7 @@ export const PartTile = memo(function PartTile({ partKey, width, store, actions 
         gap: space.s,
       }}
     >
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        aria-hidden
-        style={{
-          height: sorting.tileImageHeight,
-          borderRadius: radius.small,
-          backgroundColor: color.surfaceRaised,
-          alignItems: 'center',
-          justifyContent: 'center',
-          paddingHorizontal: space.tight,
-        }}
-      >
-        <AppText variant="number" color="textSoft" numberOfLines={1} ellipsizeMode="middle">
-          {part.partNum}
-        </AppText>
-      </View>
+      <PartImage partNum={part.partNum} colorHex={part.colorHex} imgUrl={part.imgUrl} />
 
       <View style={{ flex: 1, gap: space.tight }}>
         <AppText variant="tileTitle" numberOfLines={2}>
