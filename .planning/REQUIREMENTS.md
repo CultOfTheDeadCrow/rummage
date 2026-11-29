@@ -40,9 +40,9 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 - [ ] **SORT-01**: The set screen shows one colour pile at a time, with a header showing back, set name, set number, parts still to find and an overall progress ring
 - [ ] **SORT-02**: A pile rail shows each colour family as a chip (swatch in a progress ring, name, "N left" or "Done"); unfinished piles come first, finished ones move to the end with a different ring colour, and the selected chip is clearly highlighted
 - [ ] **SORT-03**: The screen opens on the pile last worked on, otherwise on the family with the most parts left
-- [ ] **SORT-04**: The pile view shows the pile name, "N to find · M found" and a "Hide found" switch (`role="switch"`)
+- [x] **SORT-04**: The pile view shows the pile name, "N to find · M found" and a "Hide found" switch (`role="switch"`)
 - [ ] **SORT-05**: Each part tile shows image, part name, colour name, part number and a stepper (−, "found / required" with "N to find" or "All found", +) with buttons at least 44×44 px
-- [ ] **SORT-06**: A completed part disables +, gets a "complete" border and moves to the end of the pile (or is hidden with "Hide found"); tiles are sorted by part category, then size
+- [x] **SORT-06**: A completed part disables +, gets a "complete" border and moves to the end of the pile (or is hidden with "Hide found"); tiles are sorted by part category, then size
 - [ ] **SORT-07**: The footer shows "N left in <pile>", notes that missing parts go to the shopping list automatically, and has a "Next: <pile>" button to the next pile with parts left
 - [ ] **SORT-08**: The grid's column count follows window width (tiles about 160–180 px: 2 columns on a phone, 4–6 on an iPad) and recalculates on rotation and split view; in iPad landscape the rail can be a vertical side column
 - [ ] **SORT-09**: The largest pile of a 1,500-part set scrolls smoothly in Safari on a mid-range iPhone (virtualised rows, only the selected pile rendered)
@@ -151,9 +151,9 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | SORT-01 | Phase 3 | Pending |
 | SORT-02 | Phase 3 | Pending |
 | SORT-03 | Phase 3 | Pending |
-| SORT-04 | Phase 3 | Pending |
+| SORT-04 | Phase 3 | Complete |
 | SORT-05 | Phase 3 | Pending |
-| SORT-06 | Phase 3 | Pending |
+| SORT-06 | Phase 3 | Complete |
 | SORT-07 | Phase 3 | Pending |
 | SORT-08 | Phase 3 | Pending |
 | SORT-09 | Phase 3 | Pending |
