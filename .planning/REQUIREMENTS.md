@@ -37,7 +37,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 
 ### Sorting [Spec Part 2: Screens 2, Responsive grid]
 
-- [ ] **SORT-01**: The set screen shows one colour pile at a time, with a header showing back, set name, set number, parts still to find and an overall progress ring
+- [x] **SORT-01**: The set screen shows one colour pile at a time, with a header showing back, set name, set number, parts still to find and an overall progress ring
 - [ ] **SORT-02**: A pile rail shows each colour family as a chip (swatch in a progress ring, name, "N left" or "Done"); unfinished piles come first, finished ones move to the end with a different ring colour, and the selected chip is clearly highlighted
 - [ ] **SORT-03**: The screen opens on the pile last worked on, otherwise on the family with the most parts left
 - [ ] **SORT-04**: The pile view shows the pile name, "N to find · M found" and a "Hide found" switch (`role="switch"`)
@@ -148,7 +148,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | SETS-03 | Phase 2 | Complete |
 | SETS-04 | Phase 5 | Pending |
 | SETS-05 | Phase 5 | Pending |
-| SORT-01 | Phase 3 | Gaps Found |
+| SORT-01 | Phase 3 | Complete |
 | SORT-02 | Phase 3 | Gaps Found |
 | SORT-03 | Phase 3 | Gaps Found |
 | SORT-04 | Phase 3 | Gaps Found |
