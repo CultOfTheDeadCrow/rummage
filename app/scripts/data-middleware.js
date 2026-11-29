@@ -21,6 +21,12 @@ module.exports = function dataMiddleware(dataDir) {
       return res.end();
     }
 
+    // A NUL byte makes fs.stat throw synchronously, which would crash a bare http server.
+    if (rel.includes('\0')) {
+      res.statusCode = 400;
+      return res.end();
+    }
+
     const file = path.resolve(root, rel);
     if (file !== root && !file.startsWith(root + path.sep)) {
       res.statusCode = 403;

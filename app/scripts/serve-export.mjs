@@ -52,7 +52,12 @@ function sendFile(req, res, file) {
     res.setHeader('Content-Type', type);
     res.setHeader('Content-Length', st.size);
     if (req.method === 'HEAD') return res.end();
-    fs.createReadStream(file).pipe(res);
+    const stream = fs.createReadStream(file);
+    stream.on('error', () => {
+      if (!res.headersSent) res.statusCode = 500;
+      res.end();
+    });
+    stream.pipe(res);
   });
 }
 
@@ -73,6 +78,12 @@ const server = http.createServer((req, res) => {
     try {
       rel = decodeURIComponent((req.url || '/').split('?')[0]);
     } catch {
+      res.statusCode = 400;
+      return res.end();
+    }
+
+    // A NUL byte makes fs.stat throw synchronously and would kill the server.
+    if (rel.includes('\0')) {
       res.statusCode = 400;
       return res.end();
     }

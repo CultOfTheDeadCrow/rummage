@@ -88,6 +88,12 @@ describe('data middleware', () => {
     expect(r.status).toBe(400);
   });
 
+  it('returns 400 for a NUL byte instead of throwing', async () => {
+    const r = await request('GET', '/data/v1/a%00b');
+    expect(r.status).toBe(400);
+    expect(r.body).toBe('');
+  });
+
   it('passes other URLs on with next() and writes nothing', async () => {
     const r = await request('GET', '/other');
     expect(r.nextCalled).toBe(true);
