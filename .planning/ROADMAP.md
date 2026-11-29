@@ -100,7 +100,26 @@ Plans:
   4. The tile grid sets its column count from window width (about 160-180 px tiles: 2 columns on a phone, 4-6 on an iPad), recalculates on rotation and split view, and on an iPad in landscape the rail can be a vertical side column
   5. The largest pile of a 1,500-part set scrolls smoothly in Safari on a mid-range iPhone; steppers and progress rings have accessible labels, every part shows its colour name as text, and no status is shown by colour alone
 **Notes**: The set card's third state, the number of parts on the shopping list (part of SETS-02), can only show once the shopping list exists, so it is completed in Phase 7. Check FlashList's current web support; if it is weak, use a web virtualisation fallback behind the same list component. Part images use `/img/...` URLs that nothing serves until Phase 4, so use a development stand-in and placeholders for now. The flattening function takes the column count as a parameter and is unit-tested at several widths.
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — Storage v2 (change_log, catalog, per-pile totals with a tested v1 upgrade), cached families/categories, and the Sets card's live state line (SETS-02 minus the Phase 7 pill)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-02-PLAN.md — Tap to count: one pile as a virtualised FlatList grid, optimistic stepper taps with a per-part write queue, applyChange (count, totals, history in one transaction), revert and retry banner, placeholders and dev-only sample images
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-03-PLAN.md — Pile view: category headings by sortOrder, "Found (N)" section, pause-then-move of completed parts, per-set Hide found switch
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-04-PLAN.md — Move between piles: sorting header, pile rail chips, footer Next, remembered pile, pile-done moment, iPad side rail
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 03-05-PLAN.md — Recent changes sheet with the last 10 steps and Undo (D-05 to D-07 scope addition)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 03-06-PLAN.md — Resize anchor, big-pile virtualisation guard, keyboard focus and DOM accessibility checks, end-of-phase device check (FlashList documented as the fallback)
 **UI hint**: yes
 
 ### Phase 4: Staging Deployment
@@ -189,7 +208,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 |-------|----------------|--------|-----------|
 | 1. Pipeline MVP | 5/5 | Complete    | 2026-11-28 |
 | 2. App Skeleton and Storage Spike | 8/8 | Complete    | 2026-11-29 |
-| 3. Sorting Screen | 0/TBD | Not started | - |
+| 3. Sorting Screen | 0/6 | Planned | - |
 | 4. Staging Deployment | 0/TBD | Not started | - |
 | 5. PWA and Offline | 0/TBD | Not started | - |
 | 6. Sync | 0/TBD | Not started | - |
