@@ -12,7 +12,7 @@ provides:
   - "deploy/spike/data/v1: the six committed spike data files"
 affects: [02-07, 02-08]
 plan_head_before: 4ce4608e18e70bc7ec3b45a3544695ae778e53f6
-plan_head_after: PARTIAL (Task 1 commit 0ea21f3; this file is committed after it)
+plan_head_after: PARTIAL (Task 1 commit 0ea21f3; Task 2 produced no code commit; this file is committed after it)
 key-files:
   created:
     - app/src/spike/syntheticSet.ts
@@ -28,13 +28,21 @@ key-files:
     - app/e2e/spike.spec.ts
     - deploy/spike/README.md
 requirements-completed: []
+key-decisions:
+  - "rummage repository is PRIVATE (user decision): GitHub only shares a private repo's reusable workflows with private repos, so a public rummage could not call hetzner-deployment's build-and-deploy.yml (error: workflow was not found). Phase 4 inherits this."
+  - "Task 1 work was merged to main early (bd7a923) and main pushed to origin with user approval so the CI build contained the spike data."
+follow-ups:
+  - "hetzner-deployment: a per-deploy GITHUB_TOKEN login on the VPS for private GHCR packages was proposed as a separate change (the first deploy failed on the private-package pull)."
+  - "iPhone step 7: fingerprints after more than a minute away and a Record taps are not yet provided; round 2 compares against them."
+  - "iPad (A16, iPadOS 26.2) round 1 not yet run."
+  - "Only one benchmark Markdown was pasted for the iPhone (the plan asks for two runs)."
 status: checkpoint
-checkpoint: "Stopped at Task 2 (checkpoint:human-action, gate blocking). Tasks 2 and 3 not started."
+checkpoint: "Task 2 complete. Stopped at Task 3 (checkpoint:human-action, gate blocking): iPhone half received, iPad half pending, plus the iPhone step-7 fingerprints."
 ---
 
-# Phase 2 Plan 06: Spike data, go-live and device round 1 (PARTIAL, checkpoint at Task 2)
+# Phase 2 Plan 06: Spike data, go-live and device round 1 (PARTIAL, checkpoint at Task 3)
 
-**Task 1 is done and committed: the worst-case set, the spike data directory and a local image that serves both with the spike headers. Tasks 2 (go-live) and 3 (device round 1) need the user and are not done.**
+**Tasks 1 and 2 are done: the worst-case set and spike data are committed, and the spike host is live with the right headers. Task 3 (device round 1) has the iPhone 14 run recorded; the iPad run and the iPhone step-7 fingerprints are still open.**
 
 ## Task 1 results
 
@@ -103,14 +111,193 @@ spike headers ok
 
 None for Task 1 beyond environment handling: the generator was run with an explicit `--from` against the main checkout's `out/v1`, and export/e2e were run with `RUMMAGE_DATA=fixture`.
 
-## Checkpoint: Task 2 not started
+## Task 2: spike host live (complete)
 
-Task 2 (`checkpoint:human-action`, gate blocking) needs the user's accounts: DNS A record for `rummage-spike.infinite-sidequests.dev`, repository access in hetzner-deployment, the `INFRA_DISPATCH_TOKEN` secret, pushing this repo and hetzner-deployment (the infra commit from plan 02-03 is still unmade: GPG signing needs the user), running the "Spike deploy" workflow and making the GHCR package public. Nothing was pushed and no workflow was run.
+Task 2 (`checkpoint:human-action`) needed the user's accounts and produced no code commit; the user did the account steps and the orchestrator verified the result.
 
-## Device round 1
+### Route events
 
-Not collected yet (Task 3 depends on Task 2).
+- Task 1's work was merged to main early (`bd7a923`) and main was pushed to origin, with the user's approval, so the CI build had the spike data.
+- The hetzner-deployment spike commit was rebased onto `bbdb943` and pushed by the user; the infra commit is now `333ffb3` (it was `a12fae5`).
+- The user made the `rummage` repository private. GitHub only shares a private repository's reusable workflows with private repositories, so a public `rummage` could not call hetzner-deployment's `build-and-deploy.yml` (error: "workflow was not found"). Phase 4 inherits this.
+- The first deploy failed at the VPS pull of the private GHCR package (`unable to retrieve auth token: invalid username/password: unauthorized`). The user then got the deploy green (package visibility and pull auth handled by the user). A per-deploy `GITHUB_TOKEN` login for private packages was proposed for hetzner-deployment as a separate change.
+
+### Live verification
+
+- `check-headers.sh` against `https://rummage-spike.infinite-sidequests.dev` with the wasm path and both data files: 11/11 PASS, `spike headers ok`.
+- `/data/v1/meta.json`: `{"dataVersion":"2026-11-28","generatedAt":"2026-11-28T11:14:52Z"}`.
+- Build stamp in the live settings chunk: `bd7a9234deeecb6b0fcc9b3fa316967d57bb2aeb`.
 
 ## Round-1 build stamp
 
-Not deployed yet.
+`bd7a9234deeecb6b0fcc9b3fa316967d57bb2aeb` (deployed at https://rummage-spike.infinite-sidequests.dev; the iPhone Run B Markdown below shows the same stamp).
+
+## Device round 1
+
+Task 3 status: iPhone 14 received (one open item); iPad pending. Device numbers below are pasted verbatim from the user; nothing was estimated or filled in.
+
+### iPhone 14 (iOS 27.2.1)
+
+Model and OS come from the plan; the "Device (model and OS)" field was left blank on the device (`Device: (not entered)`). The user agent string reports `iPhone OS 18_7` with `Version/27.2`; this is recorded as pasted.
+
+#### Round-1 run (Run B): installed Home Screen app, standalone yes
+
+Markdown (06:42:16Z), verbatim:
+
+```
+## Storage spike run
+
+- Device: (not entered)
+- Date: 2026-11-29T06:42:16.702Z
+- Build: bd7a9234deeecb6b0fcc9b3fa316967d57bb2aeb
+- User agent: Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1
+- Home-screen app (navigator.standalone): yes
+- display-mode standalone: yes
+- crossOriginIsolated: yes
+- SharedArrayBuffer: yes
+- Persistent storage granted: yes
+- Storage estimate: 6.0 MB used of 39321.6 MB
+- sqlite-default: journal mode applied: delete
+- sqlite-memory: journal mode applied: memory
+
+## Results
+
+### 31388-1
+
+| variant | open | fetch | parse | write | load cold | load warm median | load warm p95 | tap median | tap p95 | tap max | burst 20 | consistent |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dexie | 13.9 ms | 39.2 ms | 1.4 ms | 17.9 ms | 2.4 ms | 1.1 ms | 4.9 ms | 1.0 ms | 1.6 ms | 9.1 ms | 20.7 ms | yes |
+| sqlite-default | 10.3 ms | 39.2 ms | 1.4 ms | 24.8 ms | 6.8 ms | 2.6 ms | 5.2 ms | 0.8 ms | 1.7 ms | 4.9 ms | 21.9 ms | yes |
+| sqlite-memory | 7.3 ms | 39.2 ms | 1.4 ms | 14.0 ms | 3.3 ms | 1.5 ms | 3.7 ms | 0.4 ms | 0.6 ms | 3.8 ms | 15.2 ms | yes |
+
+### SYNTH1500-1
+
+| variant | open | fetch | parse | write | load cold | load warm median | load warm p95 | tap median | tap p95 | tap max | burst 20 | consistent |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dexie | 13.9 ms | 39.4 ms | 2.6 ms | 70.0 ms | 7.7 ms | 5.0 ms | 5.3 ms | 0.8 ms | 1.4 ms | 15.6 ms | 21.3 ms | yes |
+| sqlite-default | 10.3 ms | 39.4 ms | 2.6 ms | 75.6 ms | 11.3 ms | 6.3 ms | 8.5 ms | 0.6 ms | 1.1 ms | 6.4 ms | 21.1 ms | yes |
+| sqlite-memory | 7.3 ms | 39.4 ms | 2.6 ms | 71.9 ms | 10.9 ms | 5.7 ms | 6.9 ms | 0.5 ms | 0.9 ms | 4.3 ms | 16.6 ms | yes |
+
+## Scorecard
+
+| variant | tap < 16 ms (p95) | load < 300 ms | reasons |
+| --- | --- | --- | --- |
+| dexie | PASS | PASS | - |
+| sqlite-default | PASS | PASS | - |
+| sqlite-memory | PASS | PASS | - |
+
+## Survival fingerprints
+
+| variant | sets | found | checksum |
+| --- | --- | --- | --- |
+| dexie | 2 | 40 | 459286bb |
+| sqlite-default | 2 | 40 | 459286bb |
+
+## Contract checks
+
+- dexie: 7/7 passed
+- sqlite-default: 7/7 passed
+- sqlite-memory: 7/7 passed
+
+Data: Rebrickable. Desktop or device numbers are measurements only.
+```
+
+Only one benchmark Markdown was pasted for the iPhone (the plan asks for two runs); recorded as-is.
+
+#### Checklist answers (steps 4 to 9)
+
+User's reply, verbatim: "5 yes, 6 yes, 7 working, 8 working both, 9 worked".
+
+| Step | Question | Answer |
+| --- | --- | --- |
+| 4 | Survival fingerprints after two Record taps | dexie and sqlite-default both: 2 sets, 40 found, `459286bb` |
+| 5 | Relaunch from the app switcher: fingerprints unchanged? | yes |
+| 6 | Rapid relaunch (about a second): opens without error, unchanged? | yes |
+| 7 | After more than a minute away, Record taps works without an IndexedDB-lost error? | working (no error). New fingerprints NOT YET PROVIDED |
+| 8 | Offline check in airplane mode | PASS for both engines |
+| 9 | Persistence | already granted before tapping (`Persistent storage granted: yes`); the request "worked" |
+
+#### Step 10: normal Safari tab, `/spike?coi=off` (06:48:21Z), verbatim
+
+```
+- Home-screen app (navigator.standalone): no
+- display-mode standalone: no
+- crossOriginIsolated: no
+- SharedArrayBuffer: no
+- Persistent storage granted: no
+- Storage estimate: 3.7 MB used of 39321.6 MB
+
+### 31388-1
+| variant | open | fetch | parse | write | load cold | load warm median | load warm p95 | tap median | tap p95 | tap max | burst 20 | consistent |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dexie | 11.0 ms | 7.0 ms | 2.0 ms | 19.0 ms | 2.0 ms | 1.0 ms | 3.0 ms | 1.0 ms | 2.0 ms | 21.0 ms | 26.0 ms | yes |
+
+### SYNTH1500-1
+| variant | open | fetch | parse | write | load cold | load warm median | load warm p95 | tap median | tap p95 | tap max | burst 20 | consistent |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dexie | 11.0 ms | 8.0 ms | 2.0 ms | 70.0 ms | 8.0 ms | 5.0 ms | 6.0 ms | 1.0 ms | 1.0 ms | 13.0 ms | 24.0 ms | yes |
+
+Scorecard: dexie PASS/PASS
+Contract checks:
+- dexie: 7/7 passed
+- sqlite-default: 0/7 passed (every case: "The object is in an invalid state.")
+- sqlite-memory: 0/7 passed (every case: "The object is in an invalid state.")
+```
+
+Screenshots of this run also show: "Run benchmark" ended with "Error: sqlite-default: The object is in an invalid state." and "Error: sqlite-memory: The object is in an invalid state."; airplane mode was ON during this run (page and data came from the Safari cache); timings are quantised to whole milliseconds (timer coarsening without cross-origin isolation).
+
+#### Run A: Safari tab, NOT installed (baseline only, not the round-1 run)
+
+A first run in a normal Safari tab (standalone no), kept as a non-standalone baseline. Persistent storage was not granted there. Markdown (06:38:13Z), verbatim:
+
+```
+- Home-screen app (navigator.standalone): no
+- display-mode standalone: no
+- crossOriginIsolated: yes
+- SharedArrayBuffer: yes
+- Persistent storage granted: no
+- Storage estimate: 0.0 MB used of 39321.6 MB
+- sqlite-default: journal mode applied: delete
+- sqlite-memory: journal mode applied: memory
+
+### 31388-1
+| variant | open | fetch | parse | write | load cold | load warm median | load warm p95 | tap median | tap p95 | tap max | burst 20 | consistent |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dexie | 22.1 ms | 43.1 ms | 1.3 ms | 16.3 ms | 5.0 ms | 1.1 ms | 1.4 ms | 0.9 ms | 1.9 ms | 8.8 ms | 23.5 ms | yes |
+| sqlite-default | 19.4 ms | 43.1 ms | 1.3 ms | 25.9 ms | 11.2 ms | 2.3 ms | 5.9 ms | 0.9 ms | 1.7 ms | 5.3 ms | 23.2 ms | yes |
+| sqlite-memory | 6.0 ms | 43.1 ms | 1.3 ms | 13.2 ms | 3.5 ms | 1.5 ms | 1.9 ms | 0.4 ms | 0.8 ms | 8.6 ms | 14.8 ms | yes |
+
+### SYNTH1500-1
+| variant | open | fetch | parse | write | load cold | load warm median | load warm p95 | tap median | tap p95 | tap max | burst 20 | consistent |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dexie | 22.1 ms | 36.3 ms | 2.5 ms | 68.9 ms | 7.4 ms | 5.1 ms | 8.6 ms | 0.8 ms | 1.3 ms | 10.6 ms | 20.5 ms | yes |
+| sqlite-default | 19.4 ms | 36.3 ms | 2.5 ms | 75.2 ms | 11.8 ms | 6.4 ms | 6.9 ms | 0.7 ms | 1.0 ms | 6.9 ms | 27.2 ms | yes |
+| sqlite-memory | 6.0 ms | 36.3 ms | 2.5 ms | 76.0 ms | 11.2 ms | 5.8 ms | 6.5 ms | 0.6 ms | 0.9 ms | 6.6 ms | 19.1 ms | yes |
+
+Scorecard: all three PASS/PASS. Contract checks: 7/7 for all three.
+```
+
+Screenshot of Run A after Record taps and Offline check: dexie 2 sets / 20 found / `546a72df`, Offline check PASS (20 taps written and restored); sqlite-default 2 / 20 / `546a72df`, Offline check PASS.
+
+#### Open item (iPhone)
+
+- Step 7 fingerprints (dexie and sqlite-default after more than a minute away and one Record taps) have not been provided. Round 2 compares against them.
+
+### iPad (A16, iPadOS 26.2)
+
+Pending. Not run yet. Needs the full checklist (steps 1 to 10) as an installed Home Screen app, per the Task 3 instructions.
+
+### Findings so far (observations, not the engine pick)
+
+These are the orchestrator's observations from the iPhone round. The engine pick is plan 02-07, not here.
+
+- expo-sqlite on web needs `crossOriginIsolated` / `SharedArrayBuffer`. Without COOP and COEP (the `?coi=off` run) both SQLite variants fail entirely with `InvalidStateError` ("The object is in an invalid state."); dexie is unaffected. Choosing SQLite makes COOP/COEP a permanent constraint: the Phase 5 service worker must preserve the headers, and cross-origin images need CORP or CORS.
+- The installed Home Screen app was granted persistent storage automatically (`Persistent storage granted: yes`); the Safari tab was not (Run A and the `?coi=off` run both `no`).
+- Installed-app storage is separate from Safari-tab storage (different fingerprints: `459286bb` installed versus `546a72df` in the tab), as expected.
+- dexie on SYNTH1500-1 had a tap max of 15.6 ms (p95 1.4 ms) in the installed app, a single stall close to the 16 ms budget; worth watching in round 2. All three variants passed the scorecard (tap p95 and load) in the installed run.
+
+## Self-Check: PARTIAL
+
+- Commits `0ea21f3` and `5660c0d` are ancestors of HEAD.
+- Task 2 produced no code commit; its facts are from the orchestrator's live verification.
+- Task 3 is incomplete by design (iPad and iPhone step 7 fingerprints outstanding).
