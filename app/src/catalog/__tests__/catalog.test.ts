@@ -136,6 +136,16 @@ describe('guards', () => {
     expect(checkSetFile(bad)).toMatch(/parts\[0\]\.colorId/);
   });
 
+  it.each(['', '0055BG', '0055B', '0055BFF', 'red; x', 'url(x)'])(
+    'names a colorHex of %j that is not 6 hex digits',
+    (hex) => {
+      const bad = mutate((f) => {
+        f.parts[0].colorHex = hex;
+      });
+      expect(checkSetFile(bad)).toMatch(/parts\[0\]\.colorHex/);
+    },
+  );
+
   it('names a repeated (partNum, colorId) key', () => {
     const bad = mutate((f) => {
       f.parts.push({ ...f.parts[0] });

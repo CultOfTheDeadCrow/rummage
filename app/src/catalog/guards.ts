@@ -17,6 +17,10 @@ function checkPart(part: unknown, where: string): string | null {
     if (!isStr(part[key])) return `${where}.${key} is not a string`;
   }
   if (part.partNum === '') return `${where}.partNum is empty`;
+  // Stored permanently and later used for colour swatches, so only plain hex digits get through.
+  if (!/^[0-9A-Fa-f]{6}$/.test(part.colorHex as string)) {
+    return `${where}.colorHex is not 6 hex digits`;
+  }
   if (!isInt(part.colorId)) return `${where}.colorId is not an integer`;
   if (!isInt(part.categoryId)) return `${where}.categoryId is not an integer`;
   if (!isInt(part.quantity) || part.quantity < 1) {
