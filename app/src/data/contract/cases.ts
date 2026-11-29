@@ -29,7 +29,12 @@ function checkEqual(actual: unknown, expected: unknown, label: string): void {
   if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
 }
 
-function part(partNum: string, colorId: number, quantity: number): SetFilePart {
+function part(
+  partNum: string,
+  colorId: number,
+  quantity: number,
+  familyId = 'whites',
+): SetFilePart {
   return {
     partNum,
     name: `Part ${partNum}`,
@@ -37,7 +42,7 @@ function part(partNum: string, colorId: number, quantity: number): SetFilePart {
     colorName: `Colour ${colorId}`,
     colorHex: 'FFFFFF',
     isTrans: false,
-    familyId: 'whites',
+    familyId,
     categoryId: 1,
     elementId: null,
     sizeKey: null,
@@ -69,6 +74,15 @@ function test2(): SetFile {
   return file('TEST2-1', 'Test Set', [part('3001', 1, 1)]);
 }
 
+// Two families: reds (quantities 2 and 3) and blues (1).
+function twoFamilies(): SetFile {
+  return file('PILES-1', 'Pile Set', [
+    part('3001', 1, 2, 'reds'),
+    part('3002', 1, 3, 'reds'),
+    part('3003', 5, 1, 'blues'),
+  ]);
+}
+
 // 20 distinct parts, quantity 3 each.
 function burst(): SetFile {
   return file(
@@ -94,6 +108,7 @@ export const subsetCases: ContractCase<SubsetTarget>[] = [
       checkEqual(set!.deletedAt, null, 'deletedAt');
       checkEqual(set!.onShoppingList, false, 'onShoppingList');
       checkEqual(set!.currentPile, null, 'currentPile');
+      checkEqual(set!.piles, [{ familyId: 'whites', required: 7, found: 0 }], 'piles');
       checkEqual(set!.name, 'Test Set', 'name');
       checkEqual(set!.dataVersion, '2026-11-28', 'dataVersion');
     },
@@ -256,6 +271,80 @@ export const subsetCases: ContractCase<SubsetTarget>[] = [
       checkEqual((await sets.getSet('BURST-1'))!.partsFound, sum, 'partsFound equals the sum');
     },
   },
+  {
+    name: 'addSet stores per-family totals sorted by family id, found 0',
+    async run({ sets }) {
+      await sets.addSet(twoFamilies(), T1);
+      const set = await sets.getSet('PILES-1');
+      checkEqual(
+        set!.piles,
+        [
+          { familyId: 'blues', required: 1, found: 0 },
+          { familyId: 'reds', required: 5, found: 0 },
+        ],
+        'piles',
+      );
+    },
+  },
+  {
+    name: 'setFound moves only that family pile and partsFound by the clamped delta',
+    async run({ sets, progress }) {
+      await sets.addSet(twoFamilies(), T1);
+
+      checkEqual(
+        await progress.setFound('PILES-1', '3002', 1, 99, T2),
+        3,
+        'clamped up to required',
+      );
+      let set = await sets.getSet('PILES-1');
+      checkEqual(
+        set!.piles,
+        [
+          { familyId: 'blues', required: 1, found: 0 },
+          { familyId: 'reds', required: 5, found: 3 },
+        ],
+        'piles after the reds tap',
+      );
+      checkEqual(set!.partsFound, 3, 'partsFound after the reds tap');
+
+      checkEqual(await progress.setFound('PILES-1', '3003', 5, 1, T3), 1, 'a blues tap');
+      checkEqual(await progress.setFound('PILES-1', '3002', 1, 1, T3), 1, 'reds back down to 1');
+      set = await sets.getSet('PILES-1');
+      checkEqual(
+        set!.piles,
+        [
+          { familyId: 'blues', required: 1, found: 1 },
+          { familyId: 'reds', required: 5, found: 1 },
+        ],
+        'piles after a blues tap and a reds decrement',
+      );
+      checkEqual(set!.partsFound, 2, 'partsFound is the sum of the piles');
+    },
+  },
+  {
+    name: 'setFound with an unchanged count changes no pile',
+    async run({ sets, progress }) {
+      await sets.addSet(twoFamilies(), T1);
+      await progress.setFound('PILES-1', '3001', 1, 2, T2);
+      await progress.setFound('PILES-1', '3001', 1, 2, T3);
+      const set = await sets.getSet('PILES-1');
+      checkEqual(
+        set!.piles.find((p) => p.familyId === 'reds'),
+        { familyId: 'reds', required: 5, found: 2 },
+        'reds pile',
+      );
+    },
+  },
+  {
+    name: 'a set row returned by getSet cannot change the stored piles',
+    async run({ sets }) {
+      await sets.addSet(twoFamilies(), T1);
+      const first = await sets.getSet('PILES-1');
+      first!.piles[0].found = 99;
+      const second = await sets.getSet('PILES-1');
+      checkEqual(second!.piles[0].found, 0, 'stored piles after mutating a returned row');
+    },
+  },
 ];
 
 export const fullCases: ContractCase<Repositories>[] = [
@@ -290,6 +379,28 @@ export const fullCases: ContractCase<Repositories>[] = [
         ['Test Set', 'Test Set'],
         'names',
       );
+    },
+  },
+  {
+    name: 'catalog.get on an empty store is null',
+    async run({ catalog }) {
+      checkEqual(await catalog.get(), null, 'catalog.get');
+    },
+  },
+  {
+    name: 'catalog.put then get returns an equal catalog, and a second put replaces the first',
+    async run({ catalog }) {
+      const first = {
+        families: [{ id: 'reds', name: 'Reds', swatchHex: 'C91A09', sortOrder: 1 }],
+        categories: [{ id: 11, name: 'Bricks', sortOrder: 1 }],
+        fetchedAt: T1,
+      };
+      await catalog.put(first);
+      checkEqual(await catalog.get(), first, 'catalog after the first put');
+
+      const second = { families: [], categories: [], fetchedAt: T2 };
+      await catalog.put(second);
+      checkEqual(await catalog.get(), second, 'catalog after the second put');
     },
   },
   {
