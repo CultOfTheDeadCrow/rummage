@@ -25,7 +25,28 @@ and iPad over HTTPS. It is for measurement only.
 | `nginx.conf`, `headers.conf` | routes, cache rules, the COOP/COEP headers in every location |
 | `check-headers.sh` | curl checks against a base URL |
 | `../../.github/workflows/spike-deploy.yml` | the manual "Spike deploy" workflow |
-| `data/v1/` | spike catalog data (generated and committed in plan 02-06, not by this plan) |
+| `data/v1/` | spike catalog data, see "Spike data" below |
+
+## Spike data
+
+`deploy/spike/data/v1/` is generated and committed (Rebrickable-derived, about 2.8 MB). It needs a
+local pipeline run (`out/v1` is gitignored) and Node 22.18 or newer:
+
+```sh
+node app/scripts/build-spike-data.mjs
+# explicit form: --from <pipeline out/v1> --out deploy/spike/data/v1 --sets 31388-1 \
+#   --pool BIGBOX-1,71799-1,72153-1,71741-1 --synthetic SYNTH1500-1 --count 1500 --seed 20261128
+```
+
+It refuses to write into `out/v1` (the pipeline swaps that directory) and is deterministic: the same
+inputs give a byte-identical `SYNTH1500-1.json`.
+
+| File | What it is |
+|---|---|
+| `meta.json`, `families.json`, `categories.json` | copied unchanged from the pipeline output |
+| `sets/index.json` | the real search index plus one appended `SYNTH1500-1` entry |
+| `sets/31388-1.json` | one real set (299 distinct rows, 1,536 pieces), copied unchanged |
+| `sets/SYNTH1500-1.json` | the worst case: 1,500 distinct (partNum, colorId) rows, quantities 1 to 20, built from real rows of four large sets with a seeded generator |
 
 ## One-time setup (done by hand, not by this repo)
 
@@ -46,8 +67,7 @@ Actions tab, "Spike deploy", "Run workflow". The reusable workflow builds `deplo
 with `BUILD_ID=<commit sha>`, pushes `:latest` and `:sha-<short>` to
 `ghcr.io/cultofthedeadcrow/rummage-spike`, then dispatches the deploy to the server.
 
-The Docker build needs `deploy/spike/data/v1/` to exist in the checkout. Until plan 02-06 commits
-it, a CI build fails at the `COPY ${DATA_DIR}` line; run the workflow only after that.
+The Docker build needs `deploy/spike/data/v1/` in the checkout; it is committed (see "Spike data").
 
 ## Update deploy (D-07)
 
