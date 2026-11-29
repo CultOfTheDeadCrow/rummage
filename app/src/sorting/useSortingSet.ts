@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { loadCatalog } from '../catalog/loadCatalog';
 import { useRepositories } from '../data/RepositoriesProvider';
@@ -19,6 +19,10 @@ export type SortingSetState =
       queue: WriteQueue;
       actions: SortingActions;
       lookup: CatalogLookup;
+      /** The stored "Hide found" flag of this set, read with the set (D-13). */
+      hideFound: boolean;
+      /** Shows the new value at once and stores it in the background. */
+      setHideFound(value: boolean): void;
     };
 
 interface Loaded {
@@ -26,6 +30,7 @@ interface Loaded {
   set: SetRecord | null;
   parts: SetPartRecord[];
   catalog: Catalog | null;
+  hideFound: boolean;
   error?: boolean;
 }
 
@@ -37,30 +42,69 @@ const LOADING: SortingSetState = { status: 'loading' };
  * counts as still loading, so the previous set never shows under a new route.
  */
 export function useSortingSet(setNum: string | null): SortingSetState {
-  const { sets, progress, catalog } = useRepositories();
+  const { sets, progress, catalog, ui } = useRepositories();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // The value the user last chose on this screen; it wins over the stored one for the session, also
+  // when storing it fails (UI-SPEC S5).
+  const [chosen, setChosen] = useState<{ setNum: string; value: boolean } | null>(null);
 
   useEffect(() => {
     if (setNum === null) return;
     let cancelled = false;
-    Promise.all([sets.getSet(setNum), sets.loadParts(setNum), loadCatalog(catalog)]).then(
-      ([set, parts, cached]) => {
-        if (!cancelled) setLoaded({ setNum, set, parts, catalog: cached });
+    // The switch is read with the set so it never shows an unknown state. A failed read of it must
+    // not keep the set closed: the switch then starts off.
+    const readHideFound = ui.getHideFound(setNum).catch((e: unknown) => {
+      console.warn('Could not read Hide found:', e);
+      return false;
+    });
+    Promise.all([
+      sets.getSet(setNum),
+      sets.loadParts(setNum),
+      loadCatalog(catalog),
+      readHideFound,
+    ]).then(
+      ([set, parts, cached, hideFound]) => {
+        if (!cancelled) setLoaded({ setNum, set, parts, catalog: cached, hideFound });
       },
       (e: unknown) => {
         console.warn('Could not load the set:', e);
         // A failed read is not "not on this device": the set is probably still stored.
-        if (!cancelled) setLoaded({ setNum, set: null, parts: [], catalog: null, error: true });
+        if (!cancelled) {
+          setLoaded({
+            setNum,
+            set: null,
+            parts: [],
+            catalog: null,
+            hideFound: false,
+            error: true,
+          });
+        }
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [sets, catalog, setNum]);
+  }, [sets, catalog, ui, setNum]);
 
   const answered = setNum !== null && loaded?.setNum === setNum ? loaded : null;
 
-  return useMemo<SortingSetState>(() => {
+  const hideFound =
+    chosen !== null && chosen.setNum === setNum ? chosen.value : (answered?.hideFound ?? false);
+
+  const setHideFound = useCallback(
+    (value: boolean) => {
+      if (setNum === null) return;
+      setChosen({ setNum, value });
+      ui.setHideFound(setNum, value).catch((e: unknown) => {
+        console.warn('Could not store Hide found:', e);
+      });
+    },
+    [ui, setNum],
+  );
+
+  // The store, queue and actions are built once per loaded set; the switch below is layered on top
+  // so toggling it never rebuilds them.
+  const base = useMemo<SortingSetState>(() => {
     if (setNum === null) return { status: 'missing' };
     if (!answered) return LOADING;
     if (answered.error) return { status: 'failed' };
@@ -78,6 +122,21 @@ export function useSortingSet(setNum: string | null): SortingSetState {
         new Date().toISOString(),
       ),
     );
-    return { status: 'ready', set, parts, store, queue, actions, lookup };
+    return {
+      status: 'ready',
+      set,
+      parts,
+      store,
+      queue,
+      actions,
+      lookup,
+      hideFound: false,
+      setHideFound: () => undefined,
+    };
   }, [answered, progress, setNum]);
+
+  return useMemo<SortingSetState>(
+    () => (base.status === 'ready' ? { ...base, hideFound, setHideFound } : base),
+    [base, hideFound, setHideFound],
+  );
 }

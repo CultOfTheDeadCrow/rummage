@@ -235,3 +235,205 @@ describe('write queue failure and retry', () => {
     expect(onStored).toHaveBeenCalledWith(B, { found: 1, entry: null });
   });
 });
+
+describe('placement and the move timer', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const FADE = 150;
+  const PAUSE = 1000;
+  const D = partKey('D', 1);
+
+  // A (1 of 2) and B (0 of 5) in reds, D (3 of 3, already found) in reds, C in blues.
+  function pileStore() {
+    const store = createSortingStore([
+      part('A', 2, 'reds', 1),
+      part('B', 5, 'reds'),
+      part('C', 1, 'blues'),
+      part('D', 3, 'reds', 3),
+    ]);
+    store.setActivePile('reds');
+    const onStructure = jest.fn();
+    store.subscribeStructure(onStructure);
+    return { store, onStructure };
+  }
+
+  const C = partKey('C', 1);
+  const pending = (store: ReturnType<typeof createSortingStore>) => [...store.pendingKeys()].sort();
+
+  it('keeps a completed part pending for 999 ms, fades it at 1,000 ms and places it after the fade', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    expect(pending(store)).toEqual([A]);
+
+    jest.advanceTimersByTime(PAUSE - 1);
+    expect(pending(store)).toEqual([A]);
+    expect(store.isLeaving(A)).toBe(false);
+
+    jest.advanceTimersByTime(1);
+    expect(store.isLeaving(A)).toBe(true);
+    expect(pending(store)).toEqual([A]);
+    expect(onStructure).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(FADE);
+    expect(pending(store)).toEqual([]);
+    expect(store.isLeaving(A)).toBe(false);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+    expect(store.structureVersion()).toBe(1);
+  });
+
+  it('restarts the timer when another tile of the pile is tapped: A moves 1,000 ms after the last tap', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    jest.advanceTimersByTime(600);
+    store.step(B, 1);
+
+    jest.advanceTimersByTime(900); // t = 1,500
+    expect(pending(store)).toEqual([A]);
+    expect(store.isLeaving(A)).toBe(false);
+
+    jest.advanceTimersByTime(100); // t = 1,600
+    expect(store.isLeaving(A)).toBe(true);
+    jest.advanceTimersByTime(FADE);
+    expect(pending(store)).toEqual([]);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves A open with nothing pending and no structure change after a − within the pause', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    store.step(A, -1);
+    expect(pending(store)).toEqual([]);
+
+    jest.advanceTimersByTime(5000);
+    expect(onStructure).not.toHaveBeenCalled();
+    expect(store.structureVersion()).toBe(0);
+  });
+
+  it('moves parts completed within one pause together in one flush', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    jest.advanceTimersByTime(300);
+    store.fill(B);
+    expect(pending(store)).toEqual([A, B]);
+
+    jest.advanceTimersByTime(PAUSE + FADE);
+    expect(pending(store)).toEqual([]);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a found part pending when it is taken below its count, and moves it back at the flush', () => {
+    const { store, onStructure } = pileStore();
+    store.step(D, -1);
+    expect(pending(store)).toEqual([D]);
+    expect(onStructure).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(PAUSE + FADE);
+    expect(pending(store)).toEqual([]);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushPending moves every pending key at once, without the fade, and nothing fires later', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    store.fill(B);
+    store.flushPending();
+
+    expect(pending(store)).toEqual([]);
+    expect(store.isLeaving(A)).toBe(false);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(5000);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushPending with nothing pending changes nothing', () => {
+    const { store, onStructure } = pileStore();
+    store.flushPending();
+    expect(onStructure).not.toHaveBeenCalled();
+    expect(store.structureVersion()).toBe(0);
+  });
+
+  it('dispose cancels the timer', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    store.dispose();
+
+    jest.advanceTimersByTime(5000);
+    expect(onStructure).not.toHaveBeenCalled();
+    expect(store.isLeaving(A)).toBe(false);
+  });
+
+  it('moves at 1,000 ms with no leaving phase under reduced motion', () => {
+    const { store, onStructure } = pileStore();
+    store.setReducedMotion(true);
+    store.step(A, 1);
+
+    jest.advanceTimersByTime(PAUSE - 1);
+    expect(pending(store)).toEqual([A]);
+    jest.advanceTimersByTime(1);
+    expect(store.isLeaving(A)).toBe(false);
+    expect(pending(store)).toEqual([]);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+  });
+
+  it('never notifies structure listeners for a plain +1 that does not complete a part', () => {
+    const { store, onStructure } = pileStore();
+    store.step(B, 1);
+    store.step(B, 1);
+    expect(pending(store)).toEqual([]);
+
+    jest.advanceTimersByTime(5000);
+    expect(onStructure).not.toHaveBeenCalled();
+  });
+
+  it('notifies the key of a leaving part, which otherwise stays complete', () => {
+    const { store } = pileStore();
+    const onA = jest.fn();
+    store.step(A, 1);
+    store.subscribeKey(A, onA);
+
+    jest.advanceTimersByTime(PAUSE);
+    expect(onA).toHaveBeenCalledTimes(1);
+    expect(store.isLeaving(A)).toBe(true);
+    expect(store.isComplete(A)).toBe(true);
+
+    jest.advanceTimersByTime(FADE);
+    expect(onA).toHaveBeenCalledTimes(2);
+    expect(store.isLeaving(A)).toBe(false);
+  });
+
+  it('a tap during the fade brings the leaving part back and restarts the pause', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    jest.advanceTimersByTime(PAUSE);
+    expect(store.isLeaving(A)).toBe(true);
+
+    store.step(B, 1);
+    expect(store.isLeaving(A)).toBe(false);
+    expect(pending(store)).toEqual([A]);
+
+    jest.advanceTimersByTime(PAUSE + FADE);
+    expect(pending(store)).toEqual([]);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+  });
+
+  it('places a part of another pile at once, with no pending move and no structure change', () => {
+    const { store, onStructure } = pileStore();
+    store.step(C, 1);
+    expect(pending(store)).toEqual([]);
+    store.step(C, -1);
+
+    jest.advanceTimersByTime(5000);
+    expect(onStructure).not.toHaveBeenCalled();
+  });
+
+  it('applies the moves waiting in the old pile when the pile changes', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    store.setActivePile('blues');
+
+    expect(pending(store)).toEqual([]);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+  });
+});

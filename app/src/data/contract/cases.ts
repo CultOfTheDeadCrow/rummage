@@ -564,6 +564,32 @@ export const fullCases: ContractCase<Repositories>[] = [
     },
   },
   {
+    name: 'ui.getHideFound is false for a set with nothing stored',
+    async run({ ui }) {
+      checkEqual(await ui.getHideFound('NOPE-1'), false, 'getHideFound of an unknown set');
+    },
+  },
+  {
+    name: 'ui.setHideFound is read back per set, and false again after switching it off',
+    async run({ ui }) {
+      await ui.setHideFound('TEST1-1', true);
+      checkEqual(await ui.getHideFound('TEST1-1'), true, 'getHideFound after on');
+      checkEqual(await ui.getHideFound('TEST2-1'), false, 'another set stays off');
+      await ui.setHideFound('TEST1-1', false);
+      checkEqual(await ui.getHideFound('TEST1-1'), false, 'getHideFound after off');
+    },
+  },
+  {
+    name: 'ui.setHideFound leaves the set row, its updatedAt included, unchanged',
+    async run({ sets, ui }) {
+      await sets.addSet(test1(), T1);
+      const before = await sets.getSet('TEST1-1');
+      await ui.setHideFound('TEST1-1', true);
+      checkEqual(await sets.getSet('TEST1-1'), before, 'set row after setHideFound');
+      checkEqual(before!.updatedAt, T1, 'updatedAt');
+    },
+  },
+  {
     name: 'syncState.get on an empty store is all null',
     async run({ syncState }) {
       checkEqual(

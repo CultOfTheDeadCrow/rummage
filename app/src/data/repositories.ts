@@ -88,9 +88,21 @@ export interface CatalogRepository {
   put(catalog: Catalog): Promise<void>;
 }
 
+export interface UiStateRepository {
+  /** The stored "Hide found" flag of a set; false when nothing is stored for it (D-13). */
+  getHideFound(setNum: string): Promise<boolean>;
+
+  /**
+   * Stores the "Hide found" flag of a set. Changes nothing else: the set row, its updatedAt
+   * included, stays as it is, because a display preference is not progress.
+   */
+  setHideFound(setNum: string, hide: boolean): Promise<void>;
+}
+
 export interface Repositories {
   sets: SetsRepository;
   progress: ProgressRepository;
   syncState: SyncStateRepository;
   catalog: CatalogRepository;
+  ui: UiStateRepository;
 }

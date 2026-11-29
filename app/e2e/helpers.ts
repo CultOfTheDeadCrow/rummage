@@ -47,3 +47,27 @@ export async function readStoredCount(
     [setNum, partNum, colorId] as const,
   );
 }
+
+/**
+ * The "Hide found" flag stored for a set, read straight from the `ui_state` store of the `rummage`
+ * database, or null when nothing is stored for it.
+ */
+export async function readStoredHideFound(page: Page, setNum: string): Promise<boolean | null> {
+  return page.evaluate(async (set) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('rummage');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const row = await new Promise<{ hideFound: boolean } | undefined>((resolve, reject) => {
+        const request = db.transaction('ui_state').objectStore('ui_state').get(set);
+        request.onsuccess = () => resolve(request.result as { hideFound: boolean } | undefined);
+        request.onerror = () => reject(request.error);
+      });
+      return row ? row.hideFound : null;
+    } finally {
+      db.close();
+    }
+  }, setNum);
+}
