@@ -4,7 +4,7 @@ import { loadCatalog } from '../catalog/loadCatalog';
 import { useRepositories } from '../data/RepositoriesProvider';
 import type { Catalog, SetPartRecord, SetRecord } from '../data/types';
 import { catalogLookup, type CatalogLookup } from './catalogLookup';
-import { createSorting, type SortingActions } from './createSorting';
+import { createSorting, type Sorting, type SortingActions } from './createSorting';
 import type { SortingStore } from './store';
 import type { WriteQueue } from './writeQueue';
 
@@ -31,6 +31,8 @@ interface Loaded {
   parts: SetPartRecord[];
   catalog: Catalog | null;
   hideFound: boolean;
+  /** Built once, here in the load effect: present when the set exists and has parts. */
+  sorting: Sorting | null;
   error?: boolean;
 }
 
@@ -38,7 +40,7 @@ const LOADING: SortingSetState = { status: 'loading' };
 
 /**
  * Loads a set, its parts and the catalog, and builds the store, the write queue and the tap actions
- * for it. `setNum` null (an invalid route parameter) is 'missing'. A result for another set number
+ * for it once per load (and disposes them when the load is replaced or the screen goes away). `setNum` null (an invalid route parameter) is 'missing'. A result for another set number
  * counts as still loading, so the previous set never shows under a new route.
  */
 export function useSortingSet(setNum: string | null): SortingSetState {
@@ -64,7 +66,22 @@ export function useSortingSet(setNum: string | null): SortingSetState {
       readHideFound,
     ]).then(
       ([set, parts, cached, hideFound]) => {
-        if (!cancelled) setLoaded({ setNum, set, parts, catalog: cached, hideFound });
+        if (cancelled) return;
+        // Built here and only here (WR-04): an effect runs once per load, a render or a memo may run
+        // twice (StrictMode), and every extra build would own a second store and write queue.
+        const built =
+          set && parts.length > 0
+            ? createSorting(parts, (part, change) =>
+                progress.applyChange(
+                  part.setNum,
+                  part.partNum,
+                  part.colorId,
+                  change,
+                  new Date().toISOString(),
+                ),
+              )
+            : null;
+        setLoaded({ setNum, set, parts, catalog: cached, hideFound, sorting: built });
       },
       (e: unknown) => {
         console.warn('Could not load the set:', e);
@@ -76,6 +93,7 @@ export function useSortingSet(setNum: string | null): SortingSetState {
             parts: [],
             catalog: null,
             hideFound: false,
+            sorting: null,
             error: true,
           });
         }
@@ -84,7 +102,15 @@ export function useSortingSet(setNum: string | null): SortingSetState {
     return () => {
       cancelled = true;
     };
-  }, [sets, catalog, ui, setNum]);
+  }, [sets, progress, catalog, ui, setNum]);
+
+  // The sorting object lives as long as the load that built it: when another set loads or the screen
+  // goes away its timers are cancelled.
+  const loadedSorting = loaded?.sorting ?? null;
+  useEffect(() => {
+    if (!loadedSorting) return;
+    return () => loadedSorting.store.dispose();
+  }, [loadedSorting]);
 
   const answered = setNum !== null && loaded?.setNum === setNum ? loaded : null;
 
@@ -102,8 +128,8 @@ export function useSortingSet(setNum: string | null): SortingSetState {
     [ui, setNum],
   );
 
-  // The store, queue and actions are built once per loaded set; the switch below is layered on top
-  // so toggling it never rebuilds them.
+  // A pure mapping of the loaded record; the switch below is layered on top so toggling it never
+  // rebuilds anything.
   const base = useMemo<SortingSetState>(() => {
     if (setNum === null) return { status: 'missing' };
     if (!answered) return LOADING;
@@ -112,16 +138,9 @@ export function useSortingSet(setNum: string | null): SortingSetState {
     if (!set) return { status: 'missing' };
     const lookup = catalogLookup(answered.catalog);
     if (parts.length === 0) return { status: 'empty', set, lookup };
+    if (!answered.sorting) return { status: 'failed' };
 
-    const { store, queue, actions } = createSorting(parts, (part, change) =>
-      progress.applyChange(
-        part.setNum,
-        part.partNum,
-        part.colorId,
-        change,
-        new Date().toISOString(),
-      ),
-    );
+    const { store, queue, actions } = answered.sorting;
     return {
       status: 'ready',
       set,
@@ -133,7 +152,7 @@ export function useSortingSet(setNum: string | null): SortingSetState {
       hideFound: false,
       setHideFound: () => undefined,
     };
-  }, [answered, progress, setNum]);
+  }, [answered, setNum]);
 
   return useMemo<SortingSetState>(
     () => (base.status === 'ready' ? { ...base, hideFound, setHideFound } : base),

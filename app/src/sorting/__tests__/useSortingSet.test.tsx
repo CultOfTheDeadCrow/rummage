@@ -1,5 +1,5 @@
 import { act, render, waitFor } from '@testing-library/react-native';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 
 import { RepositoriesProvider } from '../../data/RepositoriesProvider';
 import { createMemoryRepositories } from '../../data/memory/MemoryRepositories';
@@ -61,7 +61,10 @@ async function seededRepos(withParts = true): Promise<Repositories> {
 let latest: SortingSetState | null = null;
 
 function Probe({ setNum }: { setNum: string }) {
-  latest = useSortingSet(setNum);
+  const state = useSortingSet(setNum);
+  useEffect(() => {
+    latest = state;
+  });
   return null;
 }
 
@@ -95,7 +98,7 @@ describe('useSortingSet', () => {
 
   it('builds one sorting per loaded set under StrictMode', async () => {
     const repos = await seededRepos();
-    render(tree(repos, true));
+    await render(tree(repos, true));
 
     await ready();
 
@@ -104,7 +107,7 @@ describe('useSortingSet', () => {
 
   it('keeps the same store, queue and actions across a re-render', async () => {
     const repos = await seededRepos();
-    render(tree(repos, true));
+    await render(tree(repos, true));
     const first = await ready();
     expect(first.hideFound).toBe(false);
 
@@ -120,18 +123,18 @@ describe('useSortingSet', () => {
 
   it('disposes the store when the screen goes away', async () => {
     const repos = await seededRepos();
-    const view = render(tree(repos, false));
+    const view = await render(tree(repos, false));
     const { store } = await ready();
     const dispose = jest.spyOn(store, 'dispose');
 
-    view.unmount();
+    await view.unmount();
 
     expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('a set with no parts is empty and never builds a sorting', async () => {
     const repos = await seededRepos(false);
-    render(tree(repos, true));
+    await render(tree(repos, true));
 
     await waitFor(() => expect(latest?.status).toBe('empty'));
 
