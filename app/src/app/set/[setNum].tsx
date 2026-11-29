@@ -9,36 +9,18 @@ import { AppText } from '../../components/AppText';
 import { BackButton, HEADER_TOP } from '../../components/BackButton';
 import { Banner } from '../../components/Banner';
 import { FooterBar } from '../../components/FooterBar';
-import { PileHeader } from '../../components/PileHeader';
+import { PileDoneBanner, PileHeader } from '../../components/PileHeader';
 import { PileRail } from '../../components/PileRail';
 import { SortingGrid } from '../../components/SortingGrid';
-import { formatCount } from '../../format';
+import { SortingHeader } from '../../components/SortingHeader';
 import { columnsFor, contentWidthFor, flatten, type PileItem } from '../../sorting/flatten';
 import { initialPile, railOrder } from '../../sorting/piles';
-import { partKey, type SortingStore } from '../../sorting/store';
+import { partKey } from '../../sorting/store';
 import { useReducedMotion } from '../../sorting/useReducedMotion';
 import { useSortingSet, type SortingSetState } from '../../sorting/useSortingSet';
 import type { WriteQueue } from '../../sorting/writeQueue';
+import { sorting } from '../../theme/tokens';
 import { useTheme } from '../../theme/ThemeProvider';
-
-// The part of the header that changes with every tap: "<setNum> · N parts still to find". It reads
-// the live totals, so it moves in the same frame as the tile.
-function SubLine({ setNum, store }: { setNum: string; store: SortingStore }) {
-  useSyncExternalStore(store.subscribeTotals, store.totalsVersion);
-  const { required, found } = store.setTotals();
-  const left = Math.max(0, required - found);
-  const text =
-    left === 0
-      ? 'All parts found'
-      : left === 1
-        ? '1 part still to find'
-        : `${formatCount(left)} parts still to find`;
-  return (
-    <AppText variant="meta" color="textMuted" numberOfLines={2}>
-      {`${setNum} · ${text}`}
-    </AppText>
-  );
-}
 
 // D-02: while a write has failed the count on screen is the stored one, and this banner says so.
 // It sits in the layout flow below the grid, never over a tile; one tap re-applies the failed
@@ -60,31 +42,6 @@ function SaveFailureBanner({ queue }: { queue: WriteQueue }) {
 
 type ReadySet = Extract<SortingSetState, { status: 'ready' }>;
 
-// The sorting header, until the full header of the sorting screen replaces it.
-function ReadyHeader({ ready }: { ready: ReadySet }) {
-  const { space } = useTheme();
-  const insets = useSafeAreaInsets();
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.s,
-        paddingHorizontal: Math.max(space.screenX, insets.left, insets.right),
-        paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
-      }}
-    >
-      <BackButton />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <AppText variant="title" numberOfLines={1}>
-          {ready.set.name}
-        </AppText>
-        <SubLine setNum={ready.set.setNum} store={ready.store} />
-      </View>
-    </View>
-  );
-}
-
 // The part of the screen that exists once the set is loaded: the rail, the pile view and the footer.
 // The pile on screen and the rail order live here. The order is frozen on entry and on every
 // selection, never re-sorted while counting, so a chip never jumps under the finger (UI-SPEC Layout
@@ -103,8 +60,12 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
   }));
   const { pile, order } = nav;
 
-  // The screen uses the full window width (UI-SPEC Deviation 5): the column count follows it.
-  const contentWidth = contentWidthFor(width, insets, false);
+  // From 1000 px wide the rail is a column beside the grid (iPad, SORT-08, D-19); below that it is a
+  // scroller above it. Both follow the window live, so rotation and split view switch at once, and
+  // the column count is recomputed with the side rail's width. The screen uses the full window width
+  // (UI-SPEC Deviation 5).
+  const railOnSide = width >= sorting.railSideMinWidth;
+  const contentWidth = contentWidthFor(width, insets, railOnSide);
   const columns = columnsFor(contentWidth);
   const tileWidth = (contentWidth - space.m * (columns - 1)) / columns;
 
@@ -146,11 +107,11 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
   // switch or the pile changed, never on a plain tap (D-08).
   const structureVersion = useSyncExternalStore(store.subscribeStructure, store.structureVersion);
 
-  // A column-count change applies every waiting move at once (D-09); the flush bumps the structure
-  // version, which recomputes the rows.
+  // A change of the column count or of the rail's place applies every waiting move at once (D-09);
+  // the flush bumps the structure version, which recomputes the rows.
   useEffect(() => {
     store.flushPending();
-  }, [store, columns]);
+  }, [store, columns, railOnSide]);
 
   const rows = useMemo(() => {
     if (pile === null) return [];
@@ -196,43 +157,56 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
     [lookup, parts, store],
   );
 
+  const rail = (
+    <PileRail
+      order={order}
+      selected={pile}
+      orientation={railOnSide ? 'vertical' : 'horizontal'}
+      chipProps={chipProps}
+      onSelect={selectPile}
+      animateScroll={!reducedMotion}
+    />
+  );
+
+  const pileView = (
+    <View style={{ flex: 1, marginTop: space.m }}>
+      <SortingGrid
+        rows={rows}
+        columns={columns}
+        tileWidth={tileWidth}
+        store={store}
+        actions={ready.actions}
+        scrollResetKey={pile}
+        header={
+          pile === null ? null : (
+            <PileHeader
+              store={store}
+              familyId={pile}
+              name={lookup.familyName(pile)}
+              hideFound={hideFound}
+              onToggleHideFound={onToggleHideFound}
+              banner={
+                <PileDoneBanner store={store} familyId={pile} name={lookup.familyName(pile)} />
+              }
+            />
+          )
+        }
+      />
+      <SaveFailureBanner queue={ready.queue} />
+    </View>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
-      <ReadyHeader ready={ready} />
+      <SortingHeader name={set.name} setNum={setNum} store={store} />
 
-      <View style={{ marginTop: space.xl }}>
-        <PileRail
-          order={order}
-          selected={pile}
-          orientation="horizontal"
-          chipProps={chipProps}
-          onSelect={selectPile}
-          animateScroll={!reducedMotion}
-        />
-      </View>
-      <View style={{ height: 1, backgroundColor: color.border, marginTop: space.l }} />
-
-      <View style={{ flex: 1, marginTop: space.m }}>
-        <SortingGrid
-          rows={rows}
-          columns={columns}
-          tileWidth={tileWidth}
-          store={store}
-          actions={ready.actions}
-          scrollResetKey={pile}
-          header={
-            pile === null ? null : (
-              <PileHeader
-                store={store}
-                familyId={pile}
-                name={lookup.familyName(pile)}
-                hideFound={hideFound}
-                onToggleHideFound={onToggleHideFound}
-              />
-            )
-          }
-        />
-        <SaveFailureBanner queue={ready.queue} />
+      {/* One tree for both layouts, so a rotation moves the rail without remounting the grid. */}
+      <View style={{ flex: 1, flexDirection: railOnSide ? 'row' : 'column' }}>
+        {rail}
+        {railOnSide ? null : (
+          <View style={{ height: 1, backgroundColor: color.border, marginTop: space.l }} />
+        )}
+        {pileView}
       </View>
 
       {pile === null ? null : (
@@ -265,27 +239,20 @@ export default function SetScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          paddingHorizontal: headerPaddingX,
-          paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
-        }}
-      >
-        <BackButton />
-        {state.status === 'empty' ? (
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <AppText variant="title" numberOfLines={1}>
-              {state.set.name}
-            </AppText>
-            <AppText variant="meta" color="textMuted">
-              {state.set.setNum}
-            </AppText>
-          </View>
-        ) : null}
-      </View>
+      {state.status === 'empty' ? (
+        <SortingHeader name={state.set.name} setNum={state.set.setNum} />
+      ) : (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingHorizontal: headerPaddingX,
+            paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
+          }}
+        >
+          <BackButton />
+        </View>
+      )}
 
       {state.status === 'missing' ? (
         <AppText

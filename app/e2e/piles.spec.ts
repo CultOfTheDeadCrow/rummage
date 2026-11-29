@@ -92,3 +92,104 @@ test('the rail lists the piles, Next and a chip change the pile, and the set reo
     'Blacks, 1 left',
   );
 });
+
+test('a finished pile stays on screen and says so; Next ends as "Last pile" and "All piles done"', async ({
+  page,
+}) => {
+  // Narrower than the side-rail width, so the footer's full-width button can be measured.
+  await page.setViewportSize({ width: 600, height: 900 });
+  await openRacingLeopard(page);
+
+  const chips = page.locator('[aria-pressed]');
+  await page.getByRole('button', { name: `Found one more ${HELMET}`, exact: true }).click();
+
+  // The pile is done: the banner, the footer title and a full-width Next button. Nothing jumps away.
+  await expect(page.getByText('Yellows and tans done', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Everything in this pile is found. Tap Next for the next pile.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText('Nothing left in yellows and tans', { exact: true })).toBeVisible();
+  const next = page.getByRole('button', { name: 'Next: Blues', exact: true });
+  const nextBox = await next.boundingBox();
+  expect(nextBox?.width ?? 0).toBeGreaterThan(600 * 0.58);
+
+  // The chip says Done, keeps its place (first) and stays the selected one; no other pile is selected.
+  await expect(chips.nth(0)).toHaveAttribute('aria-label', 'Yellows and tans, done');
+  await expect(chips.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[aria-pressed="true"]')).toHaveCount(1);
+  // Wait past the move timer: still on the same pile.
+  await page.waitForTimeout(1500);
+  await expect(page.getByText('Yellows and tans done', { exact: true })).toBeVisible();
+  await expect(chips.nth(0)).toHaveAttribute('aria-pressed', 'true');
+
+  // Blues through Next, then Blacks through Next: with nothing else left, Next is "Last pile".
+  await next.click();
+  await page
+    .getByRole('button', { name: `Found one more ${BLUES_PART}, Blue`, exact: true })
+    .click();
+  await expect(page.getByText('Blues done', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Next: Blacks', exact: true }).click();
+  await expect(page.getByText(BLACKS_PART, { exact: true })).toBeVisible();
+  const last = page.getByRole('button', { name: 'Last pile', exact: true });
+  await expect(last).toBeVisible();
+  await expect(last).toBeDisabled();
+
+  // Everything found: "All piles done", disabled; still on Blacks.
+  await page
+    .getByRole('button', { name: `Found one more ${BLACKS_PART}, Black`, exact: true })
+    .click();
+  const all = page.getByRole('button', { name: 'All piles done', exact: true });
+  await expect(all).toBeVisible();
+  await expect(all).toBeDisabled();
+  await expect(page.getByText('Blacks done', { exact: true })).toBeVisible();
+  await expect(page.getByText('1403-1 · All parts found', { exact: true })).toBeVisible();
+});
+
+test('the rail is a side column from 1000 px wide and a scroller below, switching live', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openRacingLeopard(page);
+  const chips = page.locator('[aria-pressed]');
+  await expect(chips).toHaveCount(3);
+
+  const boxes = async () => {
+    const result = [];
+    for (let i = 0; i < 3; i++) {
+      const box = await chips.nth(i).boundingBox();
+      if (!box) throw new Error('A chip has no box');
+      result.push(box);
+    }
+    return result;
+  };
+
+  // Wide: one x position, rising y.
+  const side = await boxes();
+  expect(side[1].x).toBeCloseTo(side[0].x, 0);
+  expect(side[2].x).toBeCloseTo(side[0].x, 0);
+  expect(side[1].y).toBeGreaterThan(side[0].y);
+  expect(side[2].y).toBeGreaterThan(side[1].y);
+
+  // The boundary: 1000 px is still the side column.
+  await page.setViewportSize({ width: 1000, height: 820 });
+  await expect
+    .poll(async () => {
+      const b = await boxes();
+      return b[1].y > b[0].y && Math.abs(b[1].x - b[0].x) < 1;
+    })
+    .toBe(true);
+
+  // 999 px: one y position, rising x, switched without a reload.
+  await page.setViewportSize({ width: 999, height: 820 });
+  await expect
+    .poll(async () => {
+      const b = await boxes();
+      return b[1].x > b[0].x && Math.abs(b[1].y - b[0].y) < 1;
+    })
+    .toBe(true);
+  const top = await boxes();
+  expect(top[2].x).toBeGreaterThan(top[1].x);
+  expect(top[2].y).toBeCloseTo(top[0].y, 0);
+});

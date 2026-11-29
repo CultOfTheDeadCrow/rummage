@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { ScrollView, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 
+import { sorting } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { PileChip, type PileChipProps } from './PileChip';
 
@@ -35,7 +36,7 @@ export function PileRail({
   onSelect,
   animateScroll,
 }: PileRailProps) {
-  const { space } = useTheme();
+  const { color, space } = useTheme();
   const scroller = useRef<ScrollViewInstance>(null);
   const boxes = useRef(new Map<string, Box>());
   const viewport = useRef({ width: 0, height: 0 });
@@ -102,11 +103,29 @@ export function PileRail({
       showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={false}
       onLayout={onRailLayout}
-      style={{ flexGrow: 0 }}
-      contentContainerStyle={{
-        gap: space.s,
-        paddingHorizontal: space.screenX,
-      }}
+      style={
+        horizontal
+          ? { flexGrow: 0 }
+          : {
+              // The side column: 116 wide with a 1 px line on its right (UI-SPEC Layout shell).
+              width: sorting.railSideWidth,
+              flexGrow: 0,
+              flexShrink: 0,
+              borderRightWidth: 1,
+              borderRightColor: color.border,
+            }
+      }
+      contentContainerStyle={
+        horizontal
+          ? { gap: space.s, paddingHorizontal: space.screenX }
+          : {
+              gap: space.s,
+              paddingVertical: space.l,
+              paddingLeft: space.l,
+              // The 1 px border takes from the width: 12 + 92 + 11 + 1 = 116, so a chip fits.
+              paddingRight: space.l - 1,
+            }
+      }
     >
       {order.map((familyId) => {
         const props = chipProps(familyId);
