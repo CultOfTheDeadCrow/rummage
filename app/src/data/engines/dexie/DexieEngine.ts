@@ -124,6 +124,13 @@ export function createDexieEngine(name: string): DexieEngine {
           }),
         ),
 
+      // A single-field update: it touches no other field of the row (updatedAt included) and does
+      // nothing for an unknown set.
+      setCurrentPile: (setNum, familyId) =>
+        guarded(async () => {
+          await db.sets.update(setNum, { currentPile: familyId });
+        }),
+
       // Key order is partNum, then colorId (plain code-unit comparison, like SQLite BINARY).
       loadParts: (setNum) =>
         guarded(() =>

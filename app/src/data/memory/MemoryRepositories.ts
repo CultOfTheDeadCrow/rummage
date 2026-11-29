@@ -52,6 +52,11 @@ export function createMemoryRepositories(): Repositories {
         return set ? copySet(set) : null;
       },
 
+      async setCurrentPile(setNum, familyId) {
+        const set = sets.get(setNum);
+        if (set) sets.set(setNum, { ...set, currentPile: familyId });
+      },
+
       async addSet(file, nowIso) {
         if (sets.has(file.setNum)) return 'already-present';
 

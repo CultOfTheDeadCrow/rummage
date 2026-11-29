@@ -1,4 +1,4 @@
-import { memo, useCallback, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useRef, type ReactElement } from 'react';
 import { FlatList, View } from 'react-native';
 
 import type { Row } from '../sorting/flatten';
@@ -16,6 +16,8 @@ export interface SortingGridProps {
   actions: SortingActions;
   /** Scrolls with the grid (the pile heading, summary and Hide found switch). */
   header?: ReactElement | null;
+  /** When this changes the grid jumps back to the top (a different pile was selected). */
+  scrollResetKey?: string | null;
 }
 
 function rowKey(row: Row): string {
@@ -63,8 +65,15 @@ export function SortingGrid({
   store,
   actions,
   header,
+  scrollResetKey,
 }: SortingGridProps) {
   const { space } = useTheme();
+  const list = useRef<FlatList<Row>>(null);
+
+  // A new pile starts at the top, not where the previous one was scrolled to (SORT-07).
+  useEffect(() => {
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [scrollResetKey]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: Row; index: number }) => {
@@ -102,6 +111,7 @@ export function SortingGrid({
 
   return (
     <FlatList
+      ref={list}
       testID="sorting-grid"
       data={rows}
       renderItem={renderItem}
