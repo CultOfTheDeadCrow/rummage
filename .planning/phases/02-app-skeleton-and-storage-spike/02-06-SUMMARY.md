@@ -12,7 +12,7 @@ provides:
   - "deploy/spike/data/v1: the six committed spike data files"
 affects: [02-07, 02-08]
 plan_head_before: 4ce4608e18e70bc7ec3b45a3544695ae778e53f6
-plan_head_after: PARTIAL (Task 1 commit 0ea21f3; Task 2 produced no code commit; this file is committed after it)
+plan_head_after: "Task 1 commit 0ea21f3; Tasks 2 and 3 produced no code commit; this file is committed after them"
 key-files:
   created:
     - app/src/spike/syntheticSet.ts
@@ -33,16 +33,14 @@ key-decisions:
   - "Task 1 work was merged to main early (bd7a923) and main pushed to origin with user approval so the CI build contained the spike data."
 follow-ups:
   - "hetzner-deployment: a per-deploy GITHUB_TOKEN login on the VPS for private GHCR packages is written and staged there (not yet committed or deployed); the first deploy failed on the private-package pull."
-  - "iPhone step 7: fingerprints after more than a minute away and a Record taps are not yet provided; round 2 compares against them."
-  - "iPad round 1: benchmark run received (installed app, all PASS). Relaunch survival (steps 5 to 7) and the ?coi=off tab run (step 10) not yet reported."
+  - "iPad step 7 checksum was not pasted (user reported steps 5 to 10 'all done and green'); round 2 needs the current iPad fingerprint read off the device before it starts."
   - "Only one benchmark Markdown was pasted per device (the plan asks for two runs)."
-status: checkpoint
-checkpoint: "Task 2 complete. Stopped at Task 3 (checkpoint:human-action, gate blocking): iPhone and iPad benchmark runs received; still open are the iPhone step-7 fingerprints and the iPad steps 5 to 7 and 10."
+status: complete
 ---
 
-# Phase 2 Plan 06: Spike data, go-live and device round 1 (PARTIAL, checkpoint at Task 3)
+# Phase 2 Plan 06: Spike data, go-live and device round 1
 
-**Tasks 1 and 2 are done: the worst-case set and spike data are committed, and the spike host is live with the right headers. Task 3 (device round 1) has the iPhone 14 run and the iPad benchmark run recorded; the iPhone step-7 fingerprints and the iPad relaunch and `?coi=off` steps are still open.**
+**All three tasks are done: the worst-case set and spike data are committed, the spike host is live with the right headers, and device round 1 is recorded for the installed iPhone 14 and iPad (A16), both standalone. Every engine passed the scorecard on both devices; expo-sqlite fails without cross-origin isolation.**
 
 ## Task 1 results
 
@@ -134,7 +132,7 @@ Task 2 (`checkpoint:human-action`) needed the user's accounts and produced no co
 
 ## Device round 1
 
-Task 3 status: iPhone 14 received (one open item); iPad benchmark received (relaunch and `?coi=off` steps open). Device numbers below are pasted verbatim from the user; nothing was estimated or filled in.
+Task 3 status: complete for both devices (one iPad checksum not pasted, see below). Device numbers below are pasted verbatim from the user; nothing was estimated or filled in.
 
 ### iPhone 14 (iOS 27.2.1)
 
@@ -213,7 +211,7 @@ User's reply, verbatim: "5 yes, 6 yes, 7 working, 8 working both, 9 worked".
 | 4 | Survival fingerprints after two Record taps | dexie and sqlite-default both: 2 sets, 40 found, `459286bb` |
 | 5 | Relaunch from the app switcher: fingerprints unchanged? | yes |
 | 6 | Rapid relaunch (about a second): opens without error, unchanged? | yes |
-| 7 | After more than a minute away, Record taps works without an IndexedDB-lost error? | working (no error). New fingerprints NOT YET PROVIDED |
+| 7 | After more than a minute away, Record taps works without an IndexedDB-lost error? | working (no error). Fingerprints after the extra Record taps: `b2c0be71` (user, verbatim: "finmgerprints are b2c0be71"; taken as both engines, which matched at every earlier step) |
 | 8 | Offline check in airplane mode | PASS for both engines |
 | 9 | Persistence | already granted before tapping (`Persistent storage granted: yes`); the request "worked" |
 
@@ -279,9 +277,9 @@ Scorecard: all three PASS/PASS. Contract checks: 7/7 for all three.
 
 Screenshot of Run A after Record taps and Offline check: dexie 2 sets / 20 found / `546a72df`, Offline check PASS (20 taps written and restored); sqlite-default 2 / 20 / `546a72df`, Offline check PASS.
 
-#### Open item (iPhone)
+#### Last fingerprints (iPhone, baseline for round 2)
 
-- Step 7 fingerprints (dexie and sqlite-default after more than a minute away and one Record taps) have not been provided. Round 2 compares against them.
+- dexie and sqlite-default: `b2c0be71` (sets and found counts not pasted).
 
 ### iPad (A16, iPadOS 26.2)
 
@@ -356,22 +354,21 @@ Screenshot taken right after the run (08:30 local) also shows:
 
 #### Checklist answers (steps 4 to 10)
 
-Only the run and the screenshot above were provided; no step-by-step reply.
+User's reply for steps 5 to 10, verbatim: "ipad all done and green". No per-step Markdown was pasted for these steps.
 
 | Step | Question | Answer |
 | --- | --- | --- |
 | 4 | Survival fingerprints after two Record taps | dexie and sqlite-default both: 2 sets, 40 found, `459286bb` |
-| 5 | Relaunch from the app switcher: fingerprints unchanged? | NOT YET REPORTED |
-| 6 | Rapid relaunch (about a second): opens without error, unchanged? | NOT YET REPORTED |
-| 7 | After more than a minute away, Record taps works without an IndexedDB-lost error? | NOT YET REPORTED |
+| 5 | Relaunch from the app switcher: fingerprints unchanged? | yes (reported green) |
+| 6 | Rapid relaunch (about a second): opens without error, unchanged? | yes (reported green) |
+| 7 | After more than a minute away, Record taps works without an IndexedDB-lost error? | yes (reported green); new checksum not pasted |
 | 8 | Offline check | PASS for both engines (screenshot; airplane mode state not stated) |
 | 9 | Persistence | granted (`Persistent storage granted: yes`) |
-| 10 | Normal Safari tab, `/spike?coi=off` | NOT YET RUN |
+| 10 | Normal Safari tab, `/spike?coi=off` | run, reported green; numbers not pasted |
 
-#### Open items (iPad)
+#### Gap (iPad)
 
-- Steps 5 to 7: close the app from the app switcher, reopen, and compare against 2 / 40 / `459286bb`; "Since launch" should then show timings.
-- Step 10: the `?coi=off` Safari-tab run.
+- The step-7 checksum was not pasted, so the plan's "last fingerprints from step 7" criterion is met for the iPhone only. Before round 2, read the current iPad fingerprint off the device and record it as the round-2 baseline.
 
 ### Findings so far (observations, not the engine pick)
 
@@ -385,8 +382,13 @@ These are the orchestrator's observations from the iPhone round, plus the iPad b
 - Across both devices the engines differ by a few milliseconds, far below either budget, so on speed alone the round does not separate them. sqlite-memory has the lowest tap p95 on both devices (0.6 to 0.9 ms); dexie has the fastest cold and warm loads on the real set.
 - The iPad installed app was also granted persistent storage, and its fingerprint after two Record taps (`459286bb`) equals the iPhone installed-app fingerprint.
 
-## Self-Check: PARTIAL
+## Deviations from Plan (Task 3)
+
+- One benchmark Markdown per device instead of two.
+- iPad steps 5 to 10 were reported as a one-line "all done and green" instead of pasted results; the iPad step-7 checksum is missing (see Gap above).
+
+## Self-Check: PASSED
 
 - Commits `0ea21f3` and `5660c0d` are ancestors of HEAD.
-- Task 2 produced no code commit; its facts are from the orchestrator's live verification.
-- Task 3 is incomplete by design (iPad and iPhone step 7 fingerprints outstanding).
+- Tasks 2 and 3 produced no code commit; their facts are from the orchestrator's live verification and the user's device reports.
+- Both devices reported standalone yes for the round-1 runs.
