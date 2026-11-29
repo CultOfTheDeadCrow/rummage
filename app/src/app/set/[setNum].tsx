@@ -6,12 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isValidSetNum } from '../../catalog/setNum';
 import { AppText } from '../../components/AppText';
 import { BackButton, HEADER_TOP } from '../../components/BackButton';
+import { Banner } from '../../components/Banner';
 import { SortingGrid } from '../../components/SortingGrid';
 import { formatCount } from '../../format';
 import { columnsFor, contentWidthFor, flatten, type PileItem } from '../../sorting/flatten';
 import { initialPile } from '../../sorting/piles';
 import { partKey, type SortingStore } from '../../sorting/store';
 import { useSortingSet } from '../../sorting/useSortingSet';
+import type { WriteQueue } from '../../sorting/writeQueue';
 import { useTheme } from '../../theme/ThemeProvider';
 
 // The part of the header that changes with every tap: "<setNum> · N parts still to find". It reads
@@ -30,6 +32,24 @@ function SubLine({ setNum, store }: { setNum: string; store: SortingStore }) {
     <AppText variant="meta" color="textMuted" numberOfLines={2}>
       {`${setNum} · ${text}`}
     </AppText>
+  );
+}
+
+// D-02: while a write has failed the count on screen is the stored one, and this banner says so.
+// It sits in the layout flow below the grid, never over a tile; one tap re-applies the failed
+// changes once, in order.
+function SaveFailureBanner({ queue }: { queue: WriteQueue }) {
+  const { space } = useTheme();
+  const failures = useSyncExternalStore(queue.subscribeFailures, queue.failures);
+  if (failures.length === 0) return null;
+  return (
+    <View style={{ marginHorizontal: space.xxl, marginTop: space.s, marginBottom: space.s }}>
+      <Banner
+        tone="danger"
+        title="Couldn't save. Tap to retry."
+        onPress={() => void queue.retry()}
+      />
+    </View>
   );
 }
 
@@ -144,6 +164,7 @@ export default function SetScreen() {
             store={ready.store}
             actions={ready.actions}
           />
+          <SaveFailureBanner queue={ready.queue} />
         </View>
       ) : null}
     </View>
