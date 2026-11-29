@@ -30,7 +30,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 ### Sets [Spec Part 2: Screens 1]
 
 - [x] **SETS-01**: User sees their sets with name, set number, part count and a progress ring with percentage found
-- [ ] **SETS-02**: Each set card shows its state: pile in progress with parts left in it, number of parts on the shopping list, or "Ready to build"
+- [x] **SETS-02**: Each set card shows its state: pile in progress with parts left in it, number of parts on the shopping list, or "Ready to build"
 - [x] **SETS-03**: User can search all sets by number or name and add one
 - [ ] **SETS-04**: Adding a set downloads its data and all part images with visible progress; afterwards the set works fully offline
 - [ ] **SETS-05**: User can remove a set; cached images no other set uses are deleted
@@ -144,7 +144,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | APP-04 | Phase 2 | Complete |
 | APP-05 | Phase 2 | Complete |
 | SETS-01 | Phase 2 | Complete |
-| SETS-02 | Phase 3 | Pending |
+| SETS-02 | Phase 3 | Complete |
 | SETS-03 | Phase 2 | Complete |
 | SETS-04 | Phase 5 | Pending |
 | SETS-05 | Phase 5 | Pending |
