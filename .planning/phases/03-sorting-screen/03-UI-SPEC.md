@@ -1,7 +1,8 @@
 ---
 phase: "03"
 slug: sorting-screen
-status: draft
+status: approved
+reviewed_at: "2026-11-29"
 shadcn_initialized: false
 preset: none
 created: "2026-11-29"
@@ -246,7 +247,7 @@ All strings exact. Sentence case, no exclamation marks, no emoji, never the word
 | + label | `Found one more <part name>, <colour name>` |
 | Count button label (D-03) | `Mark all <required> <part name>, <colour name> found`, with `accessibilityValue` text `<found> of <required> found`. When complete: disabled, label `<part name>, <colour name>, all <required> found` |
 | Placeholder image | the part number (text), no alt text; the image area is hidden from assistive tech because the meta line already carries the number |
-| Pile-done banner (D-15) | title `<Pile> done`; body `Everything in this pile is found. On to the next one.` |
+| Pile-done banner (D-15) | title `<Pile> done`; body `Everything in this pile is found. Tap Next for the next pile.` (user-approved 2026-11-29: the earlier "On to the next one." implied an automatic move, which D-15 rules out) |
 | Footer title | `<N> left in <pile>` (family name lower-cased, as in the mockup: `24 left in reds`); when the pile is done: `Nothing left in <pile>` |
 | Footer hint | `Missing parts go to your shopping list as you go` |
 | Next button states | `Next: <Pile>`; no other pile has parts left but this one does: `Last pile` (disabled); everything found: `All piles done` (disabled) |
@@ -385,9 +386,9 @@ Row, `alignItems: center`, `space.s` gaps: compact Back (44×44, margin-left −
 
 ## UI Considerations
 
-Hand-authored by the researcher against the closed state taxonomy (empty, loading, error, populated, partial, overflow, zero-one-many, long-text); the orchestrator's probe may replace these rows on a re-run. Copy for empty and error states lives in the Copywriting Contract and is referenced, not restated. Elements: S1 sorting grid, S2 pile rail and chips, S3 part tile, S4 stepper and count button, S5 Hide found switch, S6 footer Next button, S7 failure banner, S8 Recent changes sheet, S9 header, S10 Sets card state line, S11 part image.
+Hand-authored by the researcher against the closed state taxonomy (empty, loading, error, populated, partial, overflow, zero-one-many, long-text), then reconciled on 2026-11-29 against the `ui-consideration-probe` engine (55 applicable categories over S1–S11, 1 unclassified: S7, manually reviewed, its error and overflow rows already cover it). The 22 probe-raised rows the hand pass lacked were resolved with the user and appended below the original rows. Copy for empty and error states lives in the Copywriting Contract and is referenced, not restated. Elements: S1 sorting grid, S2 pile rail and chips, S3 part tile, S4 stepper and count button, S5 Hide found switch, S6 footer Next button, S7 failure banner, S8 Recent changes sheet, S9 header, S10 Sets card state line, S11 part image.
 
-Applicable state considerations resolved: 37 covered, 6 backstop, 2 unresolved.
+Applicable state considerations resolved: 57 covered, 8 backstop, 2 unresolved.
 
 | ID | Element | Category | Status | Resolution / Reason |
 |----|---------|----------|--------|---------------------|
@@ -436,6 +437,28 @@ Applicable state considerations resolved: 37 covered, 6 backstop, 2 unresolved.
 | S2 | Pile rail | partial | 🧪 backstop | Rotation and split view re-select the rail layout and the column count without losing the scroll position. Needs a check on the installed iPad |
 | S5 | Hide found | error | ⚠ unresolved — planner must treat as assumption | What happens when persisting the per-set `hideFound` fails. Assumption: the switch keeps the on-screen value for the session, no banner, error logged |
 | S10 | Sets card | partial | ⚠ unresolved — planner must treat as assumption | Per-family counts missing for a set added before this phase's schema version. Assumption: derive them once on first read, falling back to `Not started` / plain ring until derived |
+| S1 | Sorting grid | long-text | ✅ covered | Category heading rows wrap to 2 lines; tile text follows S3 |
+| S2 | Pile rail | loading | ✅ covered | The rail renders only after the set and its parts resolve (inherits S1 loading: Back and `bg` only) |
+| S2 | Pile rail | error | ✅ covered | A failed set read shows the S1 read-failure line and no rail |
+| S2 | Pile rail | empty | ✅ covered | A set with no parts shows the S1 empty message and no rail |
+| S3 | Part tile | loading | ✅ covered | No tile-level loading state; the image follows S11 and tiles mount only with loaded data (S1) |
+| S3 | Part tile | error | ✅ covered | No tile-level error state; write failures follow S4/S7, image failures follow S11 |
+| S3 | Part tile | empty | ✅ covered | A tile always represents one part row; a missing image follows S11 empty |
+| S3 | Part tile | populated | ✅ covered | Image area, part name, `<colour name> · <part number>` and the stepper, per the PartTile contract |
+| S3 | Part tile | zero-one-many | ✅ covered | Required 1 reads `0 / 1` · `1 to find`; a pile with one tile keeps its column width via spacers (S1) |
+| S4 | Stepper | loading | ✅ covered | No loading state by design: writes are optimistic and never block the control (D-01) |
+| S5 | Hide found | loading | ✅ covered | The stored value is read with the set (S1 loading); the switch never renders in an unknown state |
+| S5 | Hide found | long-text | ✅ covered | The fixed `Hide found` label wraps under large text scaling; the row stays at least 44 high and the track never shrinks |
+| S6 | Next button | loading | ✅ covered | No loading state: selecting the next pile is in-memory |
+| S6 | Next button | error | ✅ covered | Selecting a pile cannot fail on screen; a failed `currentPile` save follows the S5 assumption (session value kept, no banner, logged) |
+| S8 | Recent changes | zero-one-many | ✅ covered | One entry shows one row with no divider; the footnote follows it |
+| S9 | Header | loading | ✅ covered | Inherits S1 loading: only Back renders until the set resolves |
+| S9 | Header | error | ✅ covered | Inherits S1 error: Back plus the read-failure line |
+| S10 | Sets card | empty | ✅ covered | A set with no found parts shows `Not started` and a 0% ring |
+| S10 | Sets card | zero-one-many | ✅ covered | `Sorting <pile> · 1 left` for one part left; fewer than 3 unfinished families show only that many swatches |
+| S10 | Sets card | loading | 🧪 backstop | While per-family counts load, the card shows the plain ring and `Not started`, never a wrong state line. Needs a visual check on the Sets list with a large set |
+| S10 | Sets card | error | 🧪 backstop | A failed per-family count read falls back to the plain ring and `Not started`, with no error text on the card. Needs a check with a forced read failure |
+| S11 | Part image | populated | ✅ covered | The loaded image, `contain`, 4 px inset, centred in the 60 px area |
 
 <!-- Status vocabulary (locked by probe-core projectTruths):
      ✅ covered   → a plain truth string lifted into must_haves.truths
@@ -472,12 +495,12 @@ npm dependencies follow the project rule "ask before adding". This contract need
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: FLAG (bare `Undo` accepted by the user; pile-done copy fixed)
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: FLAG (user-approved DESIGN.md type-scale exception)
+- [x] Dimension 5 Spacing: FLAG (user-approved non-multiple-of-4 spacing exception)
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-11-29 (gsd-ui-checker, re-verification after revision 1; no BLOCK)
