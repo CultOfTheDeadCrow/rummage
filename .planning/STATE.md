@@ -2,16 +2,16 @@
 gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: Staging Deployment
-status: verifying
+status: executing
 stopped_at: Completed 04-06-PLAN.md
-last_updated: "2026-11-30T15:30:10.175Z"
+last_updated: "2026-11-30T17:34:00.307Z"
 last_activity: 2026-11-30
 last_activity_desc: Phase 04 execution started
-state_head: 3571b6837487356b787bfdf4fb0e36ab26fec1fc
+state_head: 57b9e13c8c30f930c72aef0551343ca87d43bf39
 progress:
   total_phases: 8
   completed_phases: 3
-  total_plans: 29
+  total_plans: 30
   completed_plans: 29
   percent: 38
 milestone: null
@@ -29,8 +29,8 @@ See: .planning/PROJECT.md (updated 2026-11-30)
 ## Current Position
 
 Phase: 04 (Staging Deployment) — EXECUTING
-Plan: 6 of 6 (04-01 to 04-05 complete; 04-06 next)
-Status: Phase complete — ready for verification
+Plan: 7 of 7
+Status: Executing Phase 04
 Last activity: 2026-11-30 — Phase 04 execution started
 
 Progress: [████░░░░░░] 38%
@@ -111,6 +111,7 @@ Recent decisions affecting current work:
 - [Phase 04]: 04-05: Traefik backend network set once via --providers.docker.network=hetzner-deployment_edge; services must not set traefik.docker.network
 - [Phase 04]: 04-06: DATA_RETENTION_MODE left unset (dry-run); Uptime Kuma monitors deferred by the user (DEPL-04 partial)
 - [Phase 04]: 04-06: production serves the staging tags via Promote (no rebuild), X-Robots-Tag noindex
+- [Phase 04]: 04-07: DATA_RETENTION_MODE set to apply on 2026-11-30 (user instruction during 04 UAT, confirmed by gh variable list at 17:04:25Z), superseding the 04-06 "left unset (dry-run)" entry; D-07 amended to keep the 2 newest data versions plus the four alias tags (G-04-2)
 
 ### Pending Todos
 
