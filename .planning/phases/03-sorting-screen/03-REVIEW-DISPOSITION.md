@@ -3,14 +3,6 @@ phase: 03
 review: 03-REVIEW.md
 titles: json
 findings:
-  - id: WR-01
-    severity: warning
-    disposition: fixed
-    title: "A late write result re-arms the move timer on a disposed store"
-  - id: WR-02
-    severity: warning
-    disposition: fixed
-    title: "A throw inside the load's success callback leaves the screen on \"loading\" forever"
   - id: IN-01
     severity: info
     disposition: open
@@ -27,6 +19,18 @@ findings:
     severity: info
     disposition: open
     title: "Over-long, badly wrapped doc comment"
+  - id: IN-07
+    severity: info
+    disposition: open
+    title: "Reviving a disposed store is a side effect of two unrelated setters"
+  - id: WR-01
+    severity: warning
+    disposition: fixed
+    title: "A late write result re-arms the move timer on a disposed store"
+  - id: WR-02
+    severity: warning
+    disposition: fixed
+    title: "A throw inside the load's success callback leaves the screen on \"loading\" forever"
   - id: CR-01
     severity: critical
     disposition: fixed
@@ -47,21 +51,22 @@ findings:
     severity: info
     disposition: deferred
     title: "Fixed sleeps and a brittle jest path mapping"
-open: 4
-total: 11
-recorded: 2026-11-29T20:57:22.325Z
+open: 5
+total: 12
+recorded: 2026-11-30T08:09:53.989Z
 ---
 
 # Phase 03: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | fixed | quick 261130-cg8 |
-| WR-02 | warning | fixed | quick 261130-cg8 |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
 | IN-04 | info | open | - |
+| IN-07 | info | open | - |
+| WR-01 | warning | fixed | quick 261130-cg8 (not in the current review) |
+| WR-02 | warning | fixed | quick 261130-cg8 (not in the current review) |
 | CR-01 | critical | fixed | 03-07 (not in the current review) |
 | WR-03 | warning | fixed | 03-08 (not in the current review) |
 | WR-04 | warning | fixed | 03-07 (not in the current review) |
