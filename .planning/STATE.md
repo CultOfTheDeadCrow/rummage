@@ -115,7 +115,9 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-None yet.
+- [2026-11-30] [ui] Part detail modal on card tap — [todo file](.planning/todos/pending/2026-11-30-part-detail-modal-on-card-tap.md)
+- [2026-11-30] [ui] Pile sort options (by parts left) — [todo file](.planning/todos/pending/2026-11-30-pile-sort-options-by-parts-left.md)
+- [2026-11-30] [ui] "Recent changes: undo is limited and missing from history" — [todo file](.planning/todos/pending/2026-11-30-recent-changes-undo-limited-and-missing-from-history.md)
 
 ### Blockers/Concerns
 
