@@ -67,9 +67,19 @@ jobs:
       - name: Fetch the dumps
         run: server/target/release/pipeline fetch --dir dumps
 
+      # Written to a file first, so a failing data-tag.sh fails the step (a pipe into tee would
+      # hide its exit status), and every output must be present before any later step uses it.
       - name: Data tag
         id: tag
-        run: sh deploy/data-tag.sh dumps | tee -a "$GITHUB_OUTPUT"
+        run: |
+          sh deploy/data-tag.sh dumps > "$RUNNER_TEMP/tag.out"
+          for key in data_version dumps_sha256 hash12 tag; do
+            if ! grep -q "^$key=." "$RUNNER_TEMP/tag.out"; then
+              echo "::error::data-tag.sh printed no $key"
+              exit 1
+            fi
+          done
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/tag.out"
 
       # A failed read counts as "staging serves nothing", so a first run publishes.
       - name: Gate
