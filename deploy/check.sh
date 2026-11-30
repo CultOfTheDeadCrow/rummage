@@ -276,6 +276,8 @@ if [ -n "$WEB" ]; then
     fetch "live img" "$WEB" /img/parts/elements/6593118.jpg
     expect_status "live img" 200
     expect_header "live img" content-type image/jpeg
+    expect_header "live img" content-security-policy sandbox
+    expect_header "live img" x-content-type-options nosniff
     _xc=$(header x-cache-status)
     [ -n "$_xc" ] || fail "live img" "no x-cache-status header"
     pass "live /img/parts/elements/6593118.jpg: 200 image/jpeg, x-cache-status $_xc"
