@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: Staging Deployment
 status: executing
-stopped_at: Completed 04-02-PLAN.md
-last_updated: "2026-11-30T10:48:58.844Z"
+stopped_at: Completed 04-05-PLAN.md
+last_updated: "2026-11-30T15:03:04.362Z"
 last_activity: 2026-11-30
 last_activity_desc: Phase 04 execution started
-state_head: 549f340c968cfd13ff6cf872a95179d7b3f33f20
+state_head: 3be65e533d37e46920b7ebbb101ee836d5f93fea
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 29
-  completed_plans: 25
+  completed_plans: 28
   percent: 38
 milestone: null
 ---
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-11-30)
 ## Current Position
 
 Phase: 04 (Staging Deployment) — EXECUTING
-Plan: 2 of 6
+Plan: 6 of 6 (04-01 to 04-05 complete; 04-06 next)
 Status: Ready to execute
 Last activity: 2026-11-30 — Phase 04 execution started
 
@@ -68,6 +68,7 @@ Progress: [████░░░░░░] 38%
 | Phase 02 P02 | 24 min | 3 tasks | 25 files |
 | Phase 02 P03 | 23 min | 3 tasks | 7 files |
 | Phase 04 P02 | n/a | 3 tasks | 8 files |
+| Phase 04 P05 | live session | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -105,6 +106,8 @@ Recent decisions affecting current work:
 - [Phase 02]: 02-07: COOP/COEP stay as optional hardening (not a storage requirement): Phase 4 keeps them on the host, Phase 5's service worker passes them through; drop COEP first if cross-origin images conflict
 - [Phase 04]: 04-02: Uptime Kuma monitors deferred to 04-06 (production does not answer until first Promote)
 - [Phase 04]: 04-02: compose/rummage.yml uses no YAML anchors so deploy.sh find_tag_var reads literal image lines; check-infra.py guards it
+- [Phase 04]: 04-05: sets whose inventory names an unknown part/colour or has a dangling minifig/sub-set are skipped with a warning in the build (supersedes Phase 1 A4 for the build)
+- [Phase 04]: 04-05: Traefik backend network set once via --providers.docker.network=hetzner-deployment_edge; services must not set traefik.docker.network
 
 ### Pending Todos
 
@@ -141,6 +144,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30T10:48:58.732Z
-Stopped at: Completed 04-02-PLAN.md
+Last session: 2026-11-30T15:03:04.238Z
+Stopped at: Completed 04-05-PLAN.md
 Resume file: None
