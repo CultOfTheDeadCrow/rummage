@@ -168,7 +168,10 @@ if [ "$WAIT" -gt 0 ]; then
     wait_for "$WEB" /build.txt "$BUILD_ID" 0 ||
       fail "web wait" "last value '$_last'"
   fi
-  # DATA-WAIT
+  if [ -n "$DATA" ] && [ -n "$DATA_TAG" ]; then
+    wait_for "$DATA" /data/build.txt "$DATA_TAG" 1 ||
+      fail "data wait" "last value '$_last'"
+  fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -274,6 +277,69 @@ if [ -n "$WEB" ]; then
   fi
 fi
 
-# DATA-CHECKS
+# ---------------------------------------------------------------------------
+# Data checks
+# ---------------------------------------------------------------------------
+if [ -n "$DATA" ]; then
+  fetch "data meta" "$DATA" /data/v1/meta.json
+  expect_status "data meta" 200
+  expect_header "data meta" content-type application/json
+  expect_header "data meta" cache-control max-age=300
+  if [ "$LIVE" = 1 ]; then expect_edge "data meta"; fi
+  pass "data meta.json: 200 json, max-age=300"
+
+  fetch "data families" "$DATA" /data/v1/families.json
+  expect_status "data families" 200
+  expect_header "data families" cache-control max-age=604800
+  pass "data families.json: 200, max-age=604800"
+
+  fetch "data categories" "$DATA" /data/v1/categories.json
+  expect_status "data categories" 200
+  expect_header "data categories" cache-control max-age=604800
+  pass "data categories.json: 200, max-age=604800"
+
+  fetch "data index" "$DATA" /data/v1/sets/index.json
+  expect_status "data index" 200
+  expect_header "data index" cache-control max-age=604800
+  cp "$TMP/b" "$TMP/index.json"
+  fetch "data index" "$DATA" /data/v1/sets/index.json -H 'Accept-Encoding: gzip'
+  expect_status "data index" 200
+  expect_header "data index" content-encoding gzip
+  pass "data sets/index.json: 200, max-age=604800, gzip"
+
+  SETNUM=$(grep -o '"setNum" *: *"[^"]*"' "$TMP/index.json" | head -n 1 | sed 's/.*: *"\([^"]*\)"/\1/')
+  [ -n "$SETNUM" ] || fail "data set" "no setNum value in sets/index.json"
+  fetch "data set" "$DATA" "/data/v1/sets/$SETNUM.json"
+  expect_status "data set" 200
+  expect_header "data set" cache-control max-age=604800
+  pass "data set $SETNUM: 200, max-age=604800"
+
+  fetch "data missing set" "$DATA" /data/v1/sets/NOPE-0.json
+  expect_status "data missing set" 404
+  expect_not_html "data missing set"
+  expect_header "data missing set" cache-control no-cache
+  if [ "$LIVE" = 1 ]; then expect_edge "data missing set"; fi
+  pass "data missing set: JSON 404, no-cache"
+
+  fetch "data build.txt" "$DATA" /data/build.txt
+  expect_status "data build.txt" 200
+  expect_header "data build.txt" cache-control no-cache
+  if [ -n "$DATA_TAG" ]; then
+    [ "$(head -n 1 "$TMP/b" | tr -d '\r')" = "$DATA_TAG" ] ||
+      fail "data build.txt" "first line is '$(head -n 1 "$TMP/b")', expected '$DATA_TAG'"
+  fi
+  pass "data build.txt: no-cache${DATA_TAG:+, equals $DATA_TAG}"
+
+  if [ "$LIVE" = 0 ]; then
+    fetch "data root" "$DATA" /
+    expect_status "data root" 404
+    expect_not_html "data root"
+    pass "data / is a JSON 404"
+  fi
+
+  if [ -n "$DATA_CONTAINER" ]; then
+    canary_check "canary data" "$DATA_CONTAINER" "$DATA" "GET /data/v1/meta.json" /data/v1/meta.json /data/v1/sets/NOPE-0.json
+  fi
+fi
 
 echo "rummage checks ok"
