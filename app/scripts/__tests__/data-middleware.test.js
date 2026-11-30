@@ -136,6 +136,12 @@ describe('dataDir', () => {
   it('rejects an unknown RUMMAGE_DATA and names the choices', () => {
     delete process.env.RUMMAGE_DATA_DIR;
     process.env.RUMMAGE_DATA = 'bogus';
-    expect(() => dataDir()).toThrow(/fixture, real, spike/);
+    expect(() => dataDir()).toThrow(/must be one of fixture, real \(got "bogus"\)/);
+  });
+
+  it('no longer accepts the removed spike choice', () => {
+    delete process.env.RUMMAGE_DATA_DIR;
+    process.env.RUMMAGE_DATA = 'spike';
+    expect(() => dataDir()).toThrow(/must be one of fixture, real \(got "spike"\)/);
   });
 });

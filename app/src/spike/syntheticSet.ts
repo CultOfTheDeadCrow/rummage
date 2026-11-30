@@ -1,9 +1,9 @@
 // Worst-case synthetic set for the storage spike (D-04): N distinct (partNum, colorId) rows drawn
 // from real parts. Pure and seeded, so the same inputs give byte-identical JSON.
 //
-// This file is also imported by Node (app/scripts/build-spike-data.mjs) through built-in type
-// stripping, so it uses erasable TypeScript only: no enums, namespaces or parameter properties,
-// `import type` for types, and no value imports.
+// This file is also importable by Node through built-in type stripping, so it uses erasable
+// TypeScript only: no enums, namespaces or parameter properties, `import type` for types, and no
+// value imports.
 import type { SetFile, SetFilePart } from '../data/types';
 
 export interface SyntheticOptions {

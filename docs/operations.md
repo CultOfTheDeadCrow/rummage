@@ -178,6 +178,9 @@ The first count must be 0 and the second at least 1.
   Rummage services, so this token can only ever deploy Rummage.
 - The `hetzner-deployment` Settings, Actions, Access grant that lets this repo use its reusable
   workflows is likewise a production dependency.
+- The spike teardown kept `INFRA_DISPATCH_TOKEN` and that access grant on purpose, because Deploy,
+  Nightly data and Promote all use them (D-14). Only the spike's own files, stack and DNS record
+  were removed.
 - GHCR package grants: `hetzner-deployment` has Read on `rummage-web` and `rummage-data`; both
   packages stay private.
 - `CultOfTheDeadCrow/rummage` has the Admin role on `rummage-data`, which retention needs.
