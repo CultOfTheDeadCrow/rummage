@@ -98,9 +98,28 @@ jobs:
             echo "publishing $TAG (staging serves: ${served:-nothing})"
           fi
 
+      # A set the dump cannot resolve is skipped with a warning (Rebrickable rewrites its files one
+      # at a time, so a fetch can catch two generations). The pipeline itself fails the build when
+      # more than DEFAULT_MAX_SKIPPED sets (50, server/pipeline/src/lib.rs) are skipped, before
+      # anything is swapped in. Within budget the skipped sets are listed here, so a defect that
+      # repeats every night is noticed. shell: bash gives pipefail, so a failed build fails the step
+      # even though its output goes through tee.
       - name: Build the data
+        id: build
         if: steps.gate.outputs.publish == 'true'
-        run: server/target/release/pipeline build --input dumps --output out/v1
+        shell: bash
+        run: |
+          server/target/release/pipeline build --input dumps --output out/v1 2>&1 | tee "$RUNNER_TEMP/build.log"
+          skipped=$(grep -c '^warning: skipped: ' "$RUNNER_TEMP/build.log" || true)
+          echo "skipped=$skipped" >> "$GITHUB_OUTPUT"
+          if [ "$skipped" -gt 0 ]; then
+            echo "::warning::$skipped set(s) were skipped because the dump was inconsistent for them; see the job summary"
+            {
+              echo "### Skipped sets ($skipped)"
+              echo "These sets are missing from tonight's data and return when the dump agrees with itself again."
+              grep '^warning: skipped: ' "$RUNNER_TEMP/build.log" | sed 's/^warning: skipped: /- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # Cheap guard against a truncated or broken dump that still passes validation.
       - name: Sanity floor
@@ -227,11 +246,13 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           PUBLISH: ${{ steps.gate.outputs.publish }}
+          SKIPPED: ${{ steps.build.outputs.skipped }}
           RETENTION: ${{ vars.DATA_RETENTION_MODE || 'dry-run' }}
         run: |
           {
             echo "## Nightly data"
             echo "- data tag: ${TAG:-unknown}"
             echo "- published: ${PUBLISH:-not decided}"
+            echo "- skipped sets: ${SKIPPED:-not built}"
             echo "- retention mode: $RETENTION"
           } >> "$GITHUB_STEP_SUMMARY"

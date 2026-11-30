@@ -24,6 +24,7 @@ fn build_into(input: &Path, out: &Path) {
         data_dir: None,
         data_version: None,
         generated_at: Some(GENERATED_AT.into()),
+        max_skipped: None,
     })
     .expect("fixture build must succeed");
 }

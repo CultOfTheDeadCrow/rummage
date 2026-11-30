@@ -8,6 +8,7 @@ use crate::BuildOptions;
 pub const USAGE: &str = "\
 Usage:
   pipeline build --input <dir> --output <dir> [--data-dir <dir>] [--data-version <YYYY-MM-DD>]
+                 [--max-skipped <N>]
   pipeline fetch --dir <dir> [--force]
   pipeline --help
 
@@ -17,6 +18,10 @@ build  reads the Rebrickable CSV files in <input> and writes the static JSON
 The data version (the date of the dumps) comes from --data-version, else from a
 DATA_VERSION file in <input> holding a YYYY-MM-DD date. With neither, the build
 fails before writing anything.
+
+A set whose inventory the dump cannot resolve (an unknown part or colour, a
+missing sub-inventory) is skipped with a warning. More than --max-skipped such
+sets (default 50) fails the build before anything is swapped in.
 
 fetch  downloads the nine Rebrickable dumps into <dir> (unpacked, with a
        DATA_VERSION file), swapping them in only when all are complete. It skips
@@ -63,7 +68,7 @@ fn parse_build(mut args: impl Iterator<Item = String>) -> Result<Command, String
         }
         let known = matches!(
             flag.as_str(),
-            "--input" | "--output" | "--data-dir" | "--data-version"
+            "--input" | "--output" | "--data-dir" | "--data-version" | "--max-skipped"
         );
         if !known {
             return Err(usage_error(&format!("unknown flag `{flag}`")));
@@ -81,6 +86,13 @@ fn parse_build(mut args: impl Iterator<Item = String>) -> Result<Command, String
                 have_output = true;
             }
             "--data-dir" => opts.data_dir = Some(PathBuf::from(value)),
+            "--max-skipped" => {
+                opts.max_skipped = Some(
+                    value
+                        .parse()
+                        .map_err(|_| usage_error("flag `--max-skipped` needs a whole number"))?,
+                );
+            }
             _ => opts.data_version = Some(value),
         }
     }
@@ -125,7 +137,7 @@ mod tests {
     #[test]
     fn full_build_line() {
         let cmd = parse(args(
-            "build --input in --output out --data-dir d --data-version 2026-11-28",
+            "build --input in --output out --data-dir d --data-version 2026-11-28 --max-skipped 3",
         ))
         .unwrap();
         let Command::Build(o) = cmd else {
@@ -135,6 +147,13 @@ mod tests {
         assert_eq!(o.output, PathBuf::from("out"));
         assert_eq!(o.data_dir, Some(PathBuf::from("d")));
         assert_eq!(o.data_version.as_deref(), Some("2026-11-28"));
+        assert_eq!(o.max_skipped, Some(3));
+    }
+
+    #[test]
+    fn max_skipped_must_be_a_number() {
+        let err = parse(args("build --input in --output out --max-skipped lots")).unwrap_err();
+        assert!(err.contains("--max-skipped"));
     }
 
     #[test]

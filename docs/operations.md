@@ -94,6 +94,15 @@ The gate: a hash of the dump CSVs plus the pipeline source, the pipeline data fi
 If staging already serves a tag ending in that hash and `force` is off, nothing is built or pushed.
 `force` publishes anyway.
 
+Skipped sets: Rebrickable rewrites its dump files one at a time, so a fetch can catch two
+generations, and an inventory can name a part, colour or sub-inventory the other files lack. The
+pipeline skips that set (and any parent set that contains it) with a warning instead of failing.
+The "Build the data" step counts the skips, prints a `::warning::`, lists the set numbers in the
+job summary under "Skipped sets", and the run summary shows the count. A set that is skipped every
+night points at a real upstream defect: look at the list. More than 50 skipped sets
+(`DEFAULT_MAX_SKIPPED` in `server/pipeline/src/lib.rs`, or `pipeline build --max-skipped N`) means
+the dump is broken, not mixed: the build fails before anything is written or pushed.
+
 A failed run leaves the old data live, because nothing is pushed or dispatched before every check
 has passed. The only report is GitHub's failed-run email, sent to whoever last edited the cron
 line (D-08). There is no heartbeat monitor on purpose. Editing the cron line in the GitHub editor
@@ -151,8 +160,8 @@ Do not set `DATA_RETENTION_MODE=apply` while the aliases are out of step.
 ## Retention and disk
 
 GHCR keeps the newest 7 `rummage-data` versions plus whatever is tagged `production`,
-`production-next`, `production-prev` or `staging` (D-07), through `deploy/ghcr-retention.sh`, which the nightly runs at its end. The repo variable
-`DATA_RETENTION_MODE` controls it:
+`production-next`, `production-prev` or `staging` (D-07), through `deploy/ghcr-retention.sh`, which
+the nightly runs at its end. The repo variable `DATA_RETENTION_MODE` controls it:
 
 - unset or `dry-run`: lists what would be deleted, deletes nothing. Read the "Retention" step
   output of the nightly run; the would-delete list must hold no version tagged `production`,

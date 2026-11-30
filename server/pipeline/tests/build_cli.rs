@@ -172,6 +172,107 @@ fn set_with_a_part_missing_from_parts_csv_is_skipped_not_fatal() {
     assert!(index.contains("\"1403-1\""), "{index}");
 }
 
+/// A copy of the fixture whose set 4186874-1 names a colour that colors.csv lacks.
+fn fixture_with_unknown_colour(root: &Path) -> std::path::PathBuf {
+    let input = root.join("in");
+    copy_fixture(&input);
+    let csv = input.join("inventory_parts.csv");
+    let mut rows = fs::read_to_string(&csv).unwrap();
+    rows.push_str("1907,2357,8888,1,False,\n");
+    fs::write(&csv, rows).unwrap();
+    input
+}
+
+#[test]
+fn set_with_a_colour_missing_from_colors_csv_is_skipped_and_counted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = fixture_with_unknown_colour(tmp.path());
+    let output = tmp.path().join("out/v1");
+
+    let out = build(&input, &output, &["--data-version", "2026-11-30"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("warning: skipped: set 4186874-1: colour 8888 is not in colors.csv"),
+        "{}",
+        stderr(&out)
+    );
+    // The parent 4535-1 holds 4186874-1 as a sub-set and is skipped with it.
+    assert!(
+        stderr(&out).contains("warning: skipped: set 4535-1: colour 8888 is not in colors.csv"),
+        "{}",
+        stderr(&out)
+    );
+    let report = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(report.contains("skipped sets: 2;"), "{report}");
+    let sets = names_in(&output.join("sets"));
+    for gone in ["4186874-1.json", "4535-1.json"] {
+        assert!(!sets.contains(&gone.to_string()), "{sets:?}");
+    }
+    assert!(sets.contains(&"1403-1.json".to_string()), "{sets:?}");
+}
+
+#[test]
+fn a_clean_build_reports_zero_skipped_sets() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    let out = build(
+        &input,
+        &tmp.path().join("out/v1"),
+        &["--data-version", "2026-11-30"],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let report = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(report.contains("skipped sets: 0;"), "{report}");
+}
+
+#[test]
+fn more_skipped_sets_than_the_budget_fail_the_build_and_keep_the_previous_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let clean = tmp.path().join("clean");
+    copy_fixture(&clean);
+    let output = tmp.path().join("out/v1");
+    let first = build(&clean, &output, &["--data-version", "2026-11-29"]);
+    assert!(first.status.success(), "{}", stderr(&first));
+    let before = snapshot(&output);
+
+    // Two sets are skipped here: a budget of 1 refuses, a budget of 2 accepts.
+    let broken = fixture_with_unknown_colour(&tmp.path().join("broken"));
+    let out = build(
+        &broken,
+        &output,
+        &["--data-version", "2026-11-30", "--max-skipped", "1"],
+    );
+    assert!(!out.status.success(), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("2 sets were skipped")
+            && stderr(&out).contains("more than the allowed 1"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(snapshot(&output), before);
+
+    let ok = build(
+        &broken,
+        &output,
+        &["--data-version", "2026-11-30", "--max-skipped", "2"],
+    );
+    assert!(ok.status.success(), "{}", stderr(&ok));
+}
+
+#[test]
+fn a_non_numeric_skip_budget_is_a_usage_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    let out = build(
+        &input,
+        &tmp.path().join("out/v1"),
+        &["--max-skipped", "lots"],
+    );
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+}
+
 #[test]
 fn set_whose_minifig_has_no_inventory_is_skipped_not_fatal() {
     // Seen live (2026-11-30): Build-a-Mini-2022 named fig-018331, whose inventory

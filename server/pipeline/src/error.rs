@@ -72,6 +72,10 @@ pub enum PipelineError {
     UnknownCategory { part_num: String, category_id: u32 },
     #[error("set {set}: its inventory refers to `{missing}`, which has no inventory")]
     DanglingInventory { set: String, missing: String },
+    #[error(
+        "{skipped} sets were skipped because the dump is inconsistent for them, more than the allowed {max} (--max-skipped); nothing was written"
+    )]
+    TooManySkipped { skipped: usize, max: usize },
     #[error("set {set}: inventory cycle ({path})")]
     InventoryCycle { set: String, path: String },
     #[error("set {set}: a part quantity is too large (overflows 32 bits)")]

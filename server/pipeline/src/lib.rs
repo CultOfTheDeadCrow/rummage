@@ -24,6 +24,13 @@ use std::path::PathBuf;
 
 pub use error::PipelineError;
 
+/// How many sets one build may skip (an unknown part or colour, or a dangling inventory) before it
+/// fails instead of publishing. A mid-regeneration dump costs a handful of sets once; a skip count
+/// beyond this means the dump is broken, not mixed. Two root causes can take a parent set along with
+/// each sub-set, so the budget is a few times the number of defects seen live (2026-11-30: 2).
+/// Override with `--max-skipped`.
+pub const DEFAULT_MAX_SKIPPED: usize = 50;
+
 #[derive(Debug, Default)]
 pub struct BuildOptions {
     pub input: PathBuf,
@@ -33,6 +40,8 @@ pub struct BuildOptions {
     pub data_version: Option<String>,
     /// RFC 3339 UTC timestamp for `meta.json`; the clock is read only when absent.
     pub generated_at: Option<String>,
+    /// Most sets a build may skip; `None` means [`DEFAULT_MAX_SKIPPED`].
+    pub max_skipped: Option<usize>,
 }
 
 #[derive(Debug)]
@@ -41,6 +50,8 @@ pub struct BuildReport {
     pub bytes_written: u64,
     pub warnings: Vec<String>,
     pub listed_sets: usize,
+    /// Sets left out because the dump was inconsistent for them (each has a warning).
+    pub skipped_sets: usize,
     pub index_bytes: u64,
     /// The biggest set file: set number and size in bytes.
     pub largest_set: Option<(String, u64)>,
@@ -50,8 +61,12 @@ impl fmt::Display for BuildReport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "wrote {} files ({} bytes); listed sets: {}; sets/index.json: {} bytes",
-            self.files_written, self.bytes_written, self.listed_sets, self.index_bytes
+            "wrote {} files ({} bytes); listed sets: {}; skipped sets: {}; sets/index.json: {} bytes",
+            self.files_written,
+            self.bytes_written,
+            self.listed_sets,
+            self.skipped_sets,
+            self.index_bytes
         )?;
         match &self.largest_set {
             Some((set, bytes)) => write!(f, "; largest set file: {set} ({bytes} bytes)"),
@@ -224,6 +239,7 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
     };
     let mut files_written = 3usize;
     let mut index: Vec<output::IndexEntry> = Vec::new();
+    let mut skipped_sets = 0usize;
     let mut largest_set: Option<(String, u64)> = None;
     for i in &listed {
         let set = &tables.sets[*i];
@@ -248,6 +264,7 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
                 | PipelineError::DanglingInventory { .. }),
             ) => {
                 warnings.push(format!("skipped: {err}"));
+                skipped_sets += 1;
                 continue;
             }
             Err(err) => return Err(err),
@@ -268,6 +285,14 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
             img_url: file.img_url,
         });
     }
+    // Checked before anything is swapped in, so a broken dump leaves the previous output alone.
+    let max_skipped = opts.max_skipped.unwrap_or(DEFAULT_MAX_SKIPPED);
+    if skipped_sets > max_skipped {
+        return Err(PipelineError::TooManySkipped {
+            skipped: skipped_sets,
+            max: max_skipped,
+        });
+    }
     index.sort_by(|a, b| (Reverse(a.year), &a.set_num).cmp(&(Reverse(b.year), &b.set_num)));
     let index_bytes = output::write_json(tmp.path(), "sets/index.json", &index)?;
     bytes_written += index_bytes;
@@ -280,6 +305,7 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
         bytes_written,
         warnings,
         listed_sets: index.len(),
+        skipped_sets,
         index_bytes,
         largest_set,
     })
