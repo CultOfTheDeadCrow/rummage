@@ -4,10 +4,10 @@ current_phase: 03
 current_phase_name: Sorting Screen
 status: executing
 stopped_at: Phase 3 UI-SPEC approved
-last_updated: "2026-11-29T18:04:45.796Z"
+last_updated: "2026-11-30T08:07:21.503Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 03 execution started
-state_head: af48301c4a6b9ee8ef842f2ceb6387b81969249a
+state_head: cbbcf04cb68b78128cb63a167cef27d2158c012f
 progress:
   total_phases: 8
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-28)
 Phase: 03 (Sorting Screen) — EXECUTING
 Plan: 7 of 10
 Status: Executing Phase 03
-Last activity: 2026-11-29 — Phase 03 execution started
+Last activity: 2026-11-30 - Completed quick task 261130-cg8: Fix Phase 03 review warnings WR-01 and WR-02
 
 Progress: [███░░░░░░░] 25%
 
@@ -124,6 +124,7 @@ Open questions that need the user:
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261129-e6j | Spike page Back control and Settings Rebrickable footnote (UI review blockers) | 2026-11-29 | 9ee8783 | [261129-e6j-fix-spike-back-control-and-settings-rebr](./quick/261129-e6j-fix-spike-back-control-and-settings-rebr/) |
+| 261130-cg8 | Fix Phase 03 review warnings WR-01 (disposed store move timer) and WR-02 (useSortingSet stuck loading) | 2026-11-30 | cbbcf04 | [261130-cg8-fix-phase-03-review-warnings-wr-01-dispo](./quick/261130-cg8-fix-phase-03-review-warnings-wr-01-dispo/) |
 
 ## Deferred Items
 
