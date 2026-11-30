@@ -81,7 +81,6 @@ def check_service(cfg, env, img):
     mw = f"traefik.http.middlewares.{name}-headers.headers"
     expect = {
         "traefik.enable": "true",
-        "traefik.docker.network": "edge",
         f"traefik.http.services.{name}.loadbalancer.server.port": "80",
         f"{r}.rule": rule,
         f"{r}.priority": prio,
@@ -170,6 +169,19 @@ def main(argv):
             for img in IMGS:
                 check_service(cfg, env, img)
         check("rummage" in (cfg.get("networks") or {}), "top-level network rummage missing")
+        # Compose prefixes network names, so the backend network is named once, on
+        # Traefik, with the prefix; any per-service traefik.docker.network label would
+        # override it and (when it misses) make Traefik fall back to a random network.
+        traefik_cmd = (cfg.get("services") or {}).get("traefik", {}).get("command") or []
+        check(
+            "--providers.docker.network=hetzner-deployment_edge" in traefik_cmd,
+            "compose/edge.yml: traefik needs --providers.docker.network=hetzner-deployment_edge",
+        )
+        for svc_name, svc in (cfg.get("services") or {}).items():
+            check(
+                "traefik.docker.network" not in labels_of(svc),
+                f"{svc_name}: remove the traefik.docker.network label (Traefik's provider flag names the network)",
+            )
         for env in ENVS:
             check(f"rummage_img_cache_{env}" in (cfg.get("volumes") or {}), f"top-level volume rummage_img_cache_{env} missing")
 
