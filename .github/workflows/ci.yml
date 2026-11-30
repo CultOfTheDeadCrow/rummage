@@ -3,19 +3,22 @@
 # The images job runs the deploy script tests and builds, runs and checks both container images.
 name: CI
 
-# Push runs are for main only. Branches get their run from the pull request,
-# so a pull request branch is not built twice.
+# Main gets its CI through Deploy, which calls this file as a reusable workflow, once per
+# push, and the deploy waits for it. Pull request branches get it from the pull request,
+# so no branch is built twice.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 # Nothing in CI writes to the repository.
 permissions:
   contents: read
 
 # A newer push to the same pull request replaces the run in progress. Runs on
-# main are never cancelled, so every commit on main keeps its result.
+# main are never cancelled, so every commit on main keeps its result. When Deploy calls
+# this file, github.workflow is the caller's name (Deploy), so this group differs from the caller's
+# deploy-staging group and cannot deadlock against it, and github.event_name is the caller's
+# push, so the run on main is never cancelled.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
