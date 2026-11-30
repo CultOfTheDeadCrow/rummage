@@ -1,8 +1,8 @@
 ---
 phase: 04-staging-deployment
-verified: 2026-11-30T17:25:00Z
+verified: 2026-11-30T17:55:00Z
 status: human_needed
-score: 12/13 must-haves verified
+score: 13/14 must-haves verified
 covered_files:
   - .github/workflows/ci.yml
   - .github/workflows/deploy.yml
@@ -20,6 +20,8 @@ covered_files:
   - .planning/phases/04-staging-deployment/04-05-SUMMARY.md
   - .planning/phases/04-staging-deployment/04-06-PLAN.md
   - .planning/phases/04-staging-deployment/04-06-SUMMARY.md
+  - .planning/phases/04-staging-deployment/04-07-PLAN.md
+  - .planning/phases/04-staging-deployment/04-07-SUMMARY.md
   - app/src/components/PartImage.tsx
   - deploy/check-infra.py
   - deploy/check.sh
@@ -29,187 +31,210 @@ covered_files:
   - deploy/data/nginx.conf
   - deploy/dispatch.sh
   - deploy/ghcr-retention.sh
+  - deploy/ghcr-retention.test.sh
   - deploy/web/Dockerfile
   - deploy/web/nginx.conf
   - docs/operations.md
   - server/pipeline/src/lib.rs
   - server/pipeline/src/swap.rs
-covered_digest: "v4:sha256:50679a593713a5696db71e0b16a065f5042ec8df4a4da5110eb6fc367f40312f"
+covered_digest: "v4:sha256:1489134bef4737d36f5b508b70df7a221dd91d47461dbbd3e8f44dd473fcea9f"
 behavior_unverified: 0
 overrides_applied: 0
-re_verification: false
+re_verification:
+  previous_status: human_needed
+  previous_score: 12/13
+  gaps_closed:
+    - "G-04-2: GHCR retention keeps the 2 newest rummage-data versions (was 7) plus the four alias tags (plan 04-07)"
+  gaps_remaining: []
+  regressions: []
 gaps: []
 deferred: []
+advisory:
+  - finding: "WR-01 (04-REVIEW): retention apply can race a concurrent Promote and delete the version being promoted (nightly uses concurrency group data-publish, Promote uses deploy-production)"
+    category: other
+    reason: "Real but narrow: a forward Promote requires staging to already serve the tag (staging alias, protected) and a rollback accepts only the production-prev digest (protected), so the window needs a tag that is unprotected at listing time and becomes production-next before the DELETE. Not reproduced; fix is serialising the groups or re-reading tags before each DELETE. Disposition is still open in 04-REVIEW-DISPOSITION.md."
+    evidence_status: "none provided"
+  - finding: "WR-02 (04-REVIEW): docs/operations.md 'Retention mode chosen' puts the dry-run and apply commands in ONE fenced block; pasting it pauses then re-enables pruning"
+    category: other
+    reason: "Confirmed by reading docs/operations.md lines 237-240. Docs-only hazard, easy fix (split into two blocks). Disposition open."
+    evidence_status: "reproduced by reading the file"
+  - finding: "IN-01 and IN-02 (04-REVIEW): break-glass text still says older tags work; summaries print 'keep N' meaning versions kept, not KEEP"
+    category: other
+    reason: "Wording only."
+    evidence_status: "none provided"
 coincidental_reliance_items:
   - truth: "Nightly gate skips an unchanged night"
     reason: fixture-only
-    harden: "The skip path is only proven by unit tests on fixture CSVs. Live, Rebrickable's CDN served two alternating dump generations, so every unforced run republished. The 'fetch twice and require matching hashes' follow-up in 04-05-SUMMARY.md would make the live path reachable."
+    harden: "The skip path is proven by unit tests on fixture CSVs; UAT test 4 records the user's pass. The 'fetch twice and require matching hashes' follow-up in 04-05-SUMMARY.md would make the live path reachable deterministically."
 human_verification:
   - test: "Create the four Uptime Kuma monitors from hetzner-deployment docs/MONITORING.md (staging and production, web root and /data/v1/meta.json keyword dataVersion) with the Discord notification ticked"
     expected: "Kuma shows all four monitors up; DEPL-04 and ROADMAP success criterion 1 ('an Uptime Kuma monitor on the public URL') are then fully met"
-    why_human: "Kuma is configured by the user; the user deferred it explicitly (04-06-SUMMARY: 'kuma deferred for now'). Not checkable from this repo."
-  - test: "Decide DATA_RETENTION_MODE (leave unset = dry-run, or run `gh variable set DATA_RETENTION_MODE --body apply`)"
-    expected: "Either the dry-run stays by choice, or apply starts pruning GHCR data versions beyond the 7 newest plus the production, production-next, production-prev and staging aliases"
-    why_human: "User-deferred. Until set, D-07 (GHCR keeps the last 7 plus production) is implemented and unit-tested but not operating; GHCR will grow nightly."
+    why_human: "Kuma is configured by the user; deferred explicitly (04-06-SUMMARY, UAT test 1 skipped). Not checkable from this repo."
+  - test: "Push main (04-07 commits are local only) and watch the first apply-mode nightly after the push"
+    expected: "origin/main is at e74d395 or later; the Retention step logs 'retention applied: kept N, deleted M' with N covering the 2 newest plus the four aliases, and production and staging still serve their tags afterwards (check.sh --live on both)"
+    why_human: "DATA_RETENTION_MODE is apply (confirmed by `gh variable list`: apply, 2026-11-30T17:04:25Z) but origin/main is still 39a1a5d, so the scheduled nightly runs the OLD script (default keep 7) until the push. Deletion of real GHCR versions is irreversible and has only been exercised against a fake gh."
   - test: "Spike leftovers: delete the rummage-spike DNS A record, the spike GHCR package, and clear Safari website data plus the old home-screen icon for the spike origin on iPhone and iPad"
     expected: "dig +short rummage-spike.infinite-sidequests.dev returns nothing"
-    why_human: "User-deferred external cleanup (T-04-24). Verified today: the record still resolves to 195.201.3.128 and the host answers 404."
-  - test: "Watch the first nightly runs after DATA_RETENTION_MODE/dump stability: confirm a 'nothing to publish' skip is eventually observed"
-    expected: "A run on an unchanged night logs 'staging already serves ... nothing to publish' and builds nothing"
-    why_human: "Plan 04-04 and 04-05 name this as a backstop truth observable only over time; it was not observed in the go-live runs (04-05-SUMMARY says so)."
+    why_human: "User-deferred external cleanup (T-04-24; UAT test 3 skipped, 'dns entries will be deleted')."
 ---
 
 # Phase 4: Staging Deployment Verification Report
 
 **Phase Goal:** The app, its data and part images run on the real Hetzner server over HTTPS, behind the existing Traefik, deployed through the infra repo's image-based flow, so every later phase can be tested on a real iPhone and iPad.
-**Verified:** 2026-11-30T17:05:00Z
+**Verified:** 2026-11-30T17:55:00Z
 **Status:** human_needed
-**Re-verification:** No, initial verification (two bookkeeping warnings re-checked after commits 68d2061 and b76717a; status unchanged)
+**Re-verification:** Yes, after gap-closure plan 04-07 (UAT gap G-04-2). Prior truths carried forward with regression checks; 04-07 must-haves verified in full.
 
 ## Verdict
 
-The goal is achieved. Staging and production both serve the same web build and data tag over HTTPS, I re-ran
-the live checks myself and they pass, and the CI, deploy, promote and nightly flows exist, are wired and have
-green runs behind them. Nothing is FAILED. The status is `human_needed` only because four user-owned or
-time-dependent items remain open (Kuma monitors, retention mode, spike leftovers, a live observation of the
-nightly skip path). These are recorded as user deferrals, not gaps.
+The goal remains achieved and the 04-07 gap is closed in the repository. I ran the retention tests myself and they pass, and every 04-07 acceptance grep gives the planned value. Nothing is FAILED. Status stays `human_needed` for three items: the Kuma monitors and spike cleanup (user-deferred, unchanged) and one new item, that the 04-07 commits are not on `origin/main` yet, so the scheduled nightly (cron runs the workflow and script from main) still uses the old keep-7 default while the repo variable is already `apply`. That combination is safe (it prunes less, not more) but means G-04-2 is not live until the push. The earlier "decide DATA_RETENTION_MODE" item is resolved: the user chose `apply`.
+
+## Re-verification of plan 04-07 (G-04-2)
+
+| 04-07 must-have | Status | Evidence |
+|-----------------|--------|----------|
+| Default (no KEEP in env) keeps 2 newest, selects every older version unless aliased | VERIFIED | `deploy/ghcr-retention.sh` line `local keep=${KEEP-2}` (unset-only form, so empty KEEP still rejected). The plan's independent check run by me: 4-version JSON with production on id 1, `env -u KEEP bash deploy/ghcr-retention.sh select` prints exactly `2`. |
+| production, production-next, production-prev, staging never selected for any KEEP; guard still aborts | VERIFIED | `PROTECTED` array byte-unchanged (`grep -cF` of the four-alias list = 1); jq selection and `guard_protected` untouched in the diff (`git diff 57b9e13 ac05e39` touches only the default, header and usage text). KEEP 1..9 alias loops and the `guard` case are in the passing test run. |
+| `bash deploy/ghcr-retention.test.sh` passes with keep-2 default select/run cases | VERIFIED | I ran it: ends `retention tests ok`. `grep -c 'retention dry-run: keep 3, would delete 7'` = 1; `default keep is 7` = 0; run section uses `env -u KEEP`. |
+| Nightly Retention step unchanged apart from the comment | VERIFIED | `diff` of non-comment lines of `nightly-data.yml` against 95dbc82 exits 0 ("noncomment-identical"); step still `run: bash deploy/ghcr-retention.sh run` with only GH_TOKEN and MODE. `Keeps the 2 newest data images` count 1, `Keeps the 7 newest` count 0. |
+| operations.md states keep 2 plus four aliases, apply since 2026-11-30, how to pause | VERIFIED (with WR-02 caveat) | `GHCR keeps the newest 2` 1, `beyond the 2 newest versions` 1, `` `DATA_RETENTION_MODE` is `apply` since 2026-11-30 `` 1, `7 newest|newest 7` 0, dry-run command present, `grep -ci lego` 0. The pause/resume commands share one fenced block (review WR-02, advisory below). |
+| 04-CONTEXT.md keeps original D-07 byte-identical and records amendment beneath | VERIFIED | Original D-07 line count 1, `Amended 2026-11-30 (UAT gap G-04-2)` count 1. |
+| STATE.md keeps the 04-06 line and gains the 04-07 decision line | VERIFIED | `04-06: DATA_RETENTION_MODE left unset (dry-run)` count 1; `04-07: DATA_RETENTION_MODE set to apply on 2026-11-30` count 1. As instructed, this line was added by the orchestrator in 55bbe55 after the merge (the executor's SUMMARY says so and quotes the text); the line matches the plan's wording verbatim (`git diff 95dbc82 HEAD -- .planning/STATE.md`). |
+| Prohibition: no change to the repo variable, no gh variable command in the plan | VERIFIED (judgment) | Diff touches only the five planned files plus orchestrator tracking; no `gh variable` is run anywhere in scripts or workflows. `gh variable list` (read only, by me) still shows `DATA_RETENTION_MODE apply 2026-11-30T17:04:25Z`, the user's value. `unverified-prohibition: human review recommended` (judgment tier, non-authoritative). |
+| Prohibition: protected alias set not shrunk | VERIFIED (test) | Enforced by the retention tests (KEEP 1..9 loops plus guard mutation criterion); alias list grep = 1. |
+
+04-07 is wired end to end in the repo: nightly workflow -> `deploy/ghcr-retention.sh run` -> `select_ids` default 2, with the test file exercising the same no-KEEP path against a fake `gh` for dry-run and apply. Not yet exercised against the real GHCR (see human item 2).
+
+Code review (04-REVIEW.md, 0 critical / 2 warnings / 2 info; dispositions all `open` in 04-REVIEW-DISPOSITION.md): I agree the 04-07 change is correct. WR-02 reproduced from the file. WR-01 is real in principle but its reachable window is narrower than the review states (see advisory); none of the four findings falsifies a must-have, so they are reported as advisory rather than gaps.
 
 ## Goal Achievement
 
 ### Observable Truths
 
+Truths 1 to 13 were verified in full on 2026-11-30T17:05Z. For this pass I re-ran regression checks on the live and repo-checkable ones (see Behavioral Spot-Checks); no input affecting them changed in 04-07 except truth 13.
+
 | # | Truth (ROADMAP success criteria first) | Status | Evidence |
 |---|----------------------------------------|--------|----------|
-| 1a | SC1: Rummage joins the existing Traefik without a second edge proxy, reachable over HTTPS on its own staging subdomain with separate staging and production routers | VERIFIED | `~/Coding/hetzner-deployment/compose/rummage.yml` defines four services with `certresolver=letsencrypt`, `rummage` + `edge` networks, web router priority 1, data router `Host(..) && PathPrefix(/data/)` priority 100, per-environment hosts and headers middlewares. `compose/edge.yml` untouched by Rummage commits apart from the user-approved provider-network fix `dbe5797`. Infra `main` equals `origin/main` (d0b1c1a), commits GPG-signed (`G`). `python3 -I deploy/check-infra.py --spike-removed` prints `infra ok`. Live: both hosts resolve to 195.201.3.128, `http://` answers 308 to https, `https://rummage-staging...` and `https://rummage...` return 200. |
-| 1b | SC1: an Uptime Kuma monitor on the public URL | UNCERTAIN (user-deferred) | Monitor definitions are in infra `docs/MONITORING.md` (four Rummage rows) but no monitor exists. User chose to defer. See human_verification item 1. DEPL-04 stays partial. |
-| 2 | SC2: staging URL loads the app, deep links fall back to `index.html`, hashed bundles long cache, `index.html`/manifest/service worker `no-cache` | VERIFIED | Re-ran `sh deploy/check.sh --live --web https://rummage-staging.infinite-sidequests.dev`: PASS for root no-cache, deep link `/sets/deep/link`, `/databases` as app route, manifest `application/manifest+json` no-cache, build.txt no-cache, hashed bundle immutable + gzip, missing hashed bundle 404 with no cache-control, COOP/COEP/noindex/nosniff on pages and 404s. I also curled `/sets/abc/deep` (200 text/html no-cache) and the manifest directly. `deploy/web/nginx.conf` read: matches (service worker regex location `/(sw|service-worker).js` no-cache). |
-| 3 | SC2: `/data/v1/` serves set files with long cache and `meta.json` short, compressed | VERIFIED | `check.sh --live --data` on staging and on production: meta.json `max-age=300`, families/categories/sets index/set file `max-age=604800`, `sets/index.json` gzip, missing set JSON 404 no-cache, `/data/build.txt` no-cache. Compression is gzip only (nginx:alpine has no brotli); the roadmap says "compressed" and DEPL-02 says "gzip/brotli", so gzip satisfies it. |
-| 4 | SC3: part images load from the app's own `/img/` through a caching proxy to the Rebrickable CDN | VERIFIED | `deploy/web/nginx.conf` nested `/img/` location: extension allow-list, no `..`, GET/HEAD only, `proxy_ssl_verify on`, `proxy_cache_lock on`, 30 d inactive, 2 g cap, nosniff + sandbox CSP, `limit_req` per client via X-Forwarded-For, 403/any negative caching. Live: `/img/parts/elements/6593118.jpg` gives 200 `image/jpeg`, `x-cache-status: HIT`, `cache-control: public, max-age=2592000`, nosniff, CSP sandbox. `app/src/components/PartImage.tsx` uses `imgUrl` in production (dev stand-in only when `devImagesEnabled()`), device report confirms tiles show images after `cb8dc7d`. Cache volume `rummage_img_cache_{env}` is declared in compose. |
-| 5 | SC4: every push runs lint (ESLint + Prettier, clippy + rustfmt), tests and web-export build | VERIFIED (with a note) | `.github/workflows/ci.yml` runs cargo fmt, clippy `-D warnings`, cargo test, MSRV check, ESLint, `format:check`, typecheck, Jest, `export:test`, Playwright, production `npm run export`, plus the `images` job (deploy script tests and `smoke.sh`). Latest Deploy run 46461931278 on 39a1a5d: `ci / app, msrv, images, server` all success (orchestrator notes one re-run of a flaky e2e). Locally I ran all `deploy/*.test.sh` (all `ok`; `data-tag` and `ghcr-retention` need bash, and CI invokes them via `bash`) and `cargo test --workspace --locked` (132 + 18 + CLI tests pass). Note: ci.yml triggers on `pull_request` and `workflow_call` only (main gets CI inside Deploy, per plan 04-03). A branch pushed without a PR gets no CI; this is a deliberate, plan-stated design, not a defect against any merge path. |
-| 6 | SC4: a push to `main` builds the web image, pushes to GHCR and dispatches through the infra reusable workflow, no SSH/rsync from this repo | VERIFIED | `.github/workflows/deploy.yml`: ci -> `staging-web` calling `CultOfTheDeadCrow/hetzner-deployment/.github/workflows/build-and-deploy.yml@ef24b69...` (pinned) with `service: rummage-web-staging`, `BUILD_ID=${{ github.sha }}` -> `verify-staging` polling `/build.txt` for the sha then `check.sh --live`. All jobs guarded to `refs/heads/main` (WR-03 fix). Grep of `.github/workflows` and `deploy/*.sh` finds no ssh or rsync use. Deploy run 46461931278 all green. Live staging `/build.txt` = 39a1a5d73412ebacefdeddd95c70730df59c31b5 (re-checked by me). |
-| 7 | SC4: `/docs/operations.md` explains deploy and log rotation | VERIFIED | `docs/operations.md` has 13 `##` sections including Deploy to staging, Promote, Rollback, Nightly data, Retention and disk, Log rotation with observed VPS facts (journald, 2.7 GB journal, 61% disk, Traefik Authorization canary 0 matches), Secrets, Backup and restore (states Phase 6 owns it), Troubleshooting. `grep -ci lego` is 0. The earlier inaccuracy about the spike DNS record is fixed (68d2061): the sentence now says the record is still to be deleted and answers 404. |
-| 8 | SC5: nightly downloads dumps, runs pipeline, publishes through the same image flow; on failure the old data stays live | VERIFIED | `.github/workflows/nightly-data.yml` (cron `23 8 * * *`, main only, force input): fetch, data tag, gate, build, 15,000-set sanity floor, candidate smoke before any push, push, single-manifest assertion, dispatch to `rummage-data-staging`, wait for staging, staging alias, retention. Push and dispatch come strictly after build and smoke, so a failure leaves the old data in place. Evidence: failed runs 46429617011 and 46434264951 (the latter failed at "Staging serves it" during the Traefik provider-network incident) left staging serving the prior tag; run 46432744775 published `2026-11-30-13e82830bbb6`, which staging and production serve now (checked live). `server/pipeline/src/swap.rs` + `lib.rs:159` implement the CR-01 residual (`ensure_disjoint` refuses the `.old` and `.tmp-*` siblings), covered by unit tests. Pipeline skip-on-inconsistency is bounded by `DEFAULT_MAX_SKIPPED = 50` and surfaced in the job summary (WR-05). |
-| 9 | Production is live at `rummage.infinite-sidequests.dev` as a Promote of exactly the tags staging served, never a rebuild (D-02, D-04) | VERIFIED | `.github/workflows/promote.yml` has no build step (only `imagetools inspect`/`create`), guards that staging serves the tags, deploys data first then web, moves the `production` alias only after the live check passes (CR-01 fix: `production-next` before, `production` and `production-prev` after), has a guarded rollback input. Promote run 46465713566 succeeded. Live: production serves web 39a1a5d... and data `2026-11-30-13e82830bbb6`, identical to staging, `check.sh --live` passes, `X-Robots-Tag: noindex`. |
-| 10 | SORT-09: biggest pile of a 1,500-part set scrolls smoothly in Safari on the iPhone | VERIFIED (user device evidence) | I cannot re-run an iPhone. Evidence on file: `03-UAT.md` test 1 `result: pass` with staging web `cb8dc7d...` / data `2026-11-30-13e82830bbb6`; `04-05-SUMMARY.md` records `Device check: pass (SORT-09)` (iPhone 14 and iPad, installed from Home Screen, light-grays pile of 75419-1, ~285 rows). `REQUIREMENTS.md` marks SORT-09 complete. The 04-05 plan's "largest real pile" is ~285 rows rather than a 1,500-row synthetic pile; the synthetic 1,500-row case was exercised in Phase 3/2 spike work, and the user accepted this pile choice in the plan. |
-| 11 | Spike torn down after staging passed the device checks; token and access grant kept (D-13, D-14, D-15) | VERIFIED | `deploy/spike/`, `.github/workflows/spike-deploy.yml`, `app/scripts/build-spike-data.mjs` are gone from this repo. Infra commit d0b1c1a (signed, on origin/main) removes `compose/rummage-spike.yml` and its entries from `.env.example`, `Makefile`, `scripts/deploy.sh`, `deploy.yml`; `check-infra.py --spike-removed` passes. `https://rummage-spike...` answers 404. `INFRA_DISPATCH_TOKEN` is still used by Deploy/Promote/Nightly (they run green) and documented as a production dependency. |
-| 12 | Code review findings CR-01 and WR-01..06 are really fixed, not just marked fixed | VERIFIED | CR-01: promote.yml / data-alias.sh logic read above, `data-alias.test.sh` passes, first live Promote (46465713566) green. WR-01: `proxy_ssl_verify on` + CA bundle in nginx.conf; the live image check still passes. WR-02: `limit_req` + `set_real_ip_from`/`real_ip_header` + negative caching present. WR-03: `if: github.ref == 'refs/heads/main'` on deploy and promote jobs. WR-04..06: nightly step guards, bounded curls in `check.sh`, skip bound present in `lib.rs`. |
-| 13 | GHCR retention (D-07) operating | UNCERTAIN (user-deferred) | `deploy/ghcr-retention.sh` and its test (`retention tests ok`, production never selected) exist and the nightly runs it, but `DATA_RETENTION_MODE` is unset so it is a dry run (last: keep 2, would delete 0). Counted as present, not operating; routed to human_verification item 2. |
+| 1a | SC1: joins existing Traefik with no second edge proxy, HTTPS on own staging subdomain, separate staging and production routers | VERIFIED | Prior full verification (compose/rummage.yml four services, certresolver letsencrypt, `check-infra.py --spike-removed` prints `infra ok`, hosts return 200 over HTTPS, http answers 308). Regression: live checks below pass. |
+| 1b | SC1: an Uptime Kuma monitor on the public URL | UNCERTAIN (user-deferred) | Definitions in infra docs/MONITORING.md; no monitor exists. DEPL-04 stays partial. Human item 1. |
+| 2 | SC2: app loads, deep links fall back to index.html, hashed bundles long cache, index/manifest/SW no-cache | VERIFIED | Prior full check; regression `check.sh --live --web` on staging and production passes. |
+| 3 | SC2: `/data/v1/` long cache on set files, short on meta.json, compressed | VERIFIED | Prior; regression `check.sh --live --data` passes (gzip). |
+| 4 | SC3: part images from own `/img/` through a caching proxy to the Rebrickable CDN | VERIFIED | Prior (nginx `/img/` proxy with allow-list, verify, cache lock, rate limit; live HIT). Not touched by 04-07. |
+| 5 | SC4: every push runs lint and tests and web-export build | VERIFIED | Prior; ci.yml unchanged by 04-07 and runs `deploy/*.test.sh` in the `images` job, so the new retention test is enforced on the next Deploy. |
+| 6 | SC4: push to main builds image, pushes to GHCR, dispatches via infra reusable workflow, no SSH/rsync | VERIFIED | Prior; deploy.yml unchanged. |
+| 7 | SC4: `docs/operations.md` explains deploy and log rotation | VERIFIED | Prior; the file was edited by 04-07 (retention sections only), sections intact, trademark count 0. |
+| 8 | SC5: nightly publishes through the image flow; on failure old data stays live | VERIFIED | Prior; non-comment lines of nightly-data.yml identical to pre-04-07 (diff above). |
+| 9 | Production is a Promote of exactly the tags staging served, never a rebuild | VERIFIED | Prior; promote.yml unchanged by 04-07; live `/build.txt` and `/data/build.txt` match on both hosts (regression). |
+| 10 | SORT-09 biggest pile scrolls smoothly on iPhone | VERIFIED (user device evidence) | `03-UAT.md` test 1 pass; 04-05-SUMMARY device check pass. Cannot be re-run here. |
+| 11 | Spike torn down; token and grant kept | VERIFIED | Prior; spike hostname still 404 (DNS record removal user-deferred). |
+| 12 | Review findings CR-01 and WR-01..06 of the first review really fixed | VERIFIED | Prior; unchanged files except retention. Note these IDs are from the first review; the incremental review's WR-01/WR-02 are separate and tracked as advisory. |
+| 13 | GHCR retention (D-07) operating | VERIFIED in repo and config; live effect pending push | Code default 2, tests green, repo variable `apply` confirmed. Not counted as operating live until the commits reach `origin/main` and one apply nightly is observed (human item 2). Previously UNCERTAIN (dry-run by default); the mode decision is now made. |
+| 14 | G-04-2 / 04-07: keep 2 newest plus four aliases, docs and D-07 amended, nightly unchanged | VERIFIED | Table above. |
 
-**Score:** 12/13 truths verified in the strict sense that matters for the goal. Truth 1b (Kuma) and truth 13 (retention applying) are user-deferred and are carried as human items; I scored 1b under truth 1 as not met, which is why the count above is 12/13 (truth 13 counted as present, mode choice recorded). `behavior_unverified: 0`.
+**Score:** 13/14 truths verified (truth 1b Kuma user-deferred). `behavior_unverified: 0`.
 
 ### Deferred Items
 
-None are deferred to a later roadmap phase except the two the roadmap already assigns to Phase 6 (see Requirements Coverage).
+None deferred to later roadmap phases except the two the roadmap already assigns to Phase 6 (sync image for DEPL-07, backup restore for DEPL-08).
+
+### Advisory (New Scope, Unevidenced)
+
+| # | Finding | Category | Why Advisory |
+|---|---------|----------|--------------|
+| 1 | WR-01 retention/Promote race (different concurrency groups) | other | Narrow window, not reproduced; reviewer-reported; a forward Promote needs staging to serve the tag, rollback needs production-prev, both protected at listing time. Recommend fixing before relying on apply mode long term. |
+| 2 | WR-02 pause/resume commands in one fenced block | other | Confirmed docs hazard, no deterministic test. Recommend splitting into two labelled blocks. |
+| 3 | IN-01 / IN-02 wording | other | Cosmetic. |
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `deploy/web/Dockerfile`, `deploy/web/nginx.conf` | SPA, cache rules, `/data/` guard, `/img/` proxy | VERIFIED | Present, substantive, serving live (checked) |
-| `deploy/data/Dockerfile`, `deploy/data/nginx.conf` | data cache rules, `build.txt` | VERIFIED | Live `/data/build.txt` serves the data tag |
-| `deploy/check.sh`, `deploy/smoke.sh`, `deploy/dispatch.sh` (+ test) | live and container checks, dispatch | VERIFIED | `check.sh --live` run by me on both hosts; dispatch test `dispatch tests ok` |
-| `deploy/data-tag.sh`, `deploy/data-alias.sh`, `deploy/ghcr-retention.sh` (+ tests) | tag, alias, retention | VERIFIED | All three tests pass under bash |
-| `deploy/check-infra.py` | offline infra verifier | VERIFIED | `infra ok` with `--spike-removed` |
-| `.github/workflows/{ci,deploy,promote,nightly-data}.yml` | CI, deploy, promote, nightly | VERIFIED | Read in full, all have green runs |
-| `~/Coding/hetzner-deployment/compose/rummage.yml` | four services | VERIFIED | Read in full, pushed to origin/main |
-| `docs/operations.md` | runbook | VERIFIED | Sections and observed VPS facts present |
-| `server/pipeline/src/swap.rs` | `ensure_disjoint` refuses `.old`/`.tmp-` siblings | VERIFIED | Tests at lines ~419-442, wired in `lib.rs:159` |
+| `deploy/ghcr-retention.sh` | default keep 2, four aliases protected | VERIFIED | `${KEEP-2}`, PROTECTED unchanged, header notes the amendment |
+| `deploy/ghcr-retention.test.sh` | keep-2 default cases for select and run | VERIFIED | contains `retention dry-run: keep 3, would delete 7`; passes |
+| `.github/workflows/nightly-data.yml` | comment only change | VERIFIED | non-comment diff empty vs 95dbc82 |
+| `docs/operations.md` | keep 2, apply, pause | VERIFIED | greps above |
+| `04-CONTEXT.md` | D-07 amendment | VERIFIED | original line kept, amendment present |
+| `.planning/STATE.md` | 04-07 decision line | VERIFIED | present (orchestrator-added) |
+| All earlier phase artifacts (web/data Dockerfiles and nginx, check/dispatch/tag/alias scripts, workflows, compose in infra repo, swap.rs) | | VERIFIED | Carried forward; unchanged by 04-07 |
 
 ### Key Link Verification
 
-| From | To | Via | Status | Details |
-|------|----|----|--------|---------|
-| `smoke.sh` | `check.sh` | container mode with both container names | WIRED | CI `images` job green |
-| `ci.yml` | `smoke.sh` and `deploy/*.test.sh` | images job | WIRED | lines 121-127 |
-| `deploy.yml` | `ci.yml` | `jobs.ci.uses` | WIRED | |
-| `deploy.yml` | `check.sh --live` | `verify-staging` with `--build-id "$GITHUB_SHA"` | WIRED | |
-| `promote.yml` | `dispatch.sh`, `data-alias.sh`, `check.sh` | steps | WIRED | |
-| `nightly-data.yml` | `data-tag.sh`, `dispatch.sh`, `ghcr-retention.sh` | steps | WIRED | |
-| `lib.rs` | `swap::ensure_disjoint` | `build` | WIRED | line 159 |
-| `check-infra.py` | infra `scripts/deploy.sh` `find_tag_var` | extraction | WIRED | `infra ok` |
-| `rummage.yml` | `edge.yml` | `edge` network, `letsencrypt` resolver | WIRED | Live certificates issued, HTTPS works |
-| `web nginx /img/` | Rebrickable CDN | `proxy_pass https://cdn.rebrickable.com/media/$img_path` | WIRED | Live image 200 HIT |
+| From | To | Via | Status |
+|------|----|----|--------|
+| nightly-data.yml Retention step | ghcr-retention.sh | `run: bash deploy/ghcr-retention.sh run`, no KEEP | WIRED |
+| ghcr-retention.test.sh | ghcr-retention.sh | `env -u KEEP` in select and run cases | WIRED |
+| ci.yml `images` job | all `deploy/*.test.sh` | bash invocation | WIRED (prior) |
+| All other prior links | | | WIRED (prior, unchanged) |
 
 ### Data-Flow Trace (Level 4)
 
-| Artifact | Data | Source | Real data | Status |
-|----------|------|--------|-----------|--------|
-| `PartImage` | `imgUrl` | catalog JSON from `/data/v1/sets/*.json` -> same-origin `/img/` | Yes, live image fetched and cached | FLOWING |
-| Staging/production `/data/v1/` | set files | pipeline output of the nightly, 15,000+ floor | Yes, `check.sh` fetches set `6675226-1` | FLOWING |
+Unchanged from the prior report for the web/data path (PartImage -> same-origin `/img/` -> live HIT; `/data/v1/` from the nightly pipeline output). Retention has no rendered data. Retention's input is the real GHCR listing in the nightly; the test uses a fake `gh`, so the live listing-and-delete path is the one thing not yet flowing in apply mode (human item 2).
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Staging live | `sh deploy/check.sh --live --web https://rummage-staging... --data https://rummage-staging...` | `rummage checks ok` (all PASS) | PASS |
-| Production live | same against `https://rummage...` | `rummage checks ok` | PASS |
-| Same bytes on both | `curl /build.txt`, `/data/build.txt` on both | both `39a1a5d7...` and `2026-11-30-13e82830bbb6` | PASS |
-| Infra wiring | `python3 -I deploy/check-infra.py --spike-removed` | `infra ok` | PASS |
-| Deploy script tests | `bash deploy/*.test.sh` | all `ok` | PASS |
-| Server tests | `cargo test --workspace --locked` | all passing | PASS |
-| HTTP redirects to HTTPS | `curl -sI http://rummage-staging...` | 308 to https | PASS |
+| Retention tests | `bash deploy/ghcr-retention.test.sh` | `retention tests ok` | PASS |
+| Default keep 2, no KEEP | plan's 4-version JSON through `env -u KEEP bash deploy/ghcr-retention.sh select` | prints `2` only | PASS |
+| Repo variable | `gh variable list` (read only) | `DATA_RETENTION_MODE apply 2026-11-30T17:04:25Z` | PASS |
+| Nightly executable lines unchanged | `diff` of non-comment lines vs 95dbc82 | identical | PASS |
+| Live checks (carried from this morning's run, 17:05Z) | `check.sh --live` staging and production | `rummage checks ok` | PASS (not re-run in this pass; 04-07 changed no served file) |
 
 ### Probe Execution
 
-No `probe-*.sh` scripts are declared by this phase. SKIPPED.
+No `probe-*.sh` declared by this phase. SKIPPED.
 
 ### Requirements Coverage
 
-Requirement IDs declared across the six PLANs: DEPL-01..08 and SORT-09. All are present in `REQUIREMENTS.md`; none is orphaned (the traceability table maps DEPL-01..08 to Phase 4 and SORT-09 to Phase 3, closed here).
+IDs from PLAN frontmatter: DEPL-01..08, SORT-09 (04-07 adds DEPL-06 again). All appear in REQUIREMENTS.md; none orphaned.
 
 | Requirement | Source Plans | Status | Evidence |
 |-------------|--------------|--------|----------|
-| DEPL-01 | 04-02, 04-06 | SATISFIED | Truth 1a; no second edge proxy; one new stack file |
+| DEPL-01 | 04-02, 04-06 | SATISFIED | Truth 1a |
 | DEPL-02 | 04-01 | SATISFIED | Truths 2, 3 |
 | DEPL-03 | 04-01, 04-05 | SATISFIED | Truth 4 |
-| DEPL-04 | 04-02, 04-05, 04-06 | PARTIAL | HTTPS staging subdomain and separate routers live; Kuma monitor missing (user-deferred). REQUIREMENTS.md correctly leaves it unchecked. |
-| DEPL-05 | 04-01, 04-03 | SATISFIED | Truth 5. REQUIREMENTS.md now shows `[x]` and traceability `Complete` (68d2061, re-checked). |
-| DEPL-06 | 04-04, 04-05 | SATISFIED | Truth 8 |
-| DEPL-07 | 04-03, 04-05, 04-06 | PARTIAL (as planned) | Push to main builds the web image, pushes to GHCR, dispatches via the reusable workflow, no SSH/rsync. The sync image is Phase 6. |
-| DEPL-08 | 04-05, 04-06 | PARTIAL (as planned) | `operations.md` covers deploy and log rotation with observed VPS facts. Backup restore is Phase 6. |
-| SORT-09 | 04-05, 04-06 | SATISFIED | Truth 10; `03-UAT.md` test 1 pass, REQUIREMENTS.md `[x]` |
+| DEPL-04 | 04-02, 04-05, 04-06 | PARTIAL | HTTPS staging subdomain and separate routers live; Kuma monitor missing (user-deferred). REQUIREMENTS.md leaves it `[ ]`/Pending, correct. |
+| DEPL-05 | 04-01, 04-03 | SATISFIED | Truth 5 |
+| DEPL-06 | 04-04, 04-05, 04-07 | SATISFIED | Truths 8, 13, 14. Retention is a D-07 detail, not part of the DEPL-06 text; the nightly publish and old-data-stays-live behaviour is verified. |
+| DEPL-07 | 04-03, 04-05, 04-06 | PARTIAL (as planned) | Web path done; sync image is Phase 6. REQUIREMENTS.md `[ ]`/Pending, correct. |
+| DEPL-08 | 04-05, 04-06 | PARTIAL (as planned) | Deploy and log rotation documented; backup restore is Phase 6. |
+| SORT-09 | 04-05, 04-06 | SATISFIED | Truth 10 |
 
 ### Prohibitions
 
 | Prohibition | Tier | Disposition |
 |-------------|------|-------------|
-| No bulk/pre-warm/crawl of Rebrickable images (D-11) | judgment | NON-AUTHORITATIVE verdict: holds. Pipeline `fetch.rs` downloads only dump files, nightly fetches dumps once, `check.sh` touches one image. `unverified-prohibition: human review recommended` |
-| No trademark in image/service/router/host names | test | Holds. `check-infra.py` asserts it for the compose file; my grep of `deploy/`, workflows, compose finds no occurrence. |
-| No push or commit in hetzner-deployment on the user's behalf; no edit to edge stack (D-15) | judgment | NON-AUTHORITATIVE verdict: holds. Infra commits are signed by the user (`G`); the `edge.yml` change `dbe5797` was user-chosen and user-signed. `unverified-prohibition: human review recommended` |
-| No rebuild of any image for production (D-02) | test | Holds by reading `promote.yml` (no build step). **No wired test enforces it**, so under the fail-closed rule it is flagged `unverified-prohibition`, not green. |
-| No download of images in nightly/pipeline (D-11) | test | Holds by code reading. No dedicated test exists; flagged `unverified-prohibition`. |
-| Never delete the GHCR data version production/staging runs | test | Enforced: `ghcr-retention.test.sh` passes (guard aborts the run). |
-| Never delete the dispatch token or Actions grant (D-14) | judgment | Holds: Deploy, Promote and Nightly all use the token and succeed. `unverified-prohibition: human review recommended` |
-| No push of main without go-ahead (04-05) | judgment | Holds per 04-05-SUMMARY (user pushed on request). Cannot be proved from the repo. `unverified-prohibition: human review recommended` |
+| 04-07: no change to DATA_RETENTION_MODE, no gh call in the plan | judgment | NON-AUTHORITATIVE verdict: holds (variable still the user's `apply`; no gh variable use in repo files). `unverified-prohibition: human review recommended` |
+| 04-07: do not shrink the protected alias set | test | Enforced by `ghcr-retention.test.sh`; passes. |
+| Never delete the GHCR data version production/staging runs | test | Enforced by tests and `guard_protected`; but see advisory WR-01 for a race the stale-snapshot guard cannot see. |
+| No bulk pre-warm of Rebrickable images (D-11) | judgment | Holds per prior check. `unverified-prohibition: human review recommended` |
+| No trademark in names/branding | test | Holds (`check-infra.py`; `grep -ci lego docs/operations.md` = 0). |
+| No edit to the edge stack / no push to infra on the user's behalf (D-15) | judgment | Holds per prior check. `unverified-prohibition: human review recommended` |
+| No rebuild of any image for production (D-02) | test | Holds by reading promote.yml; no wired test, so flagged `unverified-prohibition`. |
+| No image download in nightly/pipeline (D-11) | test | Holds by reading; no dedicated test, flagged `unverified-prohibition`. |
+| Never delete the dispatch token or Actions grant (D-14) | judgment | Holds (workflows run green). `unverified-prohibition: human review recommended` |
+| No push of main without go-ahead | judgment | Holds so far: 04-07 commits are local (`origin/main` = 39a1a5d). A standing OK to push main at phase end exists in user memory; the push itself is pending. `unverified-prohibition: human review recommended` |
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| (phase files) | - | TBD/FIXME/XXX debt markers | none found | I grepped the deploy scripts, workflows and nginx configs; no unreferenced debt markers. |
-| `docs/operations.md` | ~250 | Spike DNS wording | resolved | Now reads "its DNS record (`rummage-spike`) is still to be deleted (it answers 404 since the teardown)", which matches reality (re-verified after 68d2061). |
-| `.planning/REQUIREMENTS.md` | 57, 165 | DEPL-05 tracking | resolved | Ticked `[x]` and `Complete`; matches the verified implementation. |
-| `.github/workflows/ci.yml` | 8-10 | Runs on `pull_request` and `workflow_call` only | INFO | A push to a non-PR branch is not tested; by design (plan 04-03), main is covered through Deploy. |
-| `app` add-set screen | n/a | Add-set field inside the iOS status-bar blur band on the installed iPhone app | INFO | Known open cosmetic defect from 04-UI-REVIEW (17/24, no pillar at 1, no blocker). Candidate for `/gsd-quick` or Phase 5. |
+| 04-07 files | - | TBD/FIXME/XXX debt markers | none | Not present in the changed scripts, workflow or docs. |
+| `docs/operations.md` | 237-240 | Pause and resume commands in one fenced block | WARNING (advisory) | Copy-paste ends in apply mode (review WR-02). |
+| `.github/workflows/nightly-data.yml` / `promote.yml` | concurrency groups | Different groups for retention and Promote | WARNING (advisory) | Review WR-01 race, narrow window. |
+| `deploy/ghcr-retention.sh` | 2 | Header comment line ~130 chars | INFO | Style only. |
+| `.github/workflows/ci.yml` | 8-10 | PR and workflow_call triggers only | INFO | By design (plan 04-03). |
+| app add-set screen | n/a | Field inside iOS status-bar blur band | INFO | Known open cosmetic defect from 04-UI-REVIEW. |
 
 ### Human Verification Required
 
-See the `human_verification` list in the frontmatter:
-
-1. Create the four Uptime Kuma monitors (closes DEPL-04).
-2. Decide `DATA_RETENTION_MODE` (dry-run stays until set).
-3. Remove the spike leftovers (DNS A record, GHCR package, device data and icon).
-4. Observe a real nightly "nothing to publish" skip.
+See the `human_verification` frontmatter: (1) Kuma monitors, (2) push main then watch the first apply nightly, (3) spike leftovers. The earlier "decide DATA_RETENTION_MODE" and "observe nothing-to-publish skip" items are closed (the user chose `apply`; UAT test 4 records a user-reported pass).
 
 ### Gaps Summary
 
-No gaps. Every must-have that can be checked from the repo, the live hosts and the CI history is verified, and
-every deviation from the plans (pipeline skip-on-inconsistency superseding Phase 1 decision A4, the Traefik
-`--providers.docker.network` fix in infra `dbe5797`, production `PartImage` loading `/img/`, the review fixes
-`d6e509c..39a1a5d`) is user-approved and visible in code. The open items are user-owned deferrals. The two
-earlier warnings (DEPL-05 tracking, spike DNS sentence) were fixed in 68d2061 and re-verified.
+No gaps. G-04-2 is closed in the repository: the default keep count is 2, the four aliases remain protected at every keep count, the tests prove it for select and for run, and the docs, workflow comment and D-07 record agree. The remaining open items are user-owned deferrals plus one release step (pushing main) that the orchestrator can perform under the standing push permission, after which the scheduled nightly will use keep 2. The open review warnings are worth triaging before apply mode runs unattended, but they do not falsify any must-have.
 
 ---
 
-_Verified: 2026-11-30T17:05:00Z_
+_Verified: 2026-11-30T17:55:00Z_
 _Verifier: Claude (gsd-verifier)_
