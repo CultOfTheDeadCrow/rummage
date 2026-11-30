@@ -58,7 +58,11 @@ export interface SortingStore {
   /** Applies every pending move at once, without the fade. */
   flushPending(): void;
   setReducedMotion(on: boolean): void;
-  /** Cancels the timers. The store stays usable. */
+  /**
+   * Cancels the timers. A late write result (settle, revert) no longer starts one. The store stays
+   * usable: setActivePile() or setReducedMotion() make it live again, and the screen calls both on
+   * every mount, which covers the StrictMode remount.
+   */
   dispose(): void;
 }
 
@@ -102,6 +106,9 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
   const leaving = new Set<string>();
   let activePile: string | null = null;
   let reducedMotion = false;
+  // Set by dispose() so a write still in flight cannot arm a timer on a store whose visit has ended;
+  // setActivePile() and setReducedMotion() clear it.
+  let disposed = false;
   let moveTimer: ReturnType<typeof setTimeout> | null = null;
   let fadeTimer: ReturnType<typeof setTimeout> | null = null;
   let structure = 0;
@@ -221,8 +228,10 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
 
   // A background write result (settle, revert) may leave a part waiting to move. It starts the pause
   // when none is running, but never postpones one the user's taps scheduled. A part that becomes
-  // pending during a fade joins the flush at the end of that fade without a fade of its own.
+  // pending during a fade joins the flush at the end of that fade without a fade of its own. A
+  // disposed store arms nothing.
   function startMoveTimerIfIdle(key: string): void {
+    if (disposed) return;
     if (entry(key).part.familyId !== activePile) return;
     if (pending.size === 0 || moveTimer !== null || fadeTimer !== null) return;
     armMoveTimer();
@@ -323,6 +332,8 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
     },
 
     setActivePile(familyId) {
+      // Before the same-pile early return: the StrictMode remount calls this with the same pile.
+      disposed = false;
       if (familyId === activePile) return;
       flush();
       activePile = familyId;
@@ -346,10 +357,12 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
     flushPending: flush,
 
     setReducedMotion(on) {
+      disposed = false;
       reducedMotion = on;
     },
 
     dispose() {
+      disposed = true;
       stopLeaving();
       clearTimers();
     },
