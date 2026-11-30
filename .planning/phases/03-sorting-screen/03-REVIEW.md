@@ -1,132 +1,77 @@
 ---
 phase: 03-sorting-screen
-reviewed: 2026-11-29T21:30:00Z
+reviewed: 2026-11-30T12:00:00Z
 depth: standard
-files_reviewed: 21
+files_reviewed: 4
 files_reviewed_list:
-  - app/e2e/catalog-stall.spec.ts
-  - app/e2e/save-failure.spec.ts
-  - app/e2e/stepper-fit.spec.ts
-  - app/src/app/set/[setNum].tsx
-  - app/src/catalog/__tests__/catalog.test.ts
-  - app/src/catalog/fetchJson.ts
-  - app/src/catalog/loadCatalog.ts
-  - app/src/components/FooterBar.tsx
-  - app/src/components/SortingGrid.tsx
-  - app/src/components/Stepper.tsx
-  - app/src/components/__tests__/gridLayout.test.tsx
-  - app/src/components/__tests__/stepper.test.tsx
-  - app/src/sorting/__tests__/flatten.test.ts
-  - app/src/sorting/__tests__/scrollRetry.test.ts
-  - app/src/sorting/__tests__/store.test.ts
-  - app/src/sorting/__tests__/useSortingSet.test.tsx
-  - app/src/sorting/flatten.ts
-  - app/src/sorting/scrollRetry.ts
   - app/src/sorting/store.ts
   - app/src/sorting/useSortingSet.ts
-  - app/src/sorting/writeQueue.ts
+  - app/src/sorting/__tests__/store.test.ts
+  - app/src/sorting/__tests__/useSortingSet.test.tsx
 findings:
   critical: 0
-  warning: 2
-  info: 4
-  total: 6
+  warning: 0
+  info: 5
+  total: 5
   necessity: 2
 status: issues_found
 ---
 
 # Phase 3: Code Review Report
 
-**Reviewed:** 2026-11-29T21:30:00Z
-**Depth:** standard (incremental re-review of the 03-07..03-10 gap-closure changes)
-**Files Reviewed:** 21
+**Reviewed:** 2026-11-30T12:00:00Z
+**Depth:** standard (incremental re-review of quick task 261130-cg8, diff `9667f92..HEAD`)
+**Files Reviewed:** 4
 **Status:** issues_found
 
 ## Summary
 
-I re-reviewed the diff `98da672..HEAD` and traced each previous fix through the code. The full jest suite
-(20 suites, 459 tests), `eslint src e2e` and `tsc --noEmit` all pass. The e2e specs were read, not run.
+I reviewed the diff `9667f92..HEAD` for the four files and traced both fixes through the callers. `jest src/sorting`
+(7 suites, 165 tests), `eslint src/sorting` and `tsc --noEmit` all pass. The necessity reference
+(`necessity-review.md`) was not loaded for this incremental pass. The only necessity findings are IN-01 and IN-02,
+carried forward unchanged from the previous review.
 
-Confirmed fixed, with no regression found:
+**WR-01 (late write result re-arms the move timer on a disposed store): resolved.**
 
-- **CR-01 (write queue).** `writeQueue.ts` now keeps one `Entry` per failed change. A replay removes only its
-  own entry on success and keeps it on failure. A fresh stored write removes only the same key's entries that are
-  not being replayed. A second `retry()` skips entries already `replaying`. `failures()` returns a snapshot that
-  is replaced only when the list changes, so `useSyncExternalStore` stays stable. I walked through these cases
-  and found no loss: a failure followed by drops, a replay that fails again, a new write in flight during
-  a replay, and a retry that finds nothing left to do.
-- **WR-01 (catalog stall).** `fetchJson` races the download against a deadline and aborts the request on
-  timeout. The late rejection of the aborted `download` is handled by `Promise.race`, so there is no unhandled
-  rejection. The timer is always cleared in `finally`.
-- **WR-02 (pending part with no timer).** `startMoveTimerIfIdle` arms the pause only when none is running,
-  so it never postpones one that the user's taps started. `place()` now also clears `leaving` for a key that stops
-  waiting.
-- **WR-03 (safe-area padding).** `gridSidePadding` is the single source of the padding that is applied in
-  the grid, the banner and the footer, and it is the same amount `contentWidthFor` subtracts. `space.xxl` is 16, so
-  the arithmetic matches the old hard-coded 16.
-- **WR-04 (store built in a memo).** `createSorting` now runs once per load inside the effect, and `base` is a
-  pure mapping. `progress` was added to the effect deps. `RepositoriesProvider` hands out a stable object, so
-  the extra dependency does not cause reloads.
-- **IN-04 (scroll retry).** `createScrollRetry` clamps the index to the row count, retries once per
-  `reset()`, and does nothing for an empty list. `reset()` runs before each anchor restore.
-- **Stepper (Deviation 6).** The stacked layout keeps 44 px targets, the labels, and the `aria-*` attributes.
-  Neither the count nor the status line is ellipsised.
+- `startMoveTimerIfIdle` returns at once when `disposed` is set (`store.ts:233-234`), and `dispose()` sets it
+  (`store.ts:365`). Both callers of `startMoveTimerIfIdle`, `settle` and `revert`, are covered. These are the only
+  background paths that can arm a timer; I found no other.
+- The StrictMode remount stays safe. `SortingScreen` (`app/src/app/set/[setNum].tsx:117-126`) runs
+  `setReducedMotion` and `setActivePile` in effects declared before the dispose effect. On a StrictMode remount
+  React runs all cleanups, then all effects again in order, so both calls clear the flag after the dispose. The
+  flag is cleared before the same-pile early return in `setActivePile` (`store.ts:336`), which is the case the
+  remount hits. `useSortingSet`'s own dispose effect does not re-run on that remount. It depends on `loadedSorting`
+  and its cleanup runs once per load or on unmount, so it does not undo the revive.
+- The tap path (`step`, `fill`, `undo`) calling `restartMoveTimer` without a `disposed` check is intentional and
+  correct. A tap only comes from a mounted screen, and a mounted screen has already cleared the flag. Gating it
+  would only risk dropping a user's move timer, and the count is applied regardless. Counts are never gated:
+  `settle` and `revert` still update `stored` and `shown` on a disposed store, so no count is lost.
+- The tests cover the regression. "A late settle after dispose" and "a late revert after dispose" both leave `pending`
+  non-empty with `moveTimer` null at the time of the late call, so before the fix `armMoveTimer()` would run and
+  `jest.getTimerCount()` would be non-zero. They assert no timer, no structure change, and no leaving state. The two
+  revive tests (`setReducedMotion`, and `setActivePile` with the same pile) pin the StrictMode contract. Their
+  comment says honestly that they also pass before the fix.
 
-No critical issues. The remaining findings are lifecycle and robustness gaps introduced or left open by the
-new code.
+**WR-02 (a throw in the load's success callback leaves the screen on "loading" forever): resolved.**
 
-## Warnings
+- The chain is now `Promise.all(...).then(success).catch(failure)` (`useSortingSet.ts:64-97`). A rejected read
+  and a throw from `createSorting` both reach the single `failed` handler. `readHideFound` has its own catch that
+  returns `false`, so it cannot reject into this chain. The `cancelled` guards are kept in both stages, so a
+  superseded load sets no state.
+- The test "a throw while building the sorting shows failed, not loading forever" injects the throw through
+  the `createSorting` spy with `mockImplementationOnce`, waits for `status: 'failed'` and checks the warning
+  text. Before the fix the throw was an unhandled rejection with no state change, so the test would fail by
+  time-out. The single-use mock is consumed by the one load in the non-strict tree, and it is the last test in the
+  file, so it does not leak into others.
 
-### WR-01: A late write result re-arms the move timer on a disposed store
-
-**File:** `app/src/sorting/store.ts:225-229` (called from `settle` at 311-316 and `revert` at 318-323; contract at `store.ts:61`)
-**Issue:** `dispose()` is documented as "Cancels the timers", and it is called when the screen unmounts or a
-different set loads. The write queue is not disposed with it, so writes still in flight finish afterwards.
-`settle`/`revert` now call `startMoveTimerIfIdle`. After `dispose()` clears the timers, `activePile` is still set
-and `pending` may still be non-empty (for example after a failed write in the open pile). The guard
-`pending.size === 0 || moveTimer !== null || fadeTimer !== null` then passes and `armMoveTimer()` starts a fresh
-1,000 ms timer plus a 150 ms fade on a store nobody uses. Before 03-07 nothing could arm a timer from a
-background result, so this is new. The effect is a leaked timer that touches a dead store. It also keeps
-Jest fake-timer tests from settling cleanly and can hold a worker open.
-**Fix:** Give the store a disposed flag that blocks arming, while keeping the "store stays usable" behaviour for
-the StrictMode remount:
-```ts
-let disposed = false;
-function startMoveTimerIfIdle(key: string): void {
-  if (disposed) return;
-  ...
-}
-// in dispose(): disposed = true; stopLeaving(); clearTimers();
-// in setActivePile()/setReducedMotion(): disposed = false
-```
-Alternatively, stop the queue's callbacks from reaching the store after the visit ends. For example,
-`createSorting` could expose a `dispose()` that sets a flag checked in `onSettled`/`onFailed`.
-
-### WR-02: A throw inside the load's success callback leaves the screen on "loading" forever
-
-**File:** `app/src/sorting/useSortingSet.ts:62-101`
-**Issue:** `Promise.all(...).then(onFulfilled, onRejected)` passes the failure handler as the second argument
-of the same `.then`. A throw inside `onFulfilled` is not routed to `onRejected`. The WR-04 fix moved
-`createSorting(...)` (and `setLoaded`) into `onFulfilled`. Before, a throw there happened during render and
-reached an error boundary. Now it becomes an unhandled promise rejection and `loaded` is never set, so the
-sorting screen shows its loading state permanently with no message. `createSortingStore` does not throw for any
-input I could construct, so the trigger is a future bug or malformed stored rows. The failure mode is a silent
-permanent spinner, and the handler that was written for exactly this case (`status: 'failed'`) is skipped.
-**Fix:** Use a trailing `.catch` so that both stages reach the same handler:
-```ts
-Promise.all([...])
-  .then(([set, parts, cached, hideFound]) => {
-    if (cancelled) return;
-    const built = set && parts.length > 0 ? createSorting(parts, apply) : null;
-    setLoaded({ setNum, set, parts, catalog: cached, hideFound, sorting: built });
-  })
-  .catch((e: unknown) => { /* the existing 'failed' branch */ });
-```
+No critical issues and no new defects in the changed code. The four carried-forward items are still present in
+the current code, and I added one low-severity note about the revive contract (IN-07).
 
 ## Info
 
 ### IN-01: Duplicate disposal of the same store (necessity)
 
-**File:** `app/src/app/set/[setNum].tsx:126` and `app/src/sorting/useSortingSet.ts:109-113`
+**File:** `app/src/app/set/[setNum].tsx:126` and `app/src/sorting/useSortingSet.ts:106-109`
 **Category:** necessity
 **Issue:** After 03-07, `useSortingSet` owns the store's lifetime and disposes it when the load is replaced or the
 hook unmounts. The screen still has `useEffect(() => () => store.dispose(), [store])`. The screen is a child of the
@@ -138,20 +83,20 @@ with any store, say so in a comment and drop the hook's effect instead.
 
 ### IN-02: Unreachable `failed` branch for "set and parts present but no sorting" (necessity)
 
-**File:** `app/src/sorting/useSortingSet.ts:141`
+**File:** `app/src/sorting/useSortingSet.ts:137`
 **Category:** necessity
 **Issue:** `if (!answered.sorting) return { status: 'failed' }` follows the checks `!set` (missing), `parts.length === 0`
 (empty) and `answered.error` (failed). The load effect builds `sorting` exactly when `set && parts.length > 0`
-(line 72-83), and the error path is the only one that sets `sorting: null` together with `error: true`. At line 141
+(line 69-80), and the error path is the only one that sets `sorting: null` together with `error: true`. At line 137
 the state "set present, parts present, sorting null, no error" therefore cannot occur in this module, and the branch
 exists only to satisfy the `Loaded.sorting` type. This is a judgment call, not a defect.
 **Fix:** Encode the invariant in the type. For example, make `Loaded` a discriminated union
 (`{ kind: 'ready'; sorting: Sorting; ... } | { kind: 'empty'|'missing'|'error' }`), so that the branch disappears
-and WR-02's `.catch` is the only failure route.
+and the `.catch` is the only failure route.
 
 ### IN-03: A stalled catalog still holds the screen on "loading" for up to 10 s
 
-**File:** `app/src/catalog/loadCatalog.ts:9-22`, `app/src/sorting/useSortingSet.ts:62-67`
+**File:** `app/src/catalog/loadCatalog.ts:9-22`, `app/src/sorting/useSortingSet.ts:62-64`
 **Issue:** The set's parts are already on the device and the catalog supplies only names and ordering (the screen
 has a no-catalog fallback). The load still waits on `loadCatalog(catalog)` inside `Promise.all`, so with nothing
 cached and a connection that stalls instead of failing, the user sees a spinner for the whole
@@ -169,8 +114,23 @@ The same happened to the SortingGrid.tsx block comment at lines 81-85. Prettier 
 both stay unreadable.
 **Fix:** Rewrap the two comments at 100 columns.
 
+### IN-07: Reviving a disposed store is a side effect of two unrelated setters
+
+**File:** `app/src/sorting/store.ts:334-337`, `store.ts:359-362`, contract at `store.ts:61-66`
+**Issue:** The fix for WR-01 makes `setActivePile()` and `setReducedMotion()` clear `disposed`. That keeps the
+StrictMode remount working, but the "live again" rule is now implicit: it depends on the screen happening to call
+one of those two setters on every mount. Revival also does not re-arm the move timer for parts that became
+pending while the store was disposed. Today this is unreachable, because the StrictMode remount is synchronous, so
+no write result can land between the dispose and the revive, and a real unmount builds a new store on the next
+visit. If a later change keeps a store across a longer unmount, parts could sit in `pending` with no timer until the
+next tap or pile change. This is a robustness note, not a current defect. (The id IN-07 is used because IN-05 and
+IN-06 are already recorded as deferred.)
+**Fix:** Optional: expose an explicit `resume()` that clears the flag and re-arms the timer when `pending` is
+non-empty, and call it from the screen's mount effect. Otherwise leave the comment at `store.ts:61-66` as the
+documented contract.
+
 ---
 
-_Reviewed: 2026-11-29T21:30:00Z_
+_Reviewed: 2026-11-30T12:00:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
