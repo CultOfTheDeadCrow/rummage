@@ -140,4 +140,17 @@ describe('useSortingSet', () => {
 
     expect(createSortingSpy).not.toHaveBeenCalled();
   });
+
+  it('a throw while building the sorting shows failed, not loading forever (WR-02)', async () => {
+    const repos = await seededRepos();
+    const boom = new Error('bad stored row');
+    createSortingSpy.mockImplementationOnce(() => {
+      throw boom;
+    });
+    await render(tree(repos, false));
+
+    await waitFor(() => expect(latest?.status).toBe('failed'));
+
+    expect(console.warn).toHaveBeenCalledWith('Could not load the set:', boom);
+  });
 });

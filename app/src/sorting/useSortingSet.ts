@@ -59,13 +59,10 @@ export function useSortingSet(setNum: string | null): SortingSetState {
       console.warn('Could not read Hide found:', e);
       return false;
     });
-    Promise.all([
-      sets.getSet(setNum),
-      sets.loadParts(setNum),
-      loadCatalog(catalog),
-      readHideFound,
-    ]).then(
-      ([set, parts, cached, hideFound]) => {
+    // The failure handler comes last, so that a rejected read and a throw while building the
+    // sorting both end in the failed state instead of a permanent 'loading' (WR-02).
+    Promise.all([sets.getSet(setNum), sets.loadParts(setNum), loadCatalog(catalog), readHideFound])
+      .then(([set, parts, cached, hideFound]) => {
         if (cancelled) return;
         // Built here and only here (WR-04): an effect runs once per load, a render or a memo may run
         // twice (StrictMode), and every extra build would own a second store and write queue.
@@ -82,8 +79,8 @@ export function useSortingSet(setNum: string | null): SortingSetState {
               )
             : null;
         setLoaded({ setNum, set, parts, catalog: cached, hideFound, sorting: built });
-      },
-      (e: unknown) => {
+      })
+      .catch((e: unknown) => {
         console.warn('Could not load the set:', e);
         // A failed read is not "not on this device": the set is probably still stored.
         if (!cancelled) {
@@ -97,8 +94,7 @@ export function useSortingSet(setNum: string | null): SortingSetState {
             error: true,
           });
         }
-      },
-    );
+      });
     return () => {
       cancelled = true;
     };

@@ -5,11 +5,11 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "A late write result re-arms the move timer on a disposed store"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "A throw inside the load's success callback leaves the screen on \"loading\" forever"
   - id: IN-01
     severity: info
@@ -47,7 +47,7 @@ findings:
     severity: info
     disposition: deferred
     title: "Fixed sleeps and a brittle jest path mapping"
-open: 6
+open: 4
 total: 11
 recorded: 2026-11-29T20:57:22.325Z
 ---
@@ -56,8 +56,8 @@ recorded: 2026-11-29T20:57:22.325Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
+| WR-01 | warning | fixed | quick 261130-cg8 |
+| WR-02 | warning | fixed | quick 261130-cg8 |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |

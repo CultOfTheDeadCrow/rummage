@@ -618,6 +618,61 @@ describe('placement and the move timer', () => {
     expect(store.isLeaving(A)).toBe(false);
   });
 
+  it('a late settle after dispose arms no timer (WR-01)', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    store.dispose();
+
+    store.settle(A, 2, true);
+    expect(jest.getTimerCount()).toBe(0);
+
+    jest.advanceTimersByTime(5000);
+    expect(onStructure).not.toHaveBeenCalled();
+    expect(store.isLeaving(A)).toBe(false);
+    expect(pending(store)).toEqual([A]);
+  });
+
+  it('a late revert after dispose arms no timer (WR-01)', () => {
+    const { store, onStructure } = pileStore();
+    store.step(B, 1);
+    store.step(A, 1);
+    store.dispose();
+
+    store.revert(B, 0);
+    expect(store.getFound(B)).toBe(0);
+    expect(jest.getTimerCount()).toBe(0);
+
+    jest.advanceTimersByTime(5000);
+    expect(onStructure).not.toHaveBeenCalled();
+    expect(store.isLeaving(A)).toBe(false);
+  });
+
+  // The screen calls setReducedMotion and setActivePile on every mount, which is how the store comes
+  // back to life after the StrictMode dispose. These two guard that and pass before the fix too.
+  it('a background settle arms the timer again after setReducedMotion revives the store', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    store.dispose();
+    store.setReducedMotion(false);
+
+    store.settle(A, 2, true);
+    jest.advanceTimersByTime(PAUSE + FADE);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+    expect(pending(store)).toEqual([]);
+  });
+
+  it('a background settle arms the timer again after setActivePile with the same pile', () => {
+    const { store, onStructure } = pileStore();
+    store.step(A, 1);
+    store.dispose();
+    store.setActivePile('reds');
+
+    store.settle(A, 2, true);
+    jest.advanceTimersByTime(PAUSE + FADE);
+    expect(onStructure).toHaveBeenCalledTimes(1);
+    expect(pending(store)).toEqual([]);
+  });
+
   it('moves at 1,000 ms with no leaving phase under reduced motion', () => {
     const { store, onStructure } = pileStore();
     store.setReducedMotion(true);
