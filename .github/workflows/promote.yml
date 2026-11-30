@@ -1,0 +1,121 @@
+# Promote: the only way production changes. Run it by hand ("Run workflow") with the tags that
+# staging serves right now.
+#
+# It re-deploys tags that already exist and builds nothing, so production only ever runs the same
+# bytes that staging served and passed its checks with (D-02). Production data changes only here
+# (D-04). The first production start is a Promote too, never `make up` on the server.
+#
+# Order: validate the tags, check that staging really serves them, move the GHCR alias
+# rummage-data:production onto the data tag (so image retention can see which data version
+# production runs), then dispatch the data service, wait until production serves it, and only then
+# dispatch the web service. One deploy at a time, so the server never has two deploys from this
+# workflow editing its .env at once.
+name: Promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      web_tag:
+        description: The sha-{short} tag staging serves; leave blank to leave production's web alone
+        type: string
+        required: false
+      data_tag:
+        description: The data tag shown at staging's /data/build.txt; leave blank to leave production's data alone
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# Promotions queue behind each other and are never cut off half way.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # packages: write moves the rummage-data:production alias in GHCR.
+    permissions:
+      contents: read
+      packages: write
+    # The inputs reach the shell only through the environment, never as an expression in run:.
+    env:
+      WEB_TAG: ${{ inputs.web_tag }}
+      DATA_TAG: ${{ inputs.data_tag }}
+    steps:
+      # actions/checkout v7.0.1, pinned to the commit the v7 tag points at.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate inputs
+        run: |
+          if [ -z "$WEB_TAG" ] && [ -z "$DATA_TAG" ]; then
+            echo "Set web_tag, data_tag or both." >&2
+            exit 1
+          fi
+          if [ -n "$WEB_TAG" ] && ! [[ "$WEB_TAG" =~ ^sha-[0-9a-f]{7,40}$ ]]; then
+            echo "web_tag is not a sha-{short} tag." >&2
+            exit 1
+          fi
+          if [ -n "$DATA_TAG" ] && ! [[ "$DATA_TAG" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{12}$ ]]; then
+            echo "data_tag is not a YYYY-MM-DD-{12 hex} data tag." >&2
+            exit 1
+          fi
+
+      # Guards: staging must already serve exactly these tags. No --wait, it must be true now.
+      - name: Staging serves this web tag
+        if: env.WEB_TAG != ''
+        run: sh deploy/check.sh --live --web https://rummage-staging.infinite-sidequests.dev --build-id "${WEB_TAG#sha-}"
+
+      - name: Staging serves this data tag
+        if: env.DATA_TAG != ''
+        run: sh deploy/check.sh --live --data https://rummage-staging.infinite-sidequests.dev --data-tag "$DATA_TAG"
+
+      # docker/login-action v4.8.0, pinned to its commit.
+      - name: Log in to GHCR
+        if: env.DATA_TAG != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # docker/setup-buildx-action v4.4.1, pinned to its commit.
+      - name: Set up Buildx
+        if: env.DATA_TAG != ''
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Same digest under a second tag, so retention sees one version carrying both tags (D-07).
+      - name: Mark the production data version
+        if: env.DATA_TAG != ''
+        run: docker buildx imagetools create --prefer-index=false -t ghcr.io/cultofthedeadcrow/rummage-data:production ghcr.io/cultofthedeadcrow/rummage-data:"$DATA_TAG"
+
+      # Data first. The wait tolerates the TLS failures of a production certificate being issued
+      # on first use.
+      - name: Deploy data to production
+        if: env.DATA_TAG != ''
+        env:
+          INFRA_DISPATCH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+        run: |
+          bash deploy/dispatch.sh rummage-data-production "$DATA_TAG"
+          sh deploy/check.sh --live --data https://rummage.infinite-sidequests.dev --data-tag "$DATA_TAG" --wait 900
+
+      # Web only after the data deploy has finished.
+      - name: Deploy web to production
+        if: env.WEB_TAG != ''
+        env:
+          INFRA_DISPATCH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+        run: |
+          bash deploy/dispatch.sh rummage-web-production "$WEB_TAG"
+          sh deploy/check.sh --live --web https://rummage.infinite-sidequests.dev --build-id "${WEB_TAG#sha-}" --wait 900
+
+      - name: Summary
+        run: |
+          {
+            echo "### Promoted to production"
+            [ -z "$WEB_TAG" ] || echo "- web: \`$WEB_TAG\`"
+            [ -z "$DATA_TAG" ] || echo "- data: \`$DATA_TAG\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,68 @@
+# Deploy: every push to main is tested, then the web image goes to staging.
+#
+#   ci             the full CI workflow, called as a reusable workflow so the tested commit and the
+#                  deployed commit are the same. Main gets its CI only here, once per push.
+#   staging-web    waits for ci, then hands the web image to the infra repo's reusable
+#                  build-and-deploy workflow: it builds and pushes the image to GHCR and dispatches
+#                  the deploy of rummage-web-staging.
+#   verify-staging the dispatch only queues the deploy on the server and returns before it happens,
+#                  so this job waits until staging serves this commit and passes the live checks.
+#                  A green Deploy run therefore means staging serves this commit.
+#
+# Production is never touched here; it changes only through the manual Promote workflow. This repo
+# reaches the server only through an image in GHCR plus a dispatch to hetzner-deployment.
+#
+# Run it by hand ("Run workflow") to rebuild on a fresh base image, for example when the image
+# scan flags the current base.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time. A run that has started is never cancelled; a push that arrives while
+# another run is already queued replaces only the queued run, so the tip of main is always
+# tested and deployed.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  staging-web:
+    needs: ci
+    # The called workflow pushes to GHCR with the caller's GITHUB_TOKEN, so the job must grant it.
+    permissions:
+      contents: read
+      packages: write
+    uses: CultOfTheDeadCrow/hetzner-deployment/.github/workflows/build-and-deploy.yml@ef24b69456a80d2a8d7ec1657da3fd4ec64f64cd # main as of 2026-11-29; bump deliberately
+    with:
+      image: ghcr.io/cultofthedeadcrow/rummage-web
+      context: .
+      dockerfile: deploy/web/Dockerfile
+      service: rummage-web-staging
+      build-args: BUILD_ID=${{ github.sha }}
+    secrets:
+      INFRA_DISPATCH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+
+  verify-staging:
+    needs: staging-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # actions/checkout v7.0.1, pinned to the commit the v7 tag points at.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # /build.txt holds the full commit sha; the wait tolerates DNS, TLS and 404 failures
+      # while the server pulls and starts the new image.
+      - name: Staging serves this commit
+        run: sh deploy/check.sh --live --web https://rummage-staging.infinite-sidequests.dev --build-id "$GITHUB_SHA" --wait 900
