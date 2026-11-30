@@ -50,6 +50,28 @@ selects "fewer versions than the keep count" "" 7 "$(versions 5 1 5)"
 selects "empty array" "" 7 "[]"
 selects "an untagged version inside the newest 7 is kept" "1 2" 7 "$(versions 9 "" "" 5)"
 
+# CR-01: the running production version must survive even when `production` has already moved on
+# (a Promote that failed after its dispatch) or has not moved yet. Ids 1..10, id 10 newest.
+# tagged N "id:tag ...": N versions, each with its vN tag plus the extra alias tags listed.
+tagged() {
+  local n=$1 spec=$2 i first=1 tags extra t
+  printf '['
+  for ((i = 1; i <= n; i++)); do
+    tags="\"v$i\""
+    for t in $spec; do
+      [ "${t%%:*}" = "$i" ] && tags="$tags,\"${t#*:}\""
+    done
+    [ $first = 1 ] || printf ','
+    first=0
+    printf '{"id":%d,"created_at":"2026-01-%02dT00:00:00Z","metadata":{"container":{"tags":[%s]}}}' "$i" "$i" "$tags"
+  done
+  printf ']'
+}
+# Id 2 is a Promote target whose deploy may be running; id 8 is the production alias.
+selects "production-next protects a version being promoted" "1 3" 7 "$(tagged 10 "2:production-next 10:staging 8:production")"
+selects "production-prev protects the rollback target" "2 3" 7 "$(tagged 10 "1:production-prev 10:staging")"
+selects "all four aliases on the oldest ids" "5 6 7" 3 "$(tagged 10 "1:production 2:production-next 3:production-prev 4:staging")"
+
 # Created order, not id order, decides what is newest.
 shuffled='[{"id":30,"created_at":"2026-01-01T00:00:00Z","metadata":{"container":{"tags":[]}}},
 {"id":10,"created_at":"2026-01-03T00:00:00Z","metadata":{"container":{"tags":[]}}},
@@ -63,6 +85,16 @@ for bad in 0 -1 abc 1.5 ""; do
   fi
 done
 echo "ok invalid KEEP rejected"
+
+for k in 1 2 3 4 5 6 7 8 9; do
+  out=$(printf '%s' "$(tagged 10 "1:production-next 2:production-prev 3:production 4:staging")" | KEEP=$k bash ghcr-retention.sh select)
+  for id in 1 2 3 4; do
+    case $'\n'"$out"$'\n' in
+      *$'\n'"$id"$'\n'*) fail "alias id $id selected with KEEP=$k" ;;
+    esac
+  done
+done
+echo "ok all alias tags never selected"
 
 for k in 1 2 3 4 5 6 7 8 9; do
   out=$(printf '%s' "$(versions 10 1 10)" | KEEP=$k bash ghcr-retention.sh select)
@@ -149,6 +181,8 @@ echo "ok first failed delete stops apply"
 source ./ghcr-retention.sh
 if guard_protected "$(versions 10 1 10)" $'2\n1' 2>/dev/null; then fail "guard let production through"; fi
 if guard_protected "$(versions 10 1 10)" $'10' 2>/dev/null; then fail "guard let staging through"; fi
+if guard_protected "$(tagged 10 "2:production-next")" $'2' 2>/dev/null; then fail "guard let production-next through"; fi
+if guard_protected "$(tagged 10 "2:production-prev")" $'2' 2>/dev/null; then fail "guard let production-prev through"; fi
 guard_protected "$(versions 10 1 10)" $'2\n3' || fail "guard blocked a clean selection"
 echo "ok guard"
 

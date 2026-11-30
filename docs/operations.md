@@ -36,11 +36,20 @@ search engines. Nothing on it is secret.
 | Image | Tags |
 |---|---|
 | `ghcr.io/cultofthedeadcrow/rummage-web` | `sha-{short}` and `latest`, built by the infra repo's reusable workflow; `BUILD_ID` is the full commit sha and is served at `/build.txt` |
-| `ghcr.io/cultofthedeadcrow/rummage-data` | `{DATA_VERSION}-{hash12}` (for example `2026-11-30-6682561042f3`), `latest`, and the aliases `staging` and `production` |
+| `ghcr.io/cultofthedeadcrow/rummage-data` | `{DATA_VERSION}-{hash12}` (for example `2026-11-30-6682561042f3`), `latest`, and the aliases `staging`, `production`, `production-next` and `production-prev` |
 
 The aliases are second tags on the same digest. They exist so retention can see which data version
-each environment runs. The same bytes run on staging and production: Promote re-deploys tags that
-already exist and builds nothing.
+each environment runs, so each must follow what really runs, never what was intended:
+
+- `staging`: moved by the nightly after staging serves the tag.
+- `production-next`: set by Promote before it dispatches, so a version that may be starting up is
+  never unprotected if the deploy half-fails.
+- `production`: moved by Promote only after production serves the tag (`/data/build.txt` matches).
+- `production-prev`: what production served before the last successful Promote; the one-step
+  rollback target.
+
+The same bytes run on staging and production: Promote re-deploys tags that already exist and
+builds nothing.
 
 ## First publish (one time)
 
@@ -103,29 +112,48 @@ Actions, Promote, Run workflow (`.github/workflows/promote.yml`). Inputs:
 
 Either input may be left blank to leave that half of production alone. The guard re-checks that
 staging serves exactly these tags right now; if it does not, Promote stops before touching
-anything. It then moves the `rummage-data:production` alias onto the data tag, deploys data first
-and waits until production serves it, and only then deploys web. Both deploys wait up to 15
-minutes, which tolerates the production certificate being issued on first use.
+anything. It then sets `rummage-data:production-next` to the data tag, deploys data first and
+waits until production serves it, and only then moves the `production` alias onto it (the old
+production version becomes `production-prev`) and deploys web. Both deploys wait up to 15
+minutes, which tolerates the production certificate being issued on first use. The run summary
+names the previous production data tag, which is the rollback target.
+
 
 The first production start is a Promote, never `make up` on the VPS (D-02, D-04).
 
 ## Rollback
 
-`hetzner-deployment`, Actions, Deploy, Run workflow with one of the four services and an older tag:
-web `sha-...` or data `{date}-{hash12}`. Use the Deploy workflow rather than deploying by hand on
-the box, because the pull of a private image needs the workflow's job token. Afterwards the
-`production` alias is only moved by Promote, so run a Promote with the same tag to bring it back in
-step.
+Actions, Promote, Run workflow with `rollback` ticked. Staging does not need to serve the tag, so
+a rollback never depends on what the nightly has published since. The guards are:
+
+- `data_tag` must be the same image (digest) as `rummage-data:production-prev`, the data version
+  production served before the last successful Promote. The previous tag is in the summary of that
+  Promote run and in the GHCR package page (the version tagged `production-prev` also carries its
+  `{date}-{hash12}` tag). Anything else is refused.
+- `web_tag` must exist as an image in GHCR (only the Deploy workflow on `main` pushes `sha-` tags).
+  Pick the previous commit from the earlier Promote summary.
+
+A rollback runs the normal Promote steps, so the production alias moves only once production
+serves the rolled-back tag, and `production` and `production-prev` swap: the version you rolled
+back from is the new rollback target and can be rolled forward again the same way. Only one step
+back is protected from retention beyond the 7 newest versions; to go further back than
+`production-prev` you need a tag that retention has not yet deleted, and Promote will refuse it.
+
+Break-glass: `hetzner-deployment`, Actions, Deploy, Run workflow with one of the four services and
+an older tag still works (the pull of a private image needs the workflow's job token, so do not
+deploy by hand on the box). It bypasses the aliases: afterwards run a Promote with `rollback` for
+the same tag to bring the aliases back in step, or retention will protect the wrong version.
+Do not set `DATA_RETENTION_MODE=apply` while the aliases are out of step.
 
 ## Retention and disk
 
-GHCR keeps the newest 7 `rummage-data` versions plus whatever is tagged `production` or `staging`
-(D-07), through `deploy/ghcr-retention.sh`, which the nightly runs at its end. The repo variable
+GHCR keeps the newest 7 `rummage-data` versions plus whatever is tagged `production`,
+`production-next`, `production-prev` or `staging` (D-07), through `deploy/ghcr-retention.sh`, which the nightly runs at its end. The repo variable
 `DATA_RETENTION_MODE` controls it:
 
 - unset or `dry-run`: lists what would be deleted, deletes nothing. Read the "Retention" step
-  output of the nightly run; the would-delete list must hold no version tagged `production` or
-  `staging`.
+  output of the nightly run; the would-delete list must hold no version tagged `production`,
+  `production-next`, `production-prev` or `staging`.
 - `apply`: deletes. A deleted data version cannot be rebuilt (Rebrickable offers only the current
   dumps), so switch to `apply` only after reading a dry run.
 - `off`: skips the step, for the case that GitHub refuses the package listing for

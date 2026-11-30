@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# Retention for the rummage-data GHCR package (D-07): keep every version tagged
-# `production` or `staging` plus the KEEP newest by creation time, delete the rest.
+# Retention for the rummage-data GHCR package (D-07): keep every version carrying a protected
+# alias tag (PROTECTED below) plus the KEEP newest by creation time, delete the rest.
+#
+# The aliases (all moved by deploy/data-alias.sh, from Promote and the nightly):
+#   staging          what staging serves, moved after staging verifies.
+#   production       what production serves, moved only AFTER production serves the tag.
+#   production-next  the tag a Promote is about to deploy; set BEFORE the dispatch, so the
+#                    version that may be running is protected even when the deploy half-fails.
+#   production-prev  what production served before the last successful Promote: the one-step
+#                    rollback target (Promote with rollback=true accepts only this digest).
+# Between them the version production runs is always protected, so `apply` cannot delete it.
 #
 # Usage:
 #   ghcr-retention.sh select   package-versions JSON array on stdin, ids to delete on
@@ -19,17 +28,20 @@
 # verified. If GitHub refuses, dry-run warns and succeeds; set DATA_RETENTION_MODE=off and
 # record a follow-up (user decision Q3). No new token is introduced.
 
+# The alias tags retention never deletes, as a jq array.
+PROTECTED='["production","production-next","production-prev","staging"]'
+
 select_ids() {
   local keep=${KEEP-7}
   if ! [[ $keep =~ ^[1-9][0-9]*$ ]]; then
     echo "retention: KEEP must be a positive integer" >&2
     return 2
   fi
-  jq -r --argjson keep "$keep" '
+  jq -r --argjson keep "$keep" --argjson prot "$PROTECTED" '
     (sort_by(.created_at) | reverse | .[:$keep] | map(.id)) as $newest
     | [ .[]
         | select(
-            ((.metadata.container.tags // []) | any(. == "production" or . == "staging") | not)
+            ((.metadata.container.tags // []) | any(. as $t | $prot | index($t)) | not)
             and (.id as $i | $newest | index($i) | not)
           ) ]
     | sort_by(.created_at)
@@ -37,13 +49,13 @@ select_ids() {
 }
 
 # guard_protected <versions-json> <ids, one per line>
-# Defence in depth: fails when a selected id carries a production or staging tag.
+# Defence in depth: fails when a selected id carries a protected alias tag.
 guard_protected() {
   local json=$1 ids=$2 id hit
   while IFS= read -r id; do
     [ -n "$id" ] || continue
-    hit=$(printf '%s' "$json" | jq -r --argjson id "$id" \
-      '.[] | select(.id == $id) | (.metadata.container.tags // []) | map(select(. == "production" or . == "staging")) | .[]')
+    hit=$(printf '%s' "$json" | jq -r --argjson id "$id" --argjson prot "$PROTECTED" \
+      '.[] | select(.id == $id) | (.metadata.container.tags // []) | map(select(. as $t | $prot | index($t))) | .[]')
     if [ -n "$hit" ]; then
       echo "retention: ABORT: version $id carries the $hit tag and was selected for deletion" >&2
       return 1

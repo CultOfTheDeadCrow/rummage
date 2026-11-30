@@ -5,11 +5,20 @@
 # bytes that staging served and passed its checks with (D-02). Production data changes only here
 # (D-04). The first production start is a Promote too, never `make up` on the server.
 #
-# Order: validate the tags, check that staging really serves them, move the GHCR alias
-# rummage-data:production onto the data tag (so image retention can see which data version
-# production runs), then dispatch the data service, wait until production serves it, and only then
-# dispatch the web service. One deploy at a time, so the server never has two deploys from this
-# workflow editing its .env at once.
+# Order: validate the tags, check that staging really serves them, mark the data tag as
+# rummage-data:production-next (before the dispatch, so retention protects it), dispatch the data
+# service, wait until production serves it, and only then move the alias rummage-data:production
+# onto it (the old production version becomes production-prev) and dispatch the web service. The
+# production alias therefore never leaves the version production runs before the new one is
+# verified live, which is what image retention trusts (deploy/data-alias.sh). Promotes queue
+# behind each other, so this workflow never has two of its own deploys editing the server's .env
+# at once (a Deploy or Nightly dispatch can still overlap, see docs/operations.md).
+#
+# Rollback: run it with rollback ticked and the previous production tags. The staging guard is
+# replaced by a registry guard: a data tag must be the same image as rummage-data:production-prev
+# (what production served before the last successful Promote), a web tag must exist in GHCR
+# (only the Deploy workflow on main pushes sha-{short} tags). Production-prev and the web image
+# are the only rollback targets; nothing else can be promoted without staging serving it.
 name: Promote
 
 on:
@@ -23,6 +32,10 @@ on:
         description: The data tag shown at staging's /data/build.txt; leave blank to leave production's data alone
         type: string
         required: false
+      rollback:
+        description: Roll production back to its previous version. data_tag must be the previous production data (production-prev), web_tag any sha tag already built; staging need not serve them
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,6 +57,7 @@ jobs:
     env:
       WEB_TAG: ${{ inputs.web_tag }}
       DATA_TAG: ${{ inputs.data_tag }}
+      ROLLBACK: ${{ inputs.rollback }}
     steps:
       # actions/checkout v7.0.1, pinned to the commit the v7 tag points at.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,18 +79,9 @@ jobs:
             exit 1
           fi
 
-      # Guards: staging must already serve exactly these tags. No --wait, it must be true now.
-      - name: Staging serves this web tag
-        if: env.WEB_TAG != ''
-        run: sh deploy/check.sh --live --web https://rummage-staging.infinite-sidequests.dev --build-id "${WEB_TAG#sha-}"
-
-      - name: Staging serves this data tag
-        if: env.DATA_TAG != ''
-        run: sh deploy/check.sh --live --data https://rummage-staging.infinite-sidequests.dev --data-tag "$DATA_TAG"
-
       # docker/login-action v4.8.0, pinned to its commit.
       - name: Log in to GHCR
-        if: env.DATA_TAG != ''
+        if: env.DATA_TAG != '' || env.ROLLBACK == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -85,13 +90,44 @@ jobs:
 
       # docker/setup-buildx-action v4.4.1, pinned to its commit.
       - name: Set up Buildx
-        if: env.DATA_TAG != ''
+        if: env.DATA_TAG != '' || env.ROLLBACK == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Same digest under a second tag, so retention sees one version carrying both tags (D-07).
-      - name: Mark the production data version
+      # Guards: staging must already serve exactly these tags. No --wait, it must be true now.
+      - name: Staging serves this web tag
+        if: env.WEB_TAG != '' && env.ROLLBACK != 'true'
+        run: sh deploy/check.sh --live --web https://rummage-staging.infinite-sidequests.dev --build-id "${WEB_TAG#sha-}"
+
+      - name: Staging serves this data tag
+        if: env.DATA_TAG != '' && env.ROLLBACK != 'true'
+        run: sh deploy/check.sh --live --data https://rummage-staging.infinite-sidequests.dev --data-tag "$DATA_TAG"
+
+      # Rollback guards: the tag must be a version production already ran, not anything that
+      # merely exists. Data: the same digest as production-prev. Web: the image must exist in GHCR.
+      - name: Rollback target is the previous production data
+        if: env.DATA_TAG != '' && env.ROLLBACK == 'true'
+        run: bash deploy/data-alias.sh rollback-check "$DATA_TAG"
+
+      - name: Rollback target web image exists
+        if: env.WEB_TAG != '' && env.ROLLBACK == 'true'
+        run: docker buildx imagetools inspect "ghcr.io/cultofthedeadcrow/rummage-web:$WEB_TAG" >/dev/null
+
+      # What production serves right now, for the rollback hint in the summary. Best effort.
+      - name: Note the current production data
+        id: before
         if: env.DATA_TAG != ''
-        run: docker buildx imagetools create --prefer-index=false -t ghcr.io/cultofthedeadcrow/rummage-data:production ghcr.io/cultofthedeadcrow/rummage-data:"$DATA_TAG"
+        run: |
+          prev=$(curl -fsS --connect-timeout 5 --max-time 20 https://rummage.infinite-sidequests.dev/data/build.txt 2>/dev/null | head -n 1 | tr -d '\r ' || true)
+          if [[ "$prev" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{12}$ ]]; then
+            echo "data_before=$prev" >> "$GITHUB_OUTPUT"
+          fi
+
+      # production-next before the dispatch: whatever happens to the deploy, the version that may
+      # be running is protected from retention. The production alias is untouched until the
+      # deploy below is verified.
+      - name: Protect the data version being promoted
+        if: env.DATA_TAG != ''
+        run: bash deploy/data-alias.sh mark-next "$DATA_TAG"
 
       # Data first. The wait tolerates the TLS failures of a production certificate being issued
       # on first use.
@@ -103,6 +139,12 @@ jobs:
           bash deploy/dispatch.sh rummage-data-production "$DATA_TAG"
           sh deploy/check.sh --live --data https://rummage.infinite-sidequests.dev --data-tag "$DATA_TAG" --wait 900
 
+      # Only now, with production serving the tag, move the production alias (same digest, no
+      # new image) and keep the old version as production-prev, the rollback target.
+      - name: Mark the production data version
+        if: env.DATA_TAG != ''
+        run: bash deploy/data-alias.sh promote "$DATA_TAG"
+
       # Web only after the data deploy has finished.
       - name: Deploy web to production
         if: env.WEB_TAG != ''
@@ -113,9 +155,14 @@ jobs:
           sh deploy/check.sh --live --web https://rummage.infinite-sidequests.dev --build-id "${WEB_TAG#sha-}" --wait 900
 
       - name: Summary
+        env:
+          DATA_BEFORE: ${{ steps.before.outputs.data_before }}
         run: |
           {
-            echo "### Promoted to production"
+            if [ "$ROLLBACK" = true ]; then echo "### Rolled production back"; else echo "### Promoted to production"; fi
             [ -z "$WEB_TAG" ] || echo "- web: \`$WEB_TAG\`"
             [ -z "$DATA_TAG" ] || echo "- data: \`$DATA_TAG\`"
+            if [ -n "$DATA_TAG" ] && [ -n "$DATA_BEFORE" ] && [ "$DATA_BEFORE" != "$DATA_TAG" ]; then
+              echo "- rollback target for data (run Promote with rollback ticked): \`$DATA_BEFORE\`"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
