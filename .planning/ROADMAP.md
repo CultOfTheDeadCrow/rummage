@@ -249,3 +249,21 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 6. Sync | 0/TBD | Not started | - |
 | 7. Shopping List | 0/TBD | Not started | - |
 | 8. Data Refresh | 0/TBD | Not started | - |
+
+## Backlog
+
+### Phase 999.1: Follow-up — Phase 04 deferred UAT follow-up: Test 1 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 04 verification
+**Source phase:** 04
+**Deferred at:** 2026-11-30 during /gsd-verify-work 4 session completion
+**Follow-ups:**
+- [ ] Test 1: defer — create the four Uptime Kuma monitors from hetzner-deployment docs/MONITORING.md (staging and production web root, and /data/v1/meta.json with keyword dataVersion, Discord notification ticked); completes DEPL-04 (deferred 2026-11-30)
+
+### Phase 999.2: Follow-up — Phase 04 deferred UAT follow-up: Test 3 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 04 verification
+**Source phase:** 04
+**Deferred at:** 2026-11-30 during /gsd-verify-work 4 session completion
+**Follow-ups:**
+- [ ] Test 3: dns entries will be deleted — remove spike leftovers: rummage-spike DNS record, rummage-spike GHCR package, Safari website data and home-screen icon on iPhone and iPad (deferred 2026-11-30)
