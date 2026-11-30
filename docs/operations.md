@@ -246,8 +246,8 @@ allowed the package listing for `GITHUB_TOKEN`.
 - The `hetzner-deployment` Settings, Actions, Access grant that lets this repo use its reusable
   workflows is likewise a production dependency.
 - The spike teardown kept `INFRA_DISPATCH_TOKEN` and that access grant on purpose, because Deploy,
-  Nightly data and Promote all use them (D-14). Only the spike's own files, stack and DNS record
-  were removed.
+  Nightly data and Promote all use them (D-14). Only the spike's own files and stack were removed;
+  its DNS record (`rummage-spike`) is still to be deleted (it answers 404 since the teardown).
 - GHCR package grants: `hetzner-deployment` has Read on `rummage-web` and `rummage-data`; both
   packages stay private.
 - `CultOfTheDeadCrow/rummage` has the Admin role on `rummage-data`, which retention needs.

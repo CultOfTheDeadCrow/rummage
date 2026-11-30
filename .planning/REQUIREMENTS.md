@@ -54,7 +54,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 - [x] **DEPL-02**: An nginx web container serves the app (SPA fallback, long cache on hashed bundles, `no-cache` on `index.html`, manifest and service worker) and `/data/v1/` (long cache on set files, short on `meta.json`, gzip/brotli)
 - [x] **DEPL-03**: `/img/` is a caching proxy to the Rebrickable image CDN if their terms allow it; otherwise the pipeline downloads the needed images and serves them as static files
 - [ ] **DEPL-04**: Staging runs on its own subdomain over HTTPS through the existing ACME resolver, with separate staging and production routers and an Uptime Kuma monitor
-- [ ] **DEPL-05**: CI runs lint (ESLint + Prettier, clippy + rustfmt) and tests for app and server plus a web-export build on every push
+- [x] **DEPL-05**: CI runs lint (ESLint + Prettier, clippy + rustfmt) and tests for app and server plus a web-export build on every push
 - [x] **DEPL-06**: A nightly workflow downloads the dumps, runs the pipeline and publishes the output through the image-based deploy flow (no rsync); on failure the old data stays in place
 - [ ] **DEPL-07**: Pushing to `main` builds the web image (and the sync image once it exists), pushes to GHCR and dispatches the deploy through the `hetzner-deployment` reusable workflow; this repo never uses SSH or rsync
 - [ ] **DEPL-08**: `/docs/operations.md` documents deploy, backup restore and log rotation
@@ -162,7 +162,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | DEPL-02 | Phase 4 | Complete |
 | DEPL-03 | Phase 4 | Complete |
 | DEPL-04 | Phase 4 | Pending |
-| DEPL-05 | Phase 4 | Pending |
+| DEPL-05 | Phase 4 | Complete |
 | DEPL-06 | Phase 4 | Complete |
 | DEPL-07 | Phase 4 | Pending |
 | DEPL-08 | Phase 4 | Pending |
