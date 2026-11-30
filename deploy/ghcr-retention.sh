@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Retention for the rummage-data GHCR package (D-07): keep every version carrying a protected
+# Retention for the rummage-data GHCR package (D-07, amended 2026-11-30: 2 newest, was 7): keep every version carrying a protected
 # alias tag (PROTECTED below) plus the KEEP newest by creation time, delete the rest.
 #
 # The aliases (all moved by deploy/data-alias.sh, from Promote and the nightly):
@@ -13,7 +13,7 @@
 #
 # Usage:
 #   ghcr-retention.sh select   package-versions JSON array on stdin, ids to delete on
-#                              stdout (oldest first, one per line). Env: KEEP (default 7).
+#                              stdout (oldest first, one per line). Env: KEEP (default 2).
 #   ghcr-retention.sh run      list, select and (in apply mode) delete through `gh api`.
 #                              Env: GH_TOKEN, OWNER (default CultOfTheDeadCrow),
 #                              PACKAGE (default rummage-data), KEEP,
@@ -32,7 +32,7 @@
 PROTECTED='["production","production-next","production-prev","staging"]'
 
 select_ids() {
-  local keep=${KEEP-7}
+  local keep=${KEEP-2}
   if ! [[ $keep =~ ^[1-9][0-9]*$ ]]; then
     echo "retention: KEEP must be a positive integer" >&2
     return 2

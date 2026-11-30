@@ -230,10 +230,12 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: docker buildx imagetools create --prefer-index=false -t ghcr.io/cultofthedeadcrow/rummage-data:staging "ghcr.io/cultofthedeadcrow/rummage-data:$TAG"
 
-      # Keeps the 7 newest data images plus whatever production and staging run. Runs every
-      # night, not only after a publish, so a mode change takes effect the next night. It is a
-      # dry run until the repo variable DATA_RETENTION_MODE is set to apply (or off, when
-      # GitHub refuses the listing).
+      # Keeps the 2 newest data images plus every version tagged production, production-next,
+      # production-prev or staging, however old (D-07, amended 2026-11-30). Runs every night, not
+      # only after a publish, so a mode change takes effect the next night. The repo variable
+      # DATA_RETENTION_MODE picks the mode: apply deletes, unset or dry-run only lists, off skips
+      # the step (for the case that GitHub refuses the listing). Details in docs/operations.md,
+      # Retention and disk.
       - name: Retention
         if: vars.DATA_RETENTION_MODE != 'off'
         env:
