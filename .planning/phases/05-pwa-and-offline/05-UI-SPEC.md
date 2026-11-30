@@ -1,7 +1,8 @@
 ---
 phase: "05"
 slug: pwa-and-offline
-status: draft
+status: approved
+reviewed_at: "2026-11-30"
 shadcn_initialized: false
 preset: none
 created: "2026-11-30"
@@ -17,7 +18,7 @@ created: "2026-11-30"
 >
 > **Defaults I chose where CONTEXT is silent** (all reversible, presentation only; the planner or user may override):
 > 1. The update banner is **not** a top banner and **not** an overlay. It sits in the bottom slot (above the tab bar on tab screens, above the footer on the sorting screen, in the same slot as the save-failure banner), so it never moves a tile or covers Back (a top banner on the sorting screen would shift the grid mid-tap). It gets a session-only dismiss (D-10 says an ignored banner is fine; a permanent 44 px strip would eat grid space).
-> 2. The confirm dialog's "from sync" half of D-07's example sentence is **omitted in this phase**, because sync does not exist until Phase 6 and the sentence would be false. Phase 6 appends it when sync is on (see Copywriting).
+> 2. The confirm dialog's "from sync" half of D-07's example sentence is **omitted in this phase**, because sync does not exist until Phase 6 and the sentence would be false. Phase 6 appends it when sync is on (see Copywriting). **User-confirmed 2026-11-30.**
 > 3. A fully saved set card shows **nothing** about offline (quiet success).
 > 4. The install banner lays out its body full-width under the icon and title row, not beside the icon as in the mockup, because at 320 px the mockup's layout leaves about 184 px for text (five or six lines).
 
@@ -80,7 +81,7 @@ Inherited (built `space` and `size` tokens; use the token, never a raw number). 
 | `size.buttonMedium` | 48px | Dialog buttons and the menu item height |
 | `layout.contentMax` | 640 | iPad: the install banner and the update strip on tab screens sit inside the centred column |
 
-New constants (one new export in `tokens.ts` named `offline`, **not** inside `space` or `size`), all multiples of 4:
+New constants (one new export in `tokens.ts` named `offline`, **not** inside `space` or `size`). The three sizes are multiples of 4; `progressThrottleMs` is a timing constant, not a spacing value, so the 4-pt rule does not apply to it:
 
 | Name | Value | Meaning |
 |------|-------|---------|
@@ -103,7 +104,6 @@ Roles are the built `type` tokens. **Executor rule: do not invent a size or weig
 | `body` | Inter | 15 | 500 | 21 | Banner titles (weight 600 via `fontFamily('body', 600)`); dialog body; menu item label (600); button labels (600); Settings row label |
 | `tileTitle` | Inter | 14 | 600 | 18 | Settings Storage value text ("Protected" and the others) |
 | `meta` | Inter | 13 | 400 | 18 | Install-banner body and steps; update-banner text; Settings sub line; set-card offline line and its second line |
-| `caption` | Inter | 12 | 500 | 18 | Not used |
 
 Weights in use in this phase: 400, 500, 600, 700 (the existing scale; the user-approved type-scale exception of `02-UI-SPEC.md` and `03-UI-SPEC.md` is inherited, nothing is added). Numbers that change use tabular figures (`fontVariant: ['tabular-nums']`): the "142 / 380" progress count. Counts of 1,000 or more use `formatCount` ("4,514").
 
@@ -310,7 +310,7 @@ Accepted copy notes: `Retry` and `Cancel` are bare verbs kept because the access
 
 Hand-authored against the closed state taxonomy (empty, loading, error, populated, partial, overflow, zero-one-many, long-text). Copy for the states lives in the Copywriting Contract and is referenced, not restated. Offline and optimistic-UI concerns (the open axis) are covered in the interaction contracts above. Elements: P1 install banner, P2 update banner, P3 header "…" menu, P4 confirm dialog, P5 Settings Storage row, P6 set-card offline status.
 
-Applicable state considerations resolved: 24 covered, 6 backstop, 2 unresolved.
+Applicable state considerations resolved: 29 covered, 6 backstop, 0 unresolved, 10 dismissed (reasons given). Cross-checked against the `ui-consideration-probe` engine on 2026-11-30 (33 applicable categories across P1–P6; every one is covered, backstopped or dismissed).
 
 | ID | Element | Category | Status | Resolution / Reason |
 |----|---------|----------|--------|---------------------|
@@ -344,8 +344,13 @@ Applicable state considerations resolved: 24 covered, 6 backstop, 2 unresolved.
 | P6 | Set card | partial | 🧪 backstop | A Retry tap does not also open the set (nested pressable on web and iOS). Needs a Playwright check and one device check |
 | P6 | Set card | loading | 🧪 backstop | During the download of the largest set (about 380 images) tapping elsewhere stays smooth at the 250 ms update rate. Needs the on-device check |
 | P2 | Update banner | populated | 🧪 backstop | After a reload the user lands on the same set and pile with the scroll at the top (D-11). Needs a check on the installed iPhone |
-| P6 | Set card | error | ⚠ unresolved — planner must treat as assumption | Tapping Retry while offline. Assumption: the attempt fails at once and the second line reads `No connection. Try again when you're online.` rather than disabling Retry |
-| P4 | Confirm dialog | error | ⚠ unresolved — planner must treat as assumption | Removing a set whose download is still running. Assumption: the removal waits for the download to stop (or cancels it); the dialog shows `Removing…` meanwhile and never reports the cancelled download as a failure |
+| P6 | Set card | error | ✅ covered | Tapping Retry while offline: the attempt fails at once, Retry stays enabled, and the second line reads `No connection. Try again when you're online.` (user-confirmed 2026-11-30) |
+| P4 | Confirm dialog | error | ✅ covered | Removing a set whose download is still running cancels the download, then removes the set; the dialog shows `Removing…` meanwhile and never reports the cancelled download as a failure (user-confirmed 2026-11-30) |
+| P1 | Install banner | overflow | ✅ covered | The install banner sits at the top of the Sets tab; the update and save-failure banners use the bottom slot, so no two banners ever overlap or stack in the same slot |
+| P6 | Set card | empty | ✅ covered | A set with no images to save shows no offline block at all |
+| P6 | Set card | populated | ✅ covered | A fully saved set card shows nothing about offline (quiet success); the block appears only while downloading or when images are missing |
+| P3 | "…" menu | empty, loading, error, partial, overflow, zero-one-many | ➖ dismissed | Static menu with exactly one fixed item (Remove set); nothing loads, fails or varies in count. Dismissed with user confirmation 2026-11-30 |
+| P5 | Storage row | empty, partial, overflow, zero-one-many | ➖ dismissed | A single value row, not a list; its states are the four values already covered. Dismissed with user confirmation 2026-11-30 |
 
 <!-- Status vocabulary (locked by probe-core projectTruths):
      ✅ covered   → a plain truth string lifted into must_haves.truths
@@ -369,12 +374,12 @@ npm dependencies follow the project rule "ask before adding". This contract need
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: PASS (FLAG resolved: D-07 and D-15 deviations confirmed by the user 2026-11-30)
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS (dark only per Phase 2 D-09/D-10, light mode deferred to v2)
+- [x] Dimension 4 Typography: PASS (FLAG resolved: unused `caption` row removed; weights under the 03-UI-SPEC exception)
+- [x] Dimension 5 Spacing: PASS (FLAG resolved: `progressThrottleMs` marked as a timing constant)
+- [x] Dimension 6 Registry Safety: PASS (Workbox is a new build dependency: the planner must ask before adding it)
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-11-30
