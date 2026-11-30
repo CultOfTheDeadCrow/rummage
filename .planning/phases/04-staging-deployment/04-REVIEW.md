@@ -62,6 +62,8 @@ The necessity rubric was read; no necessity findings were raised.
 
 ### CR-01: The `production` alias does not reliably track what production runs, so retention in `apply` mode can delete the running data image
 
+**Status:** fixed in d6e509c. Promote sets `production-next` before the dispatch and moves `production` (old version becomes `production-prev`) only after the live check passes; retention protects all four aliases; Promote has a guarded `rollback` input (data tag must equal `production-prev`, web tag must exist in GHCR); `deploy/data-alias.sh` and its test, the retention test and `docs/operations.md` are updated. Requires human verification of the first live Promote (logic and registry behaviour are tested only against a fake `docker`).
+
 **File:** `.github/workflows/promote.yml:92-104` and `docs/operations.md:112-118`
 **Issue:** Retention protects only versions tagged `production` or `staging` plus the 7 newest (`deploy/ghcr-retention.sh:29-35`). Two paths leave the real production image unprotected, and the data cannot be rebuilt (`ghcr-retention.sh:13-14`).
 
@@ -78,6 +80,8 @@ This is latent only because the repo variable is currently unset (dry-run). It m
 
 ### WR-01: `/img/` proxy does not verify the upstream TLS certificate and resolves over plain DNS
 
+**Status:** fixed in 9b54e44. `proxy_ssl_verify on` with the system CA bundle, nosniff and a sandboxed CSP on `/img/`; the live check asserts both headers. Verified locally that the proxy still fetches a real image over verified TLS.
+
 **File:** `deploy/web/nginx.conf:71-78`
 **Issue:** nginx's `proxy_ssl_verify` defaults to `off`. Combined with `resolver 1.1.1.1 9.9.9.9` (unauthenticated UDP DNS), anyone on the path between the VPS and the resolver or the CDN can answer the image fetch with arbitrary bytes, and because of `proxy_cache_valid 200 30d` the forged response is then cached and served from the first-party origin for 30 days. The upstream `Content-Type` is passed through unchanged, so a forged `text/html` response at `/img/x.jpg` would execute as same-origin HTML on staging and production (the Traefik `nosniff` header does not stop a declared HTML type). `proxy_ssl_server_name on` only sets SNI; it does not verify.
 **Fix:** The nginx:alpine image ships the CA bundle (checked: `/etc/ssl/certs/ca-certificates.crt` exists in `nginx:alpine` 1.29.6). Add inside the nested location:
@@ -89,6 +93,8 @@ proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
 and consider constraining the response type so a compromised upstream cannot serve markup: `proxy_hide_header Content-Type;` plus a `types`-based `default_type` is awkward for four extensions, so alternatively add `add_header Content-Security-Policy "default-src 'none'; sandbox" always;` to the nested location. Add a live check that `/img/...` still returns 200 after enabling verification (the resolver comment in Troubleshooting already shows the proxy can fail silently as 502).
 
 ### WR-02: `/img/` has no rate or abuse limit and amplifies unauthenticated requests to the Rebrickable CDN
+
+**Status:** fixed in 6a2109d. `limit_req` 20 r/s, burst 400, keyed on the client address from `X-Forwarded-For` (trusted from the private Docker ranges, not recursive); 403 cached 10 minutes, other upstream errors 1 minute. Verified locally: a 700-request burst gets about 400 through, the rest 429.
 
 **File:** `deploy/web/nginx.conf:28`, `deploy/web/nginx.conf:65-104`
 **Issue:** Any anonymous client can request unlimited distinct paths matching the allow-list. Each miss triggers an upstream request from the VPS to `cdn.rebrickable.com`. Only `200` (30 d) and `404` (10 m) are cached (lines 94-95), so a CDN that answers `403` or `5xx` for non-existent keys is hit again on every request. Cached `404`s also consume `keys_zone` entries (10 MB, roughly 80k keys); an attacker can walk random names and evict the real image entries (`inactive=30d` does not protect against LRU eviction under zone pressure). The result is a degraded app, a possible block of the VPS IP by the CDN (which would break every image), and a free hotlink relay. The project constraint asks for rate limiting on the unauthenticated surface and for checking that proxying is allowed; none exists here.
@@ -106,11 +112,15 @@ Note that `$remote_addr` behind Traefik is Traefik's address unless real-IP is c
 
 ### WR-03: `Deploy` and `Promote` can be run from any branch
 
+**Status:** fixed in 34abb2c. `ci`, `staging-web`, `verify-staging` and `promote` only run on `refs/heads/main`. The GitHub Environment suggestion was not applied (a settings change outside the repo).
+
 **File:** `.github/workflows/deploy.yml:19-22`, `.github/workflows/promote.yml:15-16`
 **Issue:** `workflow_dispatch` runs the workflow definition and the scripts of whichever ref is selected. Deploy has no `github.ref == 'refs/heads/main'` guard (the nightly workflow has one at `nightly-data.yml:48`). "Run workflow" on a feature branch builds and ships that branch's web image to staging with `INFRA_DISPATCH_TOKEN`, and staging then satisfies Promote's "staging serves this tag" guard for a commit that never reached main. Promote itself runs on the selected ref with `packages: write` and the dispatch token, so a branch version of `promote.yml` or `deploy/dispatch.sh` runs with production credentials. Write access to the repo already implies this power, but the guard is free and the workflows already claim "production changes only through Promote".
 **Fix:** Add `if: github.ref == 'refs/heads/main'` to `ci`, `staging-web`, `verify-staging` (or just gate the first job and chain `needs`) and to the `promote` job. Better, bind the production side to a GitHub Environment `production` with required reviewers and a branch restriction to `main`, and put `INFRA_DISPATCH_TOKEN` there.
 
 ### WR-04: `data-tag.sh | tee` hides a failure of the tag step
+
+**Status:** fixed in 8db2a4f. The step writes to a file, fails when `data-tag.sh` fails, and checks all four outputs are non-empty before appending them to `$GITHUB_OUTPUT`.
 
 **File:** `.github/workflows/nightly-data.yml:70-72`
 **Issue:** The step has no `shell:` key, so GitHub runs it as `bash -e {0}` without `pipefail`. If `data-tag.sh` exits non-zero (missing `DATA_VERSION`, no CSVs, `git rev-parse` failure), `tee -a "$GITHUB_OUTPUT"` still exits 0 and the step passes with empty outputs. Downstream, `HASH12` is empty so the Gate computes `${served%-}`, which never matches, and sets `publish=true`; the pipeline then builds the whole dataset. It fails in "Sanity floor" only because `DATA_VERSION` is empty and cannot equal `meta.json`'s value, with a misleading error (`meta.json dataVersion 2026-11-30 is not `). The workflow is fail-closed here only by accident.
@@ -127,6 +137,8 @@ or write to a file first (`sh deploy/data-tag.sh dumps > "$RUNNER_TEMP/tag.out"`
 
 ### WR-05: Skip-on-inconsistency is fail-open and invisible; the 15,000 floor is an absolute number
 
+**Status:** fixed in 17ff609 (partly, as agreed). Skip policy kept; the build now fails before swapping in above `DEFAULT_MAX_SKIPPED` = 50 (`--max-skipped`), prints `skipped sets: N`, the nightly lists skipped sets in the job summary and run summary, and the UnknownColour arm, the budget and a clean build have tests. The comparison against the set count staging serves was not implemented; the 15,000 floor stays.
+
 **File:** `server/pipeline/src/lib.rs:237-254`, `server/pipeline/src/inventory.rs:185-204`, `.github/workflows/nightly-data.yml:95-107`
 **Issue:** `UnknownPart`, `UnknownColour` and `DanglingInventory` now turn into `warning: skipped: ...` on stderr and exit 0. Consequences:
 - The only guard against a bad dump is the fixed floor of 15,000 listed sets and set files. The sanity step compares `listed` against `files`, but both come from the same build and fall together, so the second check adds nothing. Anything between the floor and the real total (which is well above 15,000 for Rebrickable) is published silently. Dropping a thousand popular sets overnight passes.
@@ -140,6 +152,8 @@ or write to a file first (`sh deploy/data-tag.sh dumps > "$RUNNER_TEMP/tag.out"`
 - Add a `build_cli.rs` test for a set whose inventory names an unknown colour id.
 
 ### WR-06: `check.sh` network calls have no timeout; a stalled connection outlives its `--wait` budget
+
+**Status:** fixed in 1b49f76. `--connect-timeout 5 --max-time 30` on all three curl calls; the `wait_for` attempt is also capped by the remaining `--wait` budget.
 
 **File:** `deploy/check.sh:67`, `deploy/check.sh:127`, `deploy/check.sh:152`
 **Issue:** `fetch`, `wait_for` and the canary requests call `curl` without `--connect-timeout` or `--max-time`. During a deploy the host can accept a TCP connection and then stall (Traefik routing to a container that is starting). The deadline check in `wait_for` (line 135) only runs after the `curl` returns, so one hung request keeps the job alive until the job's `timeout-minutes` kills it, instead of failing at `--wait 900` with a useful message. The same applies to the guard steps in Promote that run with `WAIT=0`.
