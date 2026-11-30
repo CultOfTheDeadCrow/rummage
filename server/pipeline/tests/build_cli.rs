@@ -211,6 +211,29 @@ fn output_equal_to_input_is_refused_and_nothing_is_deleted() {
     assert_eq!(names_in(tmp.path()), vec!["work"]);
 }
 
+/// CR-01 residual: `swap::begin` deletes `.{name}.old` when the output exists, so an input that
+/// is (or sits inside) that sibling would be wiped before it is read.
+#[test]
+fn input_inside_the_outputs_old_sibling_is_refused_and_nothing_is_deleted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let old_input = tmp.path().join(".v1.old");
+    copy_fixture(&old_input);
+    let output = tmp.path().join("v1");
+    fs::create_dir_all(&output).unwrap();
+    fs::write(output.join("meta.json"), "{}").unwrap();
+    let before = names_in(&old_input);
+
+    let result = build(&old_input, &output, &["--data-version", "2026-11-28"]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(stderr(&result).contains("overlap"), "{}", stderr(&result));
+    assert_eq!(
+        names_in(&old_input),
+        before,
+        "every input file is still there"
+    );
+    assert_eq!(names_in(&output), vec!["meta.json"]);
+}
+
 #[test]
 fn output_inside_or_around_the_input_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
