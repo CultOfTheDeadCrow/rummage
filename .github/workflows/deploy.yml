@@ -31,13 +31,19 @@ concurrency:
   group: deploy-staging
   cancel-in-progress: false
 
+# "Run workflow" can pick any branch, and a branch runs its own copy of this file and of deploy/.
+# Every job that ships or checks staging therefore only runs on main (as nightly-data does), so a
+# feature branch can never put its web image on staging or satisfy Promote's "staging serves this
+# tag" guard. Branches get their CI from pull requests, so skipping ci here loses nothing.
 jobs:
   ci:
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
 
   staging-web:
+    if: github.ref == 'refs/heads/main'
     needs: ci
     # The called workflow pushes to GHCR with the caller's GITHUB_TOKEN, so the job must grant it.
     permissions:
@@ -54,6 +60,7 @@ jobs:
       INFRA_DISPATCH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
 
   verify-staging:
+    if: github.ref == 'refs/heads/main'
     needs: staging-web
     runs-on: ubuntu-latest
     timeout-minutes: 20

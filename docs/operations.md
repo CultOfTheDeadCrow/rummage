@@ -118,6 +118,9 @@ production version becomes `production-prev`) and deploys web. Both deploys wait
 minutes, which tolerates the production certificate being issued on first use. The run summary
 names the previous production data tag, which is the rollback target.
 
+Deploy and Promote only run from `main`; a "Run workflow" on another branch is skipped, so a
+branch can neither ship to staging nor reach the production credentials.
+
 
 The first production start is a Promote, never `make up` on the VPS (D-02, D-04).
 

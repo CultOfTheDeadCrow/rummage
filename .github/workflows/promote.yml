@@ -47,6 +47,9 @@ concurrency:
 
 jobs:
   promote:
+    # Production credentials only run from main, so a branch copy of this workflow or of
+    # deploy/dispatch.sh cannot reach the server.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # packages: write moves the rummage-data:production alias in GHCR.
