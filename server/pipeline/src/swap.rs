@@ -93,16 +93,42 @@ pub fn resolve(path: &Path) -> std::io::Result<PathBuf> {
 /// Fails when `input` and `output` are the same folder or one is inside the
 /// other, after resolving symlinks and `..`. The output is deleted and replaced
 /// on every run, so it must never be, or contain, the input.
+///
+/// The output's swap siblings count as the output too: `begin` removes `.{name}.old`
+/// when the target exists and clears stale `.{name}.tmp-*` folders, and `commit`
+/// removes `.old` again, so an input that is (or lies inside) one of them would be
+/// deleted before or after it is read (the CR-01 residual in STATE.md).
 pub fn ensure_disjoint(input: &Path, output: &Path) -> Result<(), PipelineError> {
     let a = resolve(input).map_err(|e| PipelineError::io(input, e))?;
     let b = resolve(output).map_err(|e| PipelineError::io(output, e))?;
-    if a == b || a.starts_with(&b) || b.starts_with(&a) {
+    if a == b || a.starts_with(&b) || b.starts_with(&a) || inside_swap_sibling(&a, &b) {
         return Err(PipelineError::OverlappingPaths {
             input: input.display().to_string(),
             output: output.display().to_string(),
         });
     }
     Ok(())
+}
+
+/// True when `input` equals or lies inside a folder `begin` or `commit` deletes next to
+/// `output`: `.{name}.old` or `.{name}.tmp-*` in the output's parent. Both paths are resolved.
+fn inside_swap_sibling(input: &Path, output: &Path) -> bool {
+    let (Some(parent), Some(name)) = (output.parent(), output.file_name()) else {
+        return false;
+    };
+    let name = name.to_string_lossy();
+    let old_name = format!(".{name}.old");
+    let tmp_prefix = format!(".{name}.tmp-");
+    let Ok(rest) = input.strip_prefix(parent) else {
+        return false;
+    };
+    match rest.components().next() {
+        Some(Component::Normal(first)) => {
+            let first = first.to_string_lossy();
+            first == old_name.as_str() || first.starts_with(&tmp_prefix)
+        }
+        _ => false,
+    }
 }
 
 /// Refuses a target that is not absent, empty or recognised.
