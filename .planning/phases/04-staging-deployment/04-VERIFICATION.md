@@ -1,6 +1,6 @@
 ---
 phase: 04-staging-deployment
-verified: 2026-11-30T17:05:00Z
+verified: 2026-11-30T17:25:00Z
 status: human_needed
 score: 12/13 must-haves verified
 covered_files:
@@ -34,7 +34,7 @@ covered_files:
   - docs/operations.md
   - server/pipeline/src/lib.rs
   - server/pipeline/src/swap.rs
-covered_digest: "v4:sha256:c67a70ba22de98240198dd6a9f4629c0298fa7a9522634f778af0cb00c46ed0b"
+covered_digest: "v4:sha256:50679a593713a5696db71e0b16a065f5042ec8df4a4da5110eb6fc367f40312f"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification: false
@@ -64,7 +64,7 @@ human_verification:
 **Phase Goal:** The app, its data and part images run on the real Hetzner server over HTTPS, behind the existing Traefik, deployed through the infra repo's image-based flow, so every later phase can be tested on a real iPhone and iPad.
 **Verified:** 2026-11-30T17:05:00Z
 **Status:** human_needed
-**Re-verification:** No, initial verification
+**Re-verification:** No, initial verification (two bookkeeping warnings re-checked after commits 68d2061 and b76717a; status unchanged)
 
 ## Verdict
 
@@ -87,7 +87,7 @@ nightly skip path). These are recorded as user deferrals, not gaps.
 | 4 | SC3: part images load from the app's own `/img/` through a caching proxy to the Rebrickable CDN | VERIFIED | `deploy/web/nginx.conf` nested `/img/` location: extension allow-list, no `..`, GET/HEAD only, `proxy_ssl_verify on`, `proxy_cache_lock on`, 30 d inactive, 2 g cap, nosniff + sandbox CSP, `limit_req` per client via X-Forwarded-For, 403/any negative caching. Live: `/img/parts/elements/6593118.jpg` gives 200 `image/jpeg`, `x-cache-status: HIT`, `cache-control: public, max-age=2592000`, nosniff, CSP sandbox. `app/src/components/PartImage.tsx` uses `imgUrl` in production (dev stand-in only when `devImagesEnabled()`), device report confirms tiles show images after `cb8dc7d`. Cache volume `rummage_img_cache_{env}` is declared in compose. |
 | 5 | SC4: every push runs lint (ESLint + Prettier, clippy + rustfmt), tests and web-export build | VERIFIED (with a note) | `.github/workflows/ci.yml` runs cargo fmt, clippy `-D warnings`, cargo test, MSRV check, ESLint, `format:check`, typecheck, Jest, `export:test`, Playwright, production `npm run export`, plus the `images` job (deploy script tests and `smoke.sh`). Latest Deploy run 46461931278 on 39a1a5d: `ci / app, msrv, images, server` all success (orchestrator notes one re-run of a flaky e2e). Locally I ran all `deploy/*.test.sh` (all `ok`; `data-tag` and `ghcr-retention` need bash, and CI invokes them via `bash`) and `cargo test --workspace --locked` (132 + 18 + CLI tests pass). Note: ci.yml triggers on `pull_request` and `workflow_call` only (main gets CI inside Deploy, per plan 04-03). A branch pushed without a PR gets no CI; this is a deliberate, plan-stated design, not a defect against any merge path. |
 | 6 | SC4: a push to `main` builds the web image, pushes to GHCR and dispatches through the infra reusable workflow, no SSH/rsync from this repo | VERIFIED | `.github/workflows/deploy.yml`: ci -> `staging-web` calling `CultOfTheDeadCrow/hetzner-deployment/.github/workflows/build-and-deploy.yml@ef24b69...` (pinned) with `service: rummage-web-staging`, `BUILD_ID=${{ github.sha }}` -> `verify-staging` polling `/build.txt` for the sha then `check.sh --live`. All jobs guarded to `refs/heads/main` (WR-03 fix). Grep of `.github/workflows` and `deploy/*.sh` finds no ssh or rsync use. Deploy run 46461931278 all green. Live staging `/build.txt` = 39a1a5d73412ebacefdeddd95c70730df59c31b5 (re-checked by me). |
-| 7 | SC4: `/docs/operations.md` explains deploy and log rotation | VERIFIED | `docs/operations.md` has 13 `##` sections including Deploy to staging, Promote, Rollback, Nightly data, Retention and disk, Log rotation with observed VPS facts (journald, 2.7 GB journal, 61% disk, Traefik Authorization canary 0 matches), Secrets, Backup and restore (states Phase 6 owns it), Troubleshooting. `grep -ci lego` is 0. One inaccuracy: line 249 says the spike's DNS record "was removed" but the record still resolves (see Warnings). |
+| 7 | SC4: `/docs/operations.md` explains deploy and log rotation | VERIFIED | `docs/operations.md` has 13 `##` sections including Deploy to staging, Promote, Rollback, Nightly data, Retention and disk, Log rotation with observed VPS facts (journald, 2.7 GB journal, 61% disk, Traefik Authorization canary 0 matches), Secrets, Backup and restore (states Phase 6 owns it), Troubleshooting. `grep -ci lego` is 0. The earlier inaccuracy about the spike DNS record is fixed (68d2061): the sentence now says the record is still to be deleted and answers 404. |
 | 8 | SC5: nightly downloads dumps, runs pipeline, publishes through the same image flow; on failure the old data stays live | VERIFIED | `.github/workflows/nightly-data.yml` (cron `23 8 * * *`, main only, force input): fetch, data tag, gate, build, 15,000-set sanity floor, candidate smoke before any push, push, single-manifest assertion, dispatch to `rummage-data-staging`, wait for staging, staging alias, retention. Push and dispatch come strictly after build and smoke, so a failure leaves the old data in place. Evidence: failed runs 46429617011 and 46434264951 (the latter failed at "Staging serves it" during the Traefik provider-network incident) left staging serving the prior tag; run 46432744775 published `2026-11-30-13e82830bbb6`, which staging and production serve now (checked live). `server/pipeline/src/swap.rs` + `lib.rs:159` implement the CR-01 residual (`ensure_disjoint` refuses the `.old` and `.tmp-*` siblings), covered by unit tests. Pipeline skip-on-inconsistency is bounded by `DEFAULT_MAX_SKIPPED = 50` and surfaced in the job summary (WR-05). |
 | 9 | Production is live at `rummage.infinite-sidequests.dev` as a Promote of exactly the tags staging served, never a rebuild (D-02, D-04) | VERIFIED | `.github/workflows/promote.yml` has no build step (only `imagetools inspect`/`create`), guards that staging serves the tags, deploys data first then web, moves the `production` alias only after the live check passes (CR-01 fix: `production-next` before, `production` and `production-prev` after), has a guarded rollback input. Promote run 46465713566 succeeded. Live: production serves web 39a1a5d... and data `2026-11-30-13e82830bbb6`, identical to staging, `check.sh --live` passes, `X-Robots-Tag: noindex`. |
 | 10 | SORT-09: biggest pile of a 1,500-part set scrolls smoothly in Safari on the iPhone | VERIFIED (user device evidence) | I cannot re-run an iPhone. Evidence on file: `03-UAT.md` test 1 `result: pass` with staging web `cb8dc7d...` / data `2026-11-30-13e82830bbb6`; `04-05-SUMMARY.md` records `Device check: pass (SORT-09)` (iPhone 14 and iPad, installed from Home Screen, light-grays pile of 75419-1, ~285 rows). `REQUIREMENTS.md` marks SORT-09 complete. The 04-05 plan's "largest real pile" is ~285 rows rather than a 1,500-row synthetic pile; the synthetic 1,500-row case was exercised in Phase 3/2 spike work, and the user accepted this pile choice in the plan. |
@@ -163,7 +163,7 @@ Requirement IDs declared across the six PLANs: DEPL-01..08 and SORT-09. All are 
 | DEPL-02 | 04-01 | SATISFIED | Truths 2, 3 |
 | DEPL-03 | 04-01, 04-05 | SATISFIED | Truth 4 |
 | DEPL-04 | 04-02, 04-05, 04-06 | PARTIAL | HTTPS staging subdomain and separate routers live; Kuma monitor missing (user-deferred). REQUIREMENTS.md correctly leaves it unchecked. |
-| DEPL-05 | 04-01, 04-03 | SATISFIED | Truth 5. **Bookkeeping:** REQUIREMENTS.md still shows `[ ]`/Pending although the implementation and green CI exist; it should be ticked. |
+| DEPL-05 | 04-01, 04-03 | SATISFIED | Truth 5. REQUIREMENTS.md now shows `[x]` and traceability `Complete` (68d2061, re-checked). |
 | DEPL-06 | 04-04, 04-05 | SATISFIED | Truth 8 |
 | DEPL-07 | 04-03, 04-05, 04-06 | PARTIAL (as planned) | Push to main builds the web image, pushes to GHCR, dispatches via the reusable workflow, no SSH/rsync. The sync image is Phase 6. |
 | DEPL-08 | 04-05, 04-06 | PARTIAL (as planned) | `operations.md` covers deploy and log rotation with observed VPS facts. Backup restore is Phase 6. |
@@ -187,8 +187,8 @@ Requirement IDs declared across the six PLANs: DEPL-01..08 and SORT-09. All are 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
 | (phase files) | - | TBD/FIXME/XXX debt markers | none found | I grepped the deploy scripts, workflows and nginx configs; no unreferenced debt markers. |
-| `docs/operations.md` | 249 | States the spike DNS record "was removed" | WARNING | Inaccurate: `rummage-spike.infinite-sidequests.dev` still resolves to 195.201.3.128 (the record deletion is user-deferred). Fix the sentence when the record is deleted, or reword now. |
-| `.planning/REQUIREMENTS.md` | 57, 165 | DEPL-05 left `[ ]`/Pending | WARNING | Tracking drift; implementation verified. |
+| `docs/operations.md` | ~250 | Spike DNS wording | resolved | Now reads "its DNS record (`rummage-spike`) is still to be deleted (it answers 404 since the teardown)", which matches reality (re-verified after 68d2061). |
+| `.planning/REQUIREMENTS.md` | 57, 165 | DEPL-05 tracking | resolved | Ticked `[x]` and `Complete`; matches the verified implementation. |
 | `.github/workflows/ci.yml` | 8-10 | Runs on `pull_request` and `workflow_call` only | INFO | A push to a non-PR branch is not tested; by design (plan 04-03), main is covered through Deploy. |
 | `app` add-set screen | n/a | Add-set field inside the iOS status-bar blur band on the installed iPhone app | INFO | Known open cosmetic defect from 04-UI-REVIEW (17/24, no pillar at 1, no blocker). Candidate for `/gsd-quick` or Phase 5. |
 
@@ -206,8 +206,8 @@ See the `human_verification` list in the frontmatter:
 No gaps. Every must-have that can be checked from the repo, the live hosts and the CI history is verified, and
 every deviation from the plans (pipeline skip-on-inconsistency superseding Phase 1 decision A4, the Traefik
 `--providers.docker.network` fix in infra `dbe5797`, production `PartImage` loading `/img/`, the review fixes
-`d6e509c..39a1a5d`) is user-approved and visible in code. The open items are user-owned deferrals. Before
-closing the phase, tick DEPL-05 in `REQUIREMENTS.md` and correct the DNS sentence in `docs/operations.md`.
+`d6e509c..39a1a5d`) is user-approved and visible in code. The open items are user-owned deferrals. The two
+earlier warnings (DEPL-05 tracking, spike DNS sentence) were fixed in 68d2061 and re-verified.
 
 ---
 
