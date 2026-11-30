@@ -50,7 +50,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 
 ### Deployment [Spec Part 4]
 
-- [ ] **DEPL-01**: The app fits into the server's existing reverse proxy without a second edge proxy (verified as Traefik v3.7 with a `letsencrypt` resolver and a shared `edge` network), with a `compose/rummage.yml` stack added in the `hetzner-deployment` repo
+- [x] **DEPL-01**: The app fits into the server's existing reverse proxy without a second edge proxy (verified as Traefik v3.7 with a `letsencrypt` resolver and a shared `edge` network), with a `compose/rummage.yml` stack added in the `hetzner-deployment` repo
 - [ ] **DEPL-02**: An nginx web container serves the app (SPA fallback, long cache on hashed bundles, `no-cache` on `index.html`, manifest and service worker) and `/data/v1/` (long cache on set files, short on `meta.json`, gzip/brotli)
 - [ ] **DEPL-03**: `/img/` is a caching proxy to the Rebrickable image CDN if their terms allow it; otherwise the pipeline downloads the needed images and serves them as static files
 - [ ] **DEPL-04**: Staging runs on its own subdomain over HTTPS through the existing ACME resolver, with separate staging and production routers and an Uptime Kuma monitor
@@ -158,7 +158,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | SORT-08 | Phase 3 | Complete |
 | SORT-09 | Phase 3 | Pending (iPhone fling-scroll check deferred to Phase 4 staging) |
 | SORT-10 | Phase 3 | Complete |
-| DEPL-01 | Phase 4 | Pending |
+| DEPL-01 | Phase 4 | Complete |
 | DEPL-02 | Phase 4 | Pending |
 | DEPL-03 | Phase 4 | Pending |
 | DEPL-04 | Phase 4 | Pending |
