@@ -201,14 +201,27 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: docker buildx imagetools create --prefer-index=false -t ghcr.io/cultofthedeadcrow/rummage-data:staging "ghcr.io/cultofthedeadcrow/rummage-data:$TAG"
 
+      # Keeps the 7 newest data images plus whatever production and staging run. Runs every
+      # night, not only after a publish, so a mode change takes effect the next night. It is a
+      # dry run until the repo variable DATA_RETENTION_MODE is set to apply (or off, when
+      # GitHub refuses the listing).
+      - name: Retention
+        if: vars.DATA_RETENTION_MODE != 'off'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ vars.DATA_RETENTION_MODE || 'dry-run' }}
+        run: bash deploy/ghcr-retention.sh run
+
       - name: Summary
         if: always()
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           PUBLISH: ${{ steps.gate.outputs.publish }}
+          RETENTION: ${{ vars.DATA_RETENTION_MODE || 'dry-run' }}
         run: |
           {
             echo "## Nightly data"
             echo "- data tag: ${TAG:-unknown}"
             echo "- published: ${PUBLISH:-not decided}"
+            echo "- retention mode: $RETENTION"
           } >> "$GITHUB_STEP_SUMMARY"
