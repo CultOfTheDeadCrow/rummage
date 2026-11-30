@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: Staging Deployment
-status: executing
-stopped_at: Completed 04-05-PLAN.md
-last_updated: "2026-11-30T15:03:04.362Z"
+status: verifying
+stopped_at: Completed 04-06-PLAN.md
+last_updated: "2026-11-30T15:30:10.175Z"
 last_activity: 2026-11-30
 last_activity_desc: Phase 04 execution started
-state_head: 3be65e533d37e46920b7ebbb101ee836d5f93fea
+state_head: 3571b6837487356b787bfdf4fb0e36ab26fec1fc
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 29
-  completed_plans: 28
+  completed_plans: 29
   percent: 38
 milestone: null
 ---
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-30)
 
 Phase: 04 (Staging Deployment) — EXECUTING
 Plan: 6 of 6 (04-01 to 04-05 complete; 04-06 next)
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-30 — Phase 04 execution started
 
 Progress: [████░░░░░░] 38%
@@ -69,6 +69,7 @@ Progress: [████░░░░░░] 38%
 | Phase 02 P03 | 23 min | 3 tasks | 7 files |
 | Phase 04 P02 | n/a | 3 tasks | 8 files |
 | Phase 04 P05 | live session | 3 tasks | 6 files |
+| Phase 04 P06 | live session | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -108,6 +109,8 @@ Recent decisions affecting current work:
 - [Phase 04]: 04-02: compose/rummage.yml uses no YAML anchors so deploy.sh find_tag_var reads literal image lines; check-infra.py guards it
 - [Phase 04]: 04-05: sets whose inventory names an unknown part/colour or has a dangling minifig/sub-set are skipped with a warning in the build (supersedes Phase 1 A4 for the build)
 - [Phase 04]: 04-05: Traefik backend network set once via --providers.docker.network=hetzner-deployment_edge; services must not set traefik.docker.network
+- [Phase 04]: 04-06: DATA_RETENTION_MODE left unset (dry-run); Uptime Kuma monitors deferred by the user (DEPL-04 partial)
+- [Phase 04]: 04-06: production serves the staging tags via Promote (no rebuild), X-Robots-Tag noindex
 
 ### Pending Todos
 
@@ -144,6 +147,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30T15:03:04.238Z
-Stopped at: Completed 04-05-PLAN.md
+Last session: 2026-11-30T15:30:10.059Z
+Stopped at: Completed 04-06-PLAN.md
 Resume file: None
