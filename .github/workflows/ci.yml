@@ -1,5 +1,6 @@
-# CI for Rummage. This file starts with the /server lint and test gate.
-# It also runs the /app lint, unit tests and the web-export smoke test; Phase 4 (DEPL-05) extends it.
+# CI for Rummage. It covers the /server lint and test gate, the MSRV check, the /app lint,
+# format check, unit tests, web exports and Playwright smoke suite, and the images job.
+# The images job runs the deploy script tests and builds, runs and checks both container images.
 name: CI
 
 # Push runs are for main only. Branches get their run from the pull request,
@@ -81,6 +82,8 @@ jobs:
         run: npm ci
       - name: Lint
         run: npm run lint
+      - name: Format
+        run: npm run format:check
       - name: Typecheck
         run: npm run typecheck
       - name: Unit tests
@@ -91,6 +94,10 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Playwright
         run: npm run e2e
+      # After Playwright, so the export:test build it serves is never replaced mid-run. This
+      # rebuilds dist/ without the test flags and catches production-only export failures.
+      - name: Production export
+        run: npm run export
       # actions/upload-artifact v7.0.2, pinned to its commit.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -98,3 +105,20 @@ jobs:
           name: playwright-report
           path: app/playwright-report
           retention-days: 7
+
+  # The two container images: the deploy script tests, then build both images, run them and
+  # check the cache rules, the /data/ guard, the /img/ proxy guards and the log canary.
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy script tests
+        run: |
+          for t in deploy/*.test.sh; do
+            bash "$t" || exit 1
+          done
+      - name: Image smoke
+        run: sh deploy/smoke.sh
