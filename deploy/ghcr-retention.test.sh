@@ -44,7 +44,7 @@ selects() {
 }
 
 selects "production on the oldest, staging on the newest" "2 3" 7 "$(versions 10 1 10)"
-selects "default keep is 7" "2 3" "" "$(versions 10 1 10)"
+selects "default keep is 2" "2 3 4 5 6 7 8" "" "$(versions 10 1 10)"
 selects "production on 9, staging on 10" "1 2 3" 7 "$(versions 10 9 10)"
 selects "fewer versions than the keep count" "" 7 "$(versions 5 1 5)"
 selects "empty array" "" 7 "[]"
@@ -71,6 +71,10 @@ tagged() {
 selects "production-next protects a version being promoted" "1 3" 7 "$(tagged 10 "2:production-next 10:staging 8:production")"
 selects "production-prev protects the rollback target" "2 3" 7 "$(tagged 10 "1:production-prev 10:staging")"
 selects "all four aliases on the oldest ids" "5 6 7" 3 "$(tagged 10 "1:production 2:production-next 3:production-prev 4:staging")"
+# The nightly passes no KEEP, so these default cases are what production runs (G-04-2: keep 2).
+selects "default keep is 2: all four aliases kept however old" "5 6 7 8" "" "$(tagged 10 "1:production 2:production-next 3:production-prev 4:staging")"
+selects "default keep is 2: aliases inside and outside the newest 2" "2 3 4 5 6 7 8" "" "$(tagged 10 "1:production-prev 9:production 10:staging")"
+selects "default keep is 2: two versions, nothing deleted" "" "" "$(versions 2)"
 
 # Created order, not id order, decides what is newest.
 shuffled='[{"id":30,"created_at":"2026-01-01T00:00:00Z","metadata":{"container":{"tags":[]}}},
@@ -126,53 +130,61 @@ esac
 EOF
 chmod +x "$BIN/gh"
 
+# The nightly passes only MODE, so every run below drops KEEP from the environment and asserts
+# the default keep count of 2.
 runs() {
   PATH="$BIN:$PATH" GH_LOG="$LOG" GH_VERSIONS="$VERSIONS_FILE" GH_TOKEN=x "$@"
 }
 
 : >"$LOG"
-out=$(runs env MODE=dry-run bash ghcr-retention.sh run 2>&1) || fail "dry run failed: $out"
-case "$out" in *"would delete 2 "*) ;; *) fail "dry run did not list id 2: $out" ;; esac
-case "$out" in *"would delete 3 "*) ;; *) fail "dry run did not list id 3: $out" ;; esac
-case "$out" in *"retention dry-run: keep 8, would delete 2"*) ;; *) fail "dry run summary missing: $out" ;; esac
+out=$(runs env -u KEEP MODE=dry-run bash ghcr-retention.sh run 2>&1) || fail "dry run failed: $out"
+for id in 2 3 4 5 6 7 8; do
+  case "$out" in *"would delete $id "*) ;; *) fail "dry run did not list id $id: $out" ;; esac
+done
+for id in 1 9 10; do
+  case "$out" in *"would delete $id "*) fail "dry run listed id $id: $out" ;; esac
+done
+case "$out" in *"retention dry-run: keep 3, would delete 7"*) ;; *) fail "dry run summary missing: $out" ;; esac
 grep -q 'DELETE' "$LOG" && fail "dry run called DELETE"
 grep -q '/users/CultOfTheDeadCrow/packages/container/rummage-data/versions' "$LOG" || fail "user path not used"
 echo "ok dry run"
 
 : >"$LOG"
-out=$(runs env -u MODE bash ghcr-retention.sh run 2>&1) || fail "default mode failed: $out"
+out=$(runs env -u MODE -u KEEP bash ghcr-retention.sh run 2>&1) || fail "default mode failed: $out"
 grep -q 'DELETE' "$LOG" && fail "default mode deleted something"
 echo "ok default mode is dry-run"
 
 : >"$LOG"
-runs env MODE=apply bash ghcr-retention.sh run >/dev/null 2>&1 || fail "apply failed"
-[ "$(grep -c 'DELETE' "$LOG")" = 2 ] || fail "apply did not make exactly 2 deletions"
-grep -q 'DELETE /users/CultOfTheDeadCrow/packages/container/rummage-data/versions/2$' "$LOG" || fail "apply did not delete 2"
-grep -q 'DELETE /users/CultOfTheDeadCrow/packages/container/rummage-data/versions/3$' "$LOG" || fail "apply did not delete 3"
-grep -qE 'versions/(1|10)$' "$LOG" && fail "apply deleted production or staging"
+out=$(runs env -u KEEP MODE=apply bash ghcr-retention.sh run 2>&1) || fail "apply failed: $out"
+[ "$(grep -c 'DELETE' "$LOG")" = 7 ] || fail "apply did not make exactly 7 deletions"
+for id in 2 3 4 5 6 7 8; do
+  grep -q "DELETE /users/CultOfTheDeadCrow/packages/container/rummage-data/versions/$id\$" "$LOG" || fail "apply did not delete $id"
+done
+grep -qE 'versions/(1|9|10)$' "$LOG" && fail "apply deleted production, staging or a kept version"
+case "$out" in *"retention applied: kept 3, deleted 7"*) ;; *) fail "apply summary missing: $out" ;; esac
 echo "ok apply"
 
 : >"$LOG"
-GH_OWNER_TYPE=Organization runs env MODE=dry-run OWNER=acme bash ghcr-retention.sh run >/dev/null 2>&1 || fail "org dry run failed"
+GH_OWNER_TYPE=Organization runs env -u KEEP MODE=dry-run OWNER=acme bash ghcr-retention.sh run >/dev/null 2>&1 || fail "org dry run failed"
 grep -q 'api --paginate /orgs/acme/packages/container/rummage-data/versions' "$LOG" || fail "org path not used"
 echo "ok organisation path"
 
 : >"$LOG"
-out=$(runs env MODE=off bash ghcr-retention.sh run 2>&1) || fail "off failed"
+out=$(runs env -u KEEP MODE=off bash ghcr-retention.sh run 2>&1) || fail "off failed"
 [ ! -s "$LOG" ] || fail "off called gh"
 case "$out" in *"retention is off"*) ;; *) fail "off did not say so: $out" ;; esac
 echo "ok off"
 
-if runs env MODE=bogus bash ghcr-retention.sh run >/dev/null 2>&1; then fail "accepted MODE=bogus"; fi
+if runs env -u KEEP MODE=bogus bash ghcr-retention.sh run >/dev/null 2>&1; then fail "accepted MODE=bogus"; fi
 echo "ok invalid MODE rejected"
 
-out=$(GH_FAIL_LIST=1 runs env MODE=dry-run bash ghcr-retention.sh run 2>&1) || fail "dry run with refused listing must exit 0"
+out=$(GH_FAIL_LIST=1 runs env -u KEEP MODE=dry-run bash ghcr-retention.sh run 2>&1) || fail "dry run with refused listing must exit 0"
 case "$out" in *"::warning::retention: GitHub refused to list package versions"*) ;; *) fail "no warning on refused listing: $out" ;; esac
-if GH_FAIL_LIST=1 runs env MODE=apply bash ghcr-retention.sh run >/dev/null 2>&1; then fail "apply with refused listing must fail"; fi
+if GH_FAIL_LIST=1 runs env -u KEEP MODE=apply bash ghcr-retention.sh run >/dev/null 2>&1; then fail "apply with refused listing must fail"; fi
 echo "ok refused listing"
 
 : >"$LOG"
-if GH_FAIL_DELETE=1 runs env MODE=apply bash ghcr-retention.sh run >/dev/null 2>&1; then fail "apply must fail when a delete fails"; fi
+if GH_FAIL_DELETE=1 runs env -u KEEP MODE=apply bash ghcr-retention.sh run >/dev/null 2>&1; then fail "apply must fail when a delete fails"; fi
 [ "$(grep -c 'DELETE' "$LOG")" = 1 ] || fail "apply must stop at the first failed delete"
 echo "ok first failed delete stops apply"
 
