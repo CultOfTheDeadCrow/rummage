@@ -13,15 +13,16 @@ export interface PartImageProps {
   imgUrl: string | null;
 }
 
-// The image area of a tile (UI-SPEC PartImage, D-17, D-18). In this phase production always shows
-// the placeholder: the part number, centred, on surfaceRaised. With the dev flag a sample image or
-// the part's own imgUrl is drawn over it; while it loads, or after a load error, the placeholder
-// shows in place with no layout change and no retry loop. Hidden from assistive tech: the tile's
-// meta line already carries the part number.
+// The image area of a tile (UI-SPEC PartImage, D-17, D-18). The part's own imgUrl (a same-origin
+// `/img/...` path, served by the web image's caching proxy since Phase 4) is drawn over the
+// placeholder: the part number, centred, on surfaceRaised. With the dev flag some parts get a
+// sample image instead. While it loads, or after a load error, the placeholder shows in place with
+// no layout change and no retry loop. Hidden from assistive tech: the tile's meta line already
+// carries the part number.
 export function PartImage({ partNum, colorHex, imgUrl }: PartImageProps) {
   const { color, radius, space } = useTheme();
   const [state, setState] = useState<'loading' | 'loaded' | 'failed'>('loading');
-  const uri = devImagesEnabled() ? (devImageUri(partNum, colorHex) ?? imgUrl) : null;
+  const uri = (devImagesEnabled() ? devImageUri(partNum, colorHex) : null) ?? imgUrl;
   const showImage = uri !== null && state !== 'failed';
 
   return (

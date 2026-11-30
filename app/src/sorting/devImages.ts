@@ -1,10 +1,11 @@
 import { swatchColor } from '../theme/swatch';
 
-// Dev-only sample images (D-17, RESEARCH Pitfall 11). Production tiles show the part-number
-// placeholder: nothing serves part images in this phase and the Rebrickable CDN is never asked.
-// With EXPO_PUBLIC_DEV_IMAGES=1 at build time, about one part in three gets an inline SVG brick in
-// its own colour, so the loaded and sizing paths can be seen; the other parts keep their real
-// `/img/...` URL, which nothing serves, so they exercise the load-error fallback (D-18).
+// Dev-only sample images (D-17, RESEARCH Pitfall 11). Production tiles load each part's own
+// same-origin `/img/...` URL (served by the web image's caching proxy since Phase 4; the app never
+// asks the Rebrickable CDN directly). With EXPO_PUBLIC_DEV_IMAGES=1 at build time, about one part in
+// three gets an inline SVG brick in its own colour instead, so the loaded and sizing paths can be
+// seen offline; the other parts keep their real `/img/...` URL, which a local dev server does not
+// serve, so they exercise the load-error fallback (D-18).
 // The flag is inlined at build time, so a normal export folds everything below the first check away.
 
 /** True only in a build made with EXPO_PUBLIC_DEV_IMAGES=1. */

@@ -191,11 +191,16 @@ describe('PartImage', () => {
     expect(screen.queryByTestId('part-image', HIDDEN)).toBeNull();
   });
 
-  it('with the dev flag off never renders an Image, even with an imgUrl', async () => {
+  it('in production loads the part own /img/ URL, and an error swaps to the placeholder', async () => {
+    // Phase 4 serves /img/ through the web image's caching proxy, so production uses imgUrl.
     delete process.env.EXPO_PUBLIC_DEV_IMAGES;
     await renderThemed(<PartImage partNum="3004" colorHex="05131D" imgUrl="/img/parts/3004.jpg" />);
-    expect(screen.getByText('3004', HIDDEN)).toBeTruthy();
+    const image = screen.getByTestId('part-image', HIDDEN);
+    expect(image.props.source).toEqual({ uri: '/img/parts/3004.jpg' });
+    expect(screen.getByText('3004', HIDDEN)).toBeTruthy(); // the placeholder shows while loading
+    await fireEvent(image, 'error');
     expect(screen.queryByTestId('part-image', HIDDEN)).toBeNull();
+    expect(screen.getByText('3004', HIDDEN)).toBeTruthy();
   });
 
   it('with the dev flag on shows the image, and an error swaps to the placeholder in place', async () => {
