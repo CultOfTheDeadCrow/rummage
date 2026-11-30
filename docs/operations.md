@@ -202,6 +202,15 @@ Phase 6, which completes DEPL-08.
 - A nightly and a push dispatching in the same second can race on the VPS `.env` edit. Re-run the
   deploy that lost.
 - Set files under `/data/` have a 7-day browser cache. The Phase 8 refresh must bypass it.
+- A plain `make up` on the VPS fails until the first Promote: it tries to pull the
+  `rummage-*-production` images, which have never been deployed, and an interactive shell has no
+  GHCR login. Start only what already runs, without pulling:
+  `podman compose ... up -d --no-deps --pull never <the running services>` (done this way on
+  2026-11-30 after the Traefik network change).
+- Traefik picks the backend network through the provider flag `--providers.docker.network` in
+  hetzner-deployment's `compose/edge.yml`. A service must not set a `traefik.docker.network` label:
+  compose prefixes network names, so the label never matched, Traefik fell back to a random network
+  and routed `/data/` to a private network address (504). `deploy/check-infra.py` enforces both.
 
 ## Local checks
 
