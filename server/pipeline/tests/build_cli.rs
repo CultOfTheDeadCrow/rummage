@@ -226,7 +226,11 @@ fn input_inside_the_outputs_old_sibling_is_refused_and_nothing_is_deleted() {
     let result = build(&old_input, &output, &["--data-version", "2026-11-28"]);
     assert_eq!(result.status.code(), Some(1));
     assert!(stderr(&result).contains("overlap"), "{}", stderr(&result));
-    assert_eq!(names_in(&old_input), before, "every input file is still there");
+    assert_eq!(
+        names_in(&old_input),
+        before,
+        "every input file is still there"
+    );
     assert_eq!(names_in(&output), vec!["meta.json"]);
 }
 
