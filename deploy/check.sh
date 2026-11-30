@@ -49,6 +49,11 @@ esac
 
 ENGINE=${ENGINE:-docker}
 WAIT_INTERVAL=${WAIT_INTERVAL:-10}
+# Every request is bounded: during a deploy the host can accept a connection and then stall, and a
+# hung curl would outlive the --wait budget. CURL_MAX_TIME is the per-request ceiling (the one
+# real /img/ upstream fetch is the slowest); wait_for shrinks it to what is left of --wait.
+CURL_CONNECT_TIMEOUT=${CURL_CONNECT_TIMEOUT:-5}
+CURL_MAX_TIME=${CURL_MAX_TIME:-30}
 
 TMP=$(mktemp -d) || exit 2
 trap 'rm -rf "$TMP"' EXIT
@@ -64,7 +69,7 @@ fetch() {
   _base=$2
   _path=$3
   shift 3
-  STATUS=$(curl -sS -o "$TMP/b" -D "$TMP/h.raw" -w '%{http_code}' "$@" "$_base$_path") ||
+  STATUS=$(curl -sS --connect-timeout "$CURL_CONNECT_TIMEOUT" --max-time "$CURL_MAX_TIME" -o "$TMP/b" -D "$TMP/h.raw" -w '%{http_code}' "$@" "$_base$_path") ||
     fail "$_name" "curl could not fetch $_base$_path"
   # Last response block only, CR removed, header names lower-cased.
   tr -d '\r' <"$TMP/h.raw" | awk 'BEGIN{RS=""} {b=$0} END{print b}' |
@@ -124,7 +129,11 @@ wait_for() {
   _start=$(date +%s)
   _last=""
   while :; do
-    if curl -sS -f -o "$TMP/w" "$_wbase$_wpath" 2>/dev/null; then
+    # One attempt may not run past the remaining budget (at least 1 s, at most CURL_MAX_TIME).
+    _left=$((WAIT - ($(date +%s) - _start)))
+    [ "$_left" -ge 1 ] || _left=1
+    [ "$_left" -le "$CURL_MAX_TIME" ] || _left=$CURL_MAX_TIME
+    if curl -sS -f --connect-timeout "$CURL_CONNECT_TIMEOUT" --max-time "$_left" -o "$TMP/w" "$_wbase$_wpath" 2>/dev/null; then
       _last=$(head -n 1 "$TMP/w" | tr -d '\r')
       if [ "$_exact" = 1 ]; then
         [ "$_last" = "$_want" ] && return 0
@@ -149,7 +158,7 @@ canary_check() {
   _expect=$4
   shift 4
   for _p in "$@"; do
-    curl -s -o /dev/null -H "Authorization: Bearer $CANARY" "$_cbase$_p" ||
+    curl -s --connect-timeout "$CURL_CONNECT_TIMEOUT" --max-time "$CURL_MAX_TIME" -o /dev/null -H "Authorization: Bearer $CANARY" "$_cbase$_p" ||
       fail "$_cname" "curl could not fetch $_cbase$_p"
   done
   sleep 1
