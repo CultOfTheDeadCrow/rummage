@@ -1,5 +1,5 @@
 ---
-status: complete
+status: diagnosed
 phase: 04-staging-deployment
 source: [04-VERIFICATION.md]
 started: 2026-11-30T17:10:00Z
@@ -58,5 +58,18 @@ blocked: 0
   reason: "User reported: i think we should keep max 2"
   severity: minor
   test: 2
-  artifacts: []  # Filled by diagnosis
-  missing: []    # Filled by diagnosis
+  root_cause: "The keep count is a hard-coded default, not a setting: deploy/ghcr-retention.sh uses ${KEEP-7} and the nightly Retention step passes no KEEP, so it always keeps 7. Decision D-07 (04-CONTEXT.md) and the docs encode 7."
+  artifacts:
+    - path: "deploy/ghcr-retention.sh"
+      issue: "default KEEP=7 (line 35) and header comments say default 7"
+    - path: "deploy/ghcr-retention.test.sh"
+      issue: "default-KEEP cases (env -u KEEP) assert keep-7 behaviour"
+    - path: ".github/workflows/nightly-data.yml"
+      issue: "Retention step comment says 7 newest"
+    - path: "docs/operations.md"
+      issue: "Retention and disk section and rollback note say 7 newest"
+  missing:
+    - "Change the default KEEP to 2 in ghcr-retention.sh and its comments"
+    - "Update the tests that rely on the default so they assert keep-2 (alias protection still holds)"
+    - "Update the nightly comment and docs/operations.md to 2; record D-07 amended (2 newest plus aliases) and that DATA_RETENTION_MODE=apply was set 2026-11-30"
+  debug_session: ""
