@@ -404,6 +404,24 @@ mod tests {
         assert!(ensure_disjoint(&work, &tmp.path().join("work2")).is_ok());
     }
 
+    #[test]
+    fn the_outputs_old_and_temp_siblings_are_refused_as_input() {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join("work");
+        fs::create_dir_all(&work).unwrap();
+        let output = work.join("v1");
+        // `begin` deletes `.v1.old` and stale `.v1.tmp-*` folders, so none may be the input.
+        let old = work.join(".v1.old");
+        fs::create_dir_all(old.join("sub")).unwrap();
+        assert!(ensure_disjoint(&old, &output).is_err());
+        assert!(ensure_disjoint(&old.join("sub"), &output).is_err());
+        assert!(ensure_disjoint(&work.join(".v1.tmp-123"), &output).is_err());
+        // Names that only look similar are not swap siblings.
+        assert!(ensure_disjoint(&work.join("v1-dumps"), &output).is_ok());
+        assert!(ensure_disjoint(&work.join(".v1.older"), &output).is_ok());
+        assert!(ensure_disjoint(&work.join(".v1.tmp"), &output).is_ok());
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_symlink_to_the_input_counts_as_the_input() {
