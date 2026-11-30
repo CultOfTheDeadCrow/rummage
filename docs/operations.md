@@ -1,0 +1,216 @@
+# Rummage operations
+
+How Rummage runs on the Hetzner server, and how to deploy, promote, roll back and check it. The
+app is Rummage; its catalogue data comes from Rebrickable. Nothing here needs SSH from this repo:
+the server only ever receives an image from GHCR plus a dispatch to `hetzner-deployment`.
+
+## Hosts and routes
+
+| Host | Purpose |
+|---|---|
+| `rummage-staging.infinite-sidequests.dev` | staging, every push to main lands here first |
+| `rummage.infinite-sidequests.dev` | production, changes only through Promote |
+
+Both hosts sit behind the existing Traefik (certificates from the `letsencrypt` resolver, HTTP-01,
+so DNS must exist first). The four services are defined in `compose/rummage.yml` in
+`hetzner-deployment`:
+
+| Service | Serves |
+|---|---|
+| `rummage-web-staging`, `rummage-web-production` | the web export (nginx), the `/img/` caching proxy to the Rebrickable CDN, `/build.txt` |
+| `rummage-data-staging`, `rummage-data-production` | the catalogue data under `/data/` (nginx), `/data/build.txt` |
+
+Routing per host: the web router has priority 1 and takes everything; the data router has priority
+100 and takes `PathPrefix(/data/)`. The trailing slash matters, so `/data` alone is not stolen from
+the app. Each container owns its own headers middleware (Traefik labels), which adds
+`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`,
+`X-Content-Type-Options: nosniff` and `X-Robots-Tag: noindex` on both hosts, on pages, data files
+and 404s alike. The web image and the data image are identical on both hosts (D-02); the headers
+that differ by environment are runtime configuration, never part of the image.
+
+Staging has no basic auth (D-03): it is meant to be opened on a phone, and `noindex` keeps it out of
+search engines. Nothing on it is secret.
+
+## Images and tags
+
+| Image | Tags |
+|---|---|
+| `ghcr.io/cultofthedeadcrow/rummage-web` | `sha-{short}` and `latest`, built by the infra repo's reusable workflow; `BUILD_ID` is the full commit sha and is served at `/build.txt` |
+| `ghcr.io/cultofthedeadcrow/rummage-data` | `{DATA_VERSION}-{hash12}` (for example `2026-11-30-6682561042f3`), `latest`, and the aliases `staging` and `production` |
+
+The aliases are second tags on the same digest. They exist so retention can see which data version
+each environment runs. The same bytes run on staging and production: Promote re-deploys tags that
+already exist and builds nothing.
+
+## First publish (one time)
+
+Do this once, in this order. A new private GHCR package cannot be pulled by the VPS until it grants
+access, so the first deploy of each package fails at the pull on purpose.
+
+1. Push main. Actions runs Deploy: CI, then the web image is built, pushed and dispatched. The
+   `hetzner-deployment` Deploy run then fails at the pull with `unauthorized`.
+2. Actions, Nightly data, Run workflow on main with `force` ticked. It builds and pushes
+   `rummage-data`, dispatches it, and its "Staging serves it" step fails after 15 minutes.
+3. For each of `rummage-web` and `rummage-data`: github.com/CultOfTheDeadCrow, Packages, the
+   package, Package settings, Manage Actions access, Add repository `hetzner-deployment` with Read.
+   On `rummage-data` also give `CultOfTheDeadCrow/rummage` the Admin role (retention needs it).
+   Keep both packages private.
+4. Re-run the Deploy run ("Re-run all jobs"), then run Nightly data again without force.
+5. Run Nightly data a third time without force. It must end early with a notice that staging
+   already serves the tag.
+6. Check the result: `sh deploy/check.sh --live --web https://rummage-staging.infinite-sidequests.dev --data https://rummage-staging.infinite-sidequests.dev --build-id "$(git rev-parse origin/main)"`
+   must end with `rummage checks ok`.
+
+## Deploy to staging
+
+A push to main runs `.github/workflows/deploy.yml`: the full CI workflow, then the infra repo's
+reusable build-and-deploy workflow builds the web image, pushes it to GHCR and dispatches
+`rummage-web-staging`. The dispatch only queues the deploy, so the last job, verify-staging, waits
+(up to 15 minutes) until staging serves this commit at `/build.txt` and passes the live checks
+(headers, cache rules, deep-link fallback, a real `/img/` fetch, the POST and `.html` rejections).
+A green Deploy run therefore means staging serves this commit.
+
+"Run workflow" on Deploy rebuilds the same commit on a fresh nginx base. Use it when the infra
+repo's twice-daily Trivy scan flags a CRITICAL in the base image.
+
+## Nightly data
+
+`.github/workflows/nightly-data.yml` runs at 08:23 UTC (Rebrickable regenerates its dumps around
+07:12 UTC). It downloads only the dump files, never images (D-11), builds the data with the
+pipeline, checks it, builds and smoke-tests the image, pushes it, dispatches
+`rummage-data-staging`, waits until staging serves the tag and then moves the `staging` alias.
+
+The gate: a hash of the dump CSVs plus the pipeline source, the pipeline data files,
+`server/Cargo.lock` and `deploy/data` is compared with what staging serves at `/data/build.txt`.
+If staging already serves a tag ending in that hash and `force` is off, nothing is built or pushed.
+`force` publishes anyway.
+
+A failed run leaves the old data live, because nothing is pushed or dispatched before every check
+has passed. The only report is GitHub's failed-run email, sent to whoever last edited the cron
+line (D-08). There is no heartbeat monitor on purpose. Editing the cron line in the GitHub editor
+changes who gets that email.
+
+A manual rollback of staging's data is overwritten by the next nightly. Production data changes
+only through Promote (D-04).
+
+## Promote to production
+
+Actions, Promote, Run workflow (`.github/workflows/promote.yml`). Inputs:
+
+- `web_tag`: the `sha-{short}` tag staging serves, read from the staging `/build.txt` (first 7 or
+  more characters of the full sha, prefixed with `sha-`).
+- `data_tag`: the tag shown at `https://rummage-staging.infinite-sidequests.dev/data/build.txt`.
+
+Either input may be left blank to leave that half of production alone. The guard re-checks that
+staging serves exactly these tags right now; if it does not, Promote stops before touching
+anything. It then moves the `rummage-data:production` alias onto the data tag, deploys data first
+and waits until production serves it, and only then deploys web. Both deploys wait up to 15
+minutes, which tolerates the production certificate being issued on first use.
+
+The first production start is a Promote, never `make up` on the VPS (D-02, D-04).
+
+## Rollback
+
+`hetzner-deployment`, Actions, Deploy, Run workflow with one of the four services and an older tag:
+web `sha-...` or data `{date}-{hash12}`. Use the Deploy workflow rather than deploying by hand on
+the box, because the pull of a private image needs the workflow's job token. Afterwards the
+`production` alias is only moved by Promote, so run a Promote with the same tag to bring it back in
+step.
+
+## Retention and disk
+
+GHCR keeps the newest 7 `rummage-data` versions plus whatever is tagged `production` or `staging`
+(D-07), through `deploy/ghcr-retention.sh`, which the nightly runs at its end. The repo variable
+`DATA_RETENTION_MODE` controls it:
+
+- unset or `dry-run`: lists what would be deleted, deletes nothing. Read the "Retention" step
+  output of the nightly run; the would-delete list must hold no version tagged `production` or
+  `staging`.
+- `apply`: deletes. A deleted data version cannot be rebuilt (Rebrickable offers only the current
+  dumps), so switch to `apply` only after reading a dry run.
+- `off`: skips the step, for the case that GitHub refuses the package listing for
+  `GITHUB_TOKEN`. In that case cleanup stays a follow-up; no extra token is introduced.
+
+On the VPS, the weekly `scripts/prune-images.sh` carries a label-scoped line that removes unused
+`rummage-data` images older than 48 hours (images any container uses are never pruned). Because
+the prune runs weekly, up to about a week of data images, roughly 3 GB, can sit on disk between
+runs. A daily schedule would need a new approval in the infra repo. Check free space with `df -h /`
+on the VPS (the disk is assumed to be 40 GB, shared with other apps).
+
+Web `sha-` images are not pruned in GHCR yet (about 65 MB each; Promote needs only the one staging
+serves). That is a follow-up, not a blocker.
+
+## Log rotation
+
+Both nginx containers log to stdout and stderr, so rotation belongs to the container engine. The
+infra repo sets no `logging:` options. Check what the VPS actually does:
+
+```sh
+podman info --format '{{.Host.LogDriver}}'
+journalctl --disk-usage
+grep -R SystemMaxUse /etc/systemd/journald.conf /etc/systemd/journald.conf.d 2>/dev/null
+```
+
+Podman's default is `journald`, which is capped by `SystemMaxUse`. Add compose `logging:` options
+(`max-size`, `max-file`) only if the driver is `k8s-file` without a size limit. Record the observed
+values here when they are known.
+
+The `Authorization` header must never reach a log, because the Phase 6 sync endpoint will carry its
+key there. The nginx log format does not include it (a CI canary proves it), and Traefik drops
+request headers from its access log by default. To prove the Traefik half once on the live system:
+
+```sh
+# from anywhere: one request with a canary token
+curl -s -o /dev/null -H 'Authorization: Bearer CANARY-0123456789' https://rummage-staging.infinite-sidequests.dev/
+
+# on the VPS: the canary must appear 0 times, while the request itself must appear
+podman logs --since 10m traefik 2>&1 | grep -c CANARY
+podman logs --since 10m traefik 2>&1 | grep -c 'rummage-staging'
+```
+
+The first count must be 0 and the second at least 1.
+
+## Secrets and access
+
+- `INFRA_DISPATCH_TOKEN`: a fine-grained token with Contents read/write on `hetzner-deployment`
+  only, stored as an Actions secret in this repo. It was created for the storage spike and is a
+  production dependency now (D-14). Do not remove it. `deploy/dispatch.sh` only accepts the four
+  Rummage services, so this token can only ever deploy Rummage.
+- The `hetzner-deployment` Settings, Actions, Access grant that lets this repo use its reusable
+  workflows is likewise a production dependency.
+- GHCR package grants: `hetzner-deployment` has Read on `rummage-web` and `rummage-data`; both
+  packages stay private.
+- `CultOfTheDeadCrow/rummage` has the Admin role on `rummage-data`, which retention needs.
+- Infra commits are signed; changes in `hetzner-deployment` are committed and pushed by hand, never
+  from this repo.
+
+## Backup and restore
+
+In Phase 4 nothing on the server holds user state. Both images are rebuildable from git and GHCR,
+the `/img/` cache volumes are disposable and refill on demand, and the users' counts live on their
+devices. The sync database and its backup and restore procedure arrive with the sync service in
+Phase 6, which completes DEPL-08.
+
+## Troubleshooting
+
+- Pull fails with `unauthorized`: the package does not yet grant `hetzner-deployment` Read (see
+  First publish). Fix the grant, then re-run the Deploy workflow, not a manual deploy.
+- Certificate errors right after a first deploy: DNS must resolve first (`dig +short HOST` gives
+  195.201.3.128), the certificate comes from HTTP-01; wait a minute and retry.
+- `/img/` answers 502: the nginx resolver cannot reach its public DNS servers from the container;
+  the live check catches this.
+- A nightly and a push dispatching in the same second can race on the VPS `.env` edit. Re-run the
+  deploy that lost.
+- Set files under `/data/` have a 7-day browser cache. The Phase 8 refresh must bypass it.
+
+## Local checks
+
+```sh
+sh deploy/smoke.sh                    # builds and runs both images from the golden fixture
+sh deploy/smoke.sh --data-dir out/v1  # the same with a real pipeline output
+python3 -I deploy/check-infra.py      # offline check of the infra repo's Rummage wiring
+sh deploy/check.sh --live --web URL --data URL [--build-id SHA] [--data-tag TAG] [--wait SECONDS]
+```
+
+`smoke.sh` ends with `smoke ok`, `check-infra.py` with `infra ok`, `check.sh` with
+`rummage checks ok`. Every live verification, in workflows and by hand, uses `deploy/check.sh`.
