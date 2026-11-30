@@ -1,0 +1,214 @@
+# Nightly data: publishes Rebrickable's daily dumps to staging through the image flow.
+#
+# What it does, in order: fetch the dump files from Rebrickable's Downloads page (the dump
+# files only, once a run, no part or set images), compute a data tag, ask the gate whether
+# anything changed, build the data with the pipeline, check it, build a data image, run it
+# and check it, and only then push it to GHCR, dispatch it to staging and wait until
+# staging serves it.
+#
+# The gate compares a hash of the dump CSVs plus the pipeline source, the pipeline data
+# files, server/Cargo.lock and deploy/data with the tag staging serves at /data/build.txt.
+# When staging already serves a tag ending in that hash and the force input is off, nothing
+# is built, pushed or dispatched. A pipeline or data-image change republishes even when
+# Rebrickable's data did not change.
+#
+# Every failure leaves staging on its old data: nothing is pushed or dispatched before the
+# build, the sanity floor and the container checks have passed. A failed run reaches the
+# owner only as GitHub's failed-run email (to whoever last edited the cron line); there is
+# deliberately no external heartbeat monitor (D-08).
+#
+# Production data changes only by the Promote workflow, never from here (D-04).
+# The dumps regenerate around 07:12 UTC; the cron minute is off the hour on purpose.
+name: Nightly data
+
+on:
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Publish even when staging already serves this data
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One publish at a time. A queued run waits instead of cancelling one that is mid-push.
+concurrency:
+  group: data-publish
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/cultofthedeadcrow/rummage-data
+  STAGING_URL: https://rummage-staging.infinite-sidequests.dev
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # actions/checkout v7.0.1, pinned to the commit the v7 tag points at.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Build the pipeline
+        run: cargo build --release --locked --manifest-path server/Cargo.toml
+
+      # Only the dump files are downloaded (HTTPS only, no redirects, one run a night).
+      - name: Fetch the dumps
+        run: server/target/release/pipeline fetch --dir dumps
+
+      - name: Data tag
+        id: tag
+        run: sh deploy/data-tag.sh dumps | tee -a "$GITHUB_OUTPUT"
+
+      # A failed read counts as "staging serves nothing", so a first run publishes.
+      - name: Gate
+        id: gate
+        env:
+          FORCE: ${{ inputs.force }}
+          HASH12: ${{ steps.tag.outputs.hash12 }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          served=$(curl -fsS --max-time 20 "$STAGING_URL/data/build.txt" 2>/dev/null | tr -d '\r\n ' || true)
+          if [ "$FORCE" != "true" ] && [ -n "$served" ] && [ "${served%-"$HASH12"}" != "$served" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::staging already serves $served, which matches this data and pipeline; nothing to publish"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "publishing $TAG (staging serves: ${served:-nothing})"
+          fi
+
+      - name: Build the data
+        if: steps.gate.outputs.publish == 'true'
+        run: server/target/release/pipeline build --input dumps --output out/v1
+
+      # Cheap guard against a truncated or broken dump that still passes validation.
+      - name: Sanity floor
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          DATA_VERSION: ${{ steps.tag.outputs.data_version }}
+        run: |
+          listed=$(jq length out/v1/sets/index.json)
+          files=$(find out/v1/sets -maxdepth 1 -name '*.json' | wc -l)
+          version=$(jq -r .dataVersion out/v1/meta.json)
+          echo "listed sets: $listed, set files: $files, dataVersion: $version"
+          [ "$listed" -ge 15000 ] || { echo "::error::only $listed listed sets (floor 15000)"; exit 1; }
+          [ "$files" -ge 15000 ] || { echo "::error::only $files set files (floor 15000)"; exit 1; }
+          [ "$version" = "$DATA_VERSION" ] || { echo "::error::meta.json dataVersion $version is not $DATA_VERSION"; exit 1; }
+
+      - name: Assemble the image context
+        if: steps.gate.outputs.publish == 'true'
+        run: |
+          ctx="$RUNNER_TEMP/data-ctx"
+          mkdir -p "$ctx"
+          cp deploy/data/Dockerfile deploy/data/nginx.conf "$ctx"/
+          mv out/v1 "$ctx"/v1
+
+      # docker/setup-buildx-action v4.4.1, pinned to its commit.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.gate.outputs.publish == 'true'
+
+      # docker/build-push-action v7.4.0, pinned to its commit. Attestations stay off so a push
+      # is a single manifest and deleting versions by id cannot orphan a tagged image.
+      - name: Build the candidate image
+        if: steps.gate.outputs.publish == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ runner.temp }}/data-ctx
+          load: true
+          push: false
+          provenance: false
+          sbom: false
+          tags: rummage-data:candidate
+          build-args: |
+            DATA_TAG=${{ steps.tag.outputs.tag }}
+            DUMPS_SHA256=${{ steps.tag.outputs.dumps_sha256 }}
+            DATA_VERSION=${{ steps.tag.outputs.data_version }}
+
+      - name: Smoke the candidate
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          docker rm -f rummage-data-candidate >/dev/null 2>&1 || true
+          docker run -d --name rummage-data-candidate -p 127.0.0.1:8182:80 rummage-data:candidate
+          sh deploy/check.sh --data http://127.0.0.1:8182 --data-tag "$TAG" --wait 30 --data-container rummage-data-candidate
+          docker rm -f rummage-data-candidate
+
+      # docker/login-action v4.8.0, pinned to its commit.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.gate.outputs.publish == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the data image
+        if: steps.gate.outputs.publish == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ runner.temp }}/data-ctx
+          push: true
+          provenance: false
+          sbom: false
+          tags: |
+            ghcr.io/cultofthedeadcrow/rummage-data:${{ steps.tag.outputs.tag }}
+            ghcr.io/cultofthedeadcrow/rummage-data:latest
+          build-args: |
+            DATA_TAG=${{ steps.tag.outputs.tag }}
+            DUMPS_SHA256=${{ steps.tag.outputs.dumps_sha256 }}
+            DATA_VERSION=${{ steps.tag.outputs.data_version }}
+
+      - name: Single manifest
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          media=$(docker buildx imagetools inspect --raw "$IMAGE:$TAG" | jq -r .mediaType)
+          echo "media type: $media"
+          case "$media" in
+            *index* | *list*) echo "::error::$IMAGE:$TAG is an index ($media), not a single manifest"; exit 1 ;;
+          esac
+
+      - name: Dispatch to staging
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          INFRA_DISPATCH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+        run: bash deploy/dispatch.sh rummage-data-staging "$TAG"
+
+      # The dispatch is asynchronous, so wait until staging really serves the new tag.
+      - name: Staging serves it
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: sh deploy/check.sh --live --data "$STAGING_URL" --data-tag "$TAG" --wait 900
+
+      # The alias moves only after staging serves the tag, on the same digest (no new image).
+      - name: Mark the staging data version
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: docker buildx imagetools create --prefer-index=false -t ghcr.io/cultofthedeadcrow/rummage-data:staging "ghcr.io/cultofthedeadcrow/rummage-data:$TAG"
+
+      - name: Summary
+        if: always()
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          PUBLISH: ${{ steps.gate.outputs.publish }}
+        run: |
+          {
+            echo "## Nightly data"
+            echo "- data tag: ${TAG:-unknown}"
+            echo "- published: ${PUBLISH:-not decided}"
+          } >> "$GITHUB_STEP_SUMMARY"
