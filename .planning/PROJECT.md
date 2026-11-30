@@ -23,13 +23,13 @@ reboots, iOS storage wipes and switching between iPhone and iPad.
 ### Validated
 
 - ✓ **Pipeline** — Rust CLI turns Rebrickable CSV dumps into static JSON (families, categories, set index, one file per set), with inventory expansion, colour-family mapping that fails on unmapped colours, and golden tests. *(Spec Part 1)* — Phase 1
+- ✓ **App skeleton + storage spike** — Expo Router tabs, web export, repository interfaces behind a shared contract, storage engine chosen (Dexie/IndexedDB), add a set from fixture JSON. *(Spec Part 2, Local storage)* — Phase 2
+- ✓ **Sorting screen** — pile rail, pile view with "Hide found", part tiles with steppers, "Next pile" footer, responsive virtualised grid, optimistic per-part write queue with revert and retry. *(Spec Part 2, Screens 2)* — Phase 3 (SORT-09 real-iPhone scroll check deferred to Phase 4 staging; the set card's shopping-list state arrives in Phase 7)
 
 ### Active
 
 Grouped by the spec's milestones (all 8 are v1). Details per item are in the spec section named.
 
-- [ ] **App skeleton + storage spike** — Expo Router tabs, web export, repository interfaces, `expo-sqlite`-web vs Dexie spike measured on a real device, add a set from fixture JSON. *(Spec Part 2, Local storage)*
-- [ ] **Sorting screen** — pile rail, pile view with "Hide found", part tiles with steppers, "Next pile" footer, responsive virtualised grid. *(Spec Part 2, Screens 2)*
 - [ ] **Staging deployment** — fit into the server's existing reverse proxy (probably Traefik), nginx web/image-proxy container, HTTPS, nightly pipeline, deploy workflow. *(Spec Part 4)*
 - [ ] **PWA and offline** — manifest, Workbox service worker, image prefetch when a set is added, `persist()`, iOS install banner; verified in airplane mode and after a reboot. *(Spec Part 2, Offline)*
 - [ ] **Sync** — Rust Axum + SQLite service, anonymous 128-bit sync key, last-write-wins per set with tombstones, client sync triggers, Settings screen with key and QR. *(Spec Part 3)*
@@ -96,6 +96,9 @@ From the spec — ask before deciding:
 | A dangling inventory reference is a hard error naming set and key (A4) | A silent skip would ship a set file with missing parts | ✓ Good — Phase 1 |
 | Pipeline output is written to a temp dir and swapped in last | A failed run must leave the previous output untouched | ✓ Good — Phase 1 (verified by tree hashes) |
 | Set-number pattern `^[A-Za-z0-9][A-Za-z0-9.-]*$`, 1-64 chars | Shared contract; the Phase 6 sync validator must accept it | — Pending (Phase 6) |
+| Local storage engine is Dexie (IndexedDB) | Spike rounds tied with `expo-sqlite` on web; Dexie needs no COOP/COEP headers | ✓ Good — Phase 2, Phase 3 write path built on it |
+| Taps update the screen first and write through a per-part queue; a failed write reverts with a retry banner | Instant-feeling taps without ever silently losing a count | ✓ Good — Phase 3 (Jest + Playwright save-failure specs) |
+| Phase 3's real-iPhone fling-scroll check (SORT-09) deferred to Phase 4 staging | Needs a deployed HTTPS build; user chose to close Phase 3 and check it on staging | — Pending (Phase 4) |
 
 ## Evolution
 
@@ -115,4 +118,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-28 after Phase 1*
+*Last updated: 2026-11-30 after Phase 3*

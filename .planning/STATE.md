@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 03
-current_phase_name: Sorting Screen
-status: executing
-stopped_at: Phase 3 UI-SPEC approved
-last_updated: "2026-11-30T08:07:21.503Z"
-last_activity: 2026-11-29
-last_activity_desc: Phase 03 execution started
-state_head: cbbcf04cb68b78128cb63a167cef27d2158c012f
+current_phase: 4
+current_phase_name: Staging Deployment
+status: planning
+stopped_at: Phase 03 complete, ready to plan Phase 4
+last_updated: "2026-11-30T08:14:19.912Z"
+last_activity: 2026-11-30
+last_activity_desc: Phase 03 complete, transitioned to Phase 4
+state_head: e5714ba06e0099a57c26fd9e207b142c7c13f635
 progress:
   total_phases: 8
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 23
-  completed_plans: 19
-  percent: 25
+  completed_plans: 23
+  percent: 38
 milestone: null
 ---
 
@@ -21,24 +21,24 @@ milestone: null
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-28)
+See: .planning/PROJECT.md (updated 2026-11-30)
 
 **Core value:** Pile-by-pile sorting that is fast and never loses a count.
-**Current focus:** Phase 03 — Sorting Screen
+**Current focus:** Phase 4 — Staging Deployment
 
 ## Current Position
 
-Phase: 03 (Sorting Screen) — EXECUTING
-Plan: 7 of 10
-Status: Executing Phase 03
-Last activity: 2026-11-30 - Completed quick task 261130-cg8: Fix Phase 03 review warnings WR-01 and WR-02
+Phase: 4 — Staging Deployment
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-30 — Phase 03 complete, transitioned to Phase 4
 
-Progress: [███░░░░░░░] 25%
+Progress: [████░░░░░░] 38%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 13
+- Total plans completed: 23
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -48,6 +48,7 @@ Progress: [███░░░░░░░] 25%
 |-------|-------|-------|----------|
 | 01 | 5 | - | - |
 | 2 | 8 | - | - |
+| 03 | 10 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: none yet
@@ -112,7 +113,8 @@ Open questions that need the user:
 
 - [Phase 1]: CR-01 residual: `build --input X/.v1.old --output X/v1` deletes the input because swap::begin removes `.old` unconditionally (contrived misuse); close before Phase 4 automation
 
-- [Phase 3]: FlashList web support is unchecked; fall back to web virtualisation behind the same list component if weak
+- [Phase 3→4]: SORT-09 real-iPhone fling-scroll of the biggest pile is unverified (deferred UAT test 1); run it on staging. The grid uses a virtualised FlatList, not FlashList
+- [Phase 3]: Review info items IN-01 to IN-04 and IN-07 open in 03-REVIEW-DISPOSITION.md (none blocking)
 - [Phase 4]: Domain to confirm (likely `rummage.infinite-sidequests.dev` plus a staging subdomain)
 - [Phase 4]: Where nightly pipeline output lives in the image-based deploy flow (data image vs volume), and how staging/production map to services and tags
 - [Phase 4]: Rebrickable image terms decide caching proxy vs pipeline-downloaded static images
@@ -136,6 +138,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-29T16:46:55.000Z
-Stopped at: Phase 03 executed (6/6 plans); verification gaps_found (CR-01 write-queue failure clearing, stepper count clipping on phones)
-Resume file: .planning/phases/03-sorting-screen/03-VERIFICATION.md
+Last session: 2026-11-30T08:20:00.000Z
+Stopped at: Phase 03 complete, ready to plan Phase 4
+Resume file: None
