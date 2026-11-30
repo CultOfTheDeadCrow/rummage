@@ -135,6 +135,44 @@ fn failed_build_keeps_previous_output() {
 }
 
 #[test]
+fn set_with_a_part_missing_from_parts_csv_is_skipped_not_fatal() {
+    // Seen live (2026-11-30): set 75945-1's inventory named part 51591, which that
+    // night's parts.csv did not list. One such set must not stop the whole build.
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    let csv = input.join("inventory_parts.csv");
+    let mut rows = fs::read_to_string(&csv).unwrap();
+    rows.push_str("1907,51591,0,1,False,\n");
+    fs::write(&csv, rows).unwrap();
+    let output = tmp.path().join("out/v1");
+
+    let out = build(&input, &output, &["--data-version", "2026-11-30"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("warning: skipped: set 4186874-1: part `51591` is not in parts.csv"),
+        "{}",
+        stderr(&out)
+    );
+    // 4535-1 holds 4186874-1 as a sub-set, so it inherits the unknown part and is
+    // skipped as well: a parent without its sub-set would be silently incomplete.
+    assert!(
+        stderr(&out).contains("warning: skipped: set 4535-1: part `51591` is not in parts.csv"),
+        "{}",
+        stderr(&out)
+    );
+    let sets = names_in(&output.join("sets"));
+    for gone in ["4186874-1.json", "4535-1.json"] {
+        assert!(!sets.contains(&gone.to_string()), "{sets:?}");
+    }
+    assert!(sets.contains(&"1403-1.json".to_string()), "{sets:?}");
+    let index = fs::read_to_string(output.join("sets/index.json")).unwrap();
+    assert!(!index.contains("\"4186874-1\""), "{index}");
+    assert!(!index.contains("\"4535-1\""), "{index}");
+    assert!(index.contains("\"1403-1\""), "{index}");
+}
+
+#[test]
 fn missing_input_file_is_named() {
     let tmp = tempfile::tempdir().unwrap();
     let input = tmp.path().join("in");

@@ -229,7 +229,22 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
         let set = &tables.sets[*i];
         let exp = inventory::expand(&tables, &set.set_num)?;
         let num_parts = exp.parts_total();
-        let file = assemble::assemble_set(set, &exp, &lookup)?;
+        let file = match assemble::assemble_set(set, &exp, &lookup) {
+            Ok(file) => file,
+            // The dump files are exported separately, so an inventory can name a
+            // part or colour that its own parts.csv / colors.csv does not have yet
+            // (seen live: set 75945-1, part 51591).
+            Err(
+                err @ (PipelineError::UnknownPart { .. } | PipelineError::UnknownColour { .. }),
+            ) => {
+                // Skip only this set for tonight: it returns once Rebrickable's
+                // files agree again, and the nightly's sanity floor still stops a
+                // dump that is broken at scale.
+                warnings.push(format!("skipped: {err}"));
+                continue;
+            }
+            Err(err) => return Err(err),
+        };
         let bytes = output::write_json(tmp.path(), &format!("sets/{}.json", set.set_num), &file)?;
         bytes_written += bytes;
         files_written += 1;
