@@ -1,9 +1,9 @@
 ---
-status: diagnosed
+status: complete
 phase: 04-staging-deployment
 source: [04-VERIFICATION.md]
 started: 2026-11-30T17:10:00Z
-updated: 2026-11-30T17:55:00Z
+updated: 2026-11-30T19:25:49.465Z
 ---
 
 ## Current Test
@@ -34,14 +34,15 @@ result: pass
 
 ### 5. Push main (04-07 commits are local only) and watch the first apply-mode nightly after the push
 expected: origin/main is at e74d395 or later; the Retention step logs 'retention applied: kept N, deleted M' with N covering the 2 newest plus the four aliases, and production and staging still serve their tags afterwards (check.sh --live on both)
-result: [pending]
+result: pass
+note: "Pushed 067b32d; manual nightly run 46494280547 (MODE apply) logged 'retention applied: kept 2, deleted 3' with no guard abort; check.sh --live ok on staging and production afterwards"
 
 ## Summary
 
 total: 5
-passed: 1
+passed: 2
 issues: 1
-pending: 1
+pending: 0
 skipped: 2
 blocked: 0
 
@@ -58,7 +59,9 @@ blocked: 0
 
 - gap_id: G-04-2
   truth: "GHCR retention keeps the 2 newest rummage-data versions (not 7) plus every version tagged production, production-next, production-prev or staging (DATA_RETENTION_MODE already set to apply on 2026-11-30)"
-  status: failed
+  status: resolved
+  resolved_by: 04-07-PLAN.md
+  resolved_at: 2026-11-30
   reason: "User reported: i think we should keep max 2"
   severity: minor
   test: 2
