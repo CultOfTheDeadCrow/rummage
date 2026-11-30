@@ -45,7 +45,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 - [x] **SORT-06**: A completed part disables +, gets a "complete" border and moves to the end of the pile (or is hidden with "Hide found"); tiles are sorted by part category, then size
 - [x] **SORT-07**: The footer shows "N left in <pile>", notes that missing parts go to the shopping list automatically, and has a "Next: <pile>" button to the next pile with parts left
 - [x] **SORT-08**: The grid's column count follows window width (tiles about 160–180 px: 2 columns on a phone, 4–6 on an iPad) and recalculates on rotation and split view; in iPad landscape the rail can be a vertical side column
-- [ ] **SORT-09**: The largest pile of a 1,500-part set scrolls smoothly in Safari on a mid-range iPhone (virtualised rows, only the selected pile rendered)
+- [x] **SORT-09**: The largest pile of a 1,500-part set scrolls smoothly in Safari on a mid-range iPhone (virtualised rows, only the selected pile rendered)
 - [x] **SORT-10**: Steppers and progress rings have accessible labels, colour names always appear as text, and status is never shown by colour alone
 
 ### Deployment [Spec Part 4]
@@ -156,7 +156,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | SORT-06 | Phase 3 | Complete |
 | SORT-07 | Phase 3 | Complete |
 | SORT-08 | Phase 3 | Complete |
-| SORT-09 | Phase 3 | Pending (iPhone fling-scroll check deferred to Phase 4 staging) |
+| SORT-09 | Phase 3 | Complete (verified on Phase 4 staging, plan 04-05) |
 | SORT-10 | Phase 3 | Complete |
 | DEPL-01 | Phase 4 | Complete |
 | DEPL-02 | Phase 4 | Complete |

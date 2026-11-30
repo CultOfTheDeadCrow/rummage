@@ -14,8 +14,8 @@ updated: 2026-11-30T08:07:44.049Z
 
 ### 1. Biggest-pile fling scroll on iPhone (SORT-09)
 expected: Smooth, no blank rows
-result: skipped
-reason: "Deferred follow-up: Skip as follow-up, close Phase 3 — run the fling-scroll check on a real iPhone once Phase 4 staging is live (originally blocked: cant check until deployed)"
+result: pass
+note: "Device check 2026-11-30 on Phase 4 staging (web cb8dc7d841fa8d024c10bc41eb2c5f39da45c1f7, data 2026-11-30-13e82830bbb6): set 75419-1 light-grays pile, fling-scroll smooth, no blank rows. See 04-05-SUMMARY.md (plan 04-05)."
 
 ### 2. Tap latency, no double-tap zoom, stepper touch comfort with Larger Text on iPhone 14
 expected: Count updates on the same frame; stacked stepper buttons easy to hit
@@ -29,16 +29,14 @@ result: pass
 ## Summary
 
 total: 3
-passed: 2
+passed: 3
 issues: 0
 pending: 0
-skipped: 1
+skipped: 0
 blocked: 0
 
 ## Deferred Follow-Ups
 
-- test: 1
-  idea: "Skip as follow-up, close Phase 3 — run the biggest-pile fling-scroll check (SORT-09) in iPhone Safari on Phase 4 staging"
-  deferred_at: 2026-11-30
+None.
 
 ## Gaps

@@ -152,8 +152,8 @@ grep -R SystemMaxUse /etc/systemd/journald.conf /etc/systemd/journald.conf.d 2>/
 ```
 
 Podman's default is `journald`, which is capped by `SystemMaxUse`. Add compose `logging:` options
-(`max-size`, `max-file`) only if the driver is `k8s-file` without a size limit. Record the observed
-values here when they are known.
+(`max-size`, `max-file`) only if the driver is `k8s-file` without a size limit. The observed values
+are recorded below.
 
 The `Authorization` header must never reach a log, because the Phase 6 sync endpoint will carry its
 key there. The nginx log format does not include it (a CI canary proves it), and Traefik drops
@@ -169,6 +169,33 @@ podman logs --since 10m traefik 2>&1 | grep -c 'rummage-staging'
 ```
 
 The first count must be 0 and the second at least 1.
+
+### Observed on the VPS (2026-11-30)
+
+- Podman log driver: `journald`. No `SystemMaxUse` or `SystemMaxFileSize` override in
+  `journald.conf` or `journald.conf.d`, so the systemd defaults apply (10% of the filesystem, at
+  most 4 GB). No compose `logging:` options are needed.
+- System journal: 2.7 GB (`sudo journalctl --disk-usage`), under that cap.
+- Disk: `df -h /` shows 38 GB size, 22 GB used, 15 GB free (61%).
+- Running Rummage containers: `rummage-data-staging`, `rummage-web-staging`,
+  `rummage-data-production`, `rummage-web-production`. The Phase 2 spike container is gone and
+  `https://rummage-spike.infinite-sidequests.dev/` answers 404.
+- Traefik canary: one request to staging with `Authorization: Bearer CANARY-0406-...` was logged
+  (`rummage-web-staging` appeared 256 times in the last hour) while `CANARY-0406` appeared 0 times.
+  The `Authorization` header is not logged.
+
+### Retention mode chosen
+
+`DATA_RETENTION_MODE` is not set, so the nightly retention step stays in dry-run: it lists what it
+would delete and deletes nothing (last dry run: keep 2, would delete 0, listing allowed). To start
+real pruning after reading a dry run, set the repo variable once:
+
+```sh
+gh variable set DATA_RETENTION_MODE --body apply
+```
+
+Set it back to `dry-run` (or delete it) to stop. The `off` mode is not needed, because GitHub
+allowed the package listing for `GITHUB_TOKEN`.
 
 ## Secrets and access
 
