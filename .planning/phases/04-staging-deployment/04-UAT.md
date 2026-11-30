@@ -3,7 +3,7 @@ status: diagnosed
 phase: 04-staging-deployment
 source: [04-VERIFICATION.md]
 started: 2026-11-30T17:10:00Z
-updated: 2026-11-30T17:22:36.222Z
+updated: 2026-11-30T17:55:00Z
 ---
 
 ## Current Test
@@ -32,12 +32,16 @@ reason: "Deferred follow-up: dns entries will be deleted"
 expected: A nightly run on an unchanged night logs "staging already serves ... nothing to publish" and builds nothing (not seen at go-live because Rebrickable's CDN alternated between two dump generations)
 result: pass
 
+### 5. Push main (04-07 commits are local only) and watch the first apply-mode nightly after the push
+expected: origin/main is at e74d395 or later; the Retention step logs 'retention applied: kept N, deleted M' with N covering the 2 newest plus the four aliases, and production and staging still serve their tags afterwards (check.sh --live on both)
+result: [pending]
+
 ## Summary
 
-total: 4
+total: 5
 passed: 1
 issues: 1
-pending: 0
+pending: 1
 skipped: 2
 blocked: 0
 
