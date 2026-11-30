@@ -15,7 +15,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Pipeline MVP** - Rust CLI turns Rebrickable CSV dumps into static JSON, with golden tests (completed 2026-11-28)
 - [x] **Phase 2: App Skeleton and Storage Spike** - Expo Router tabs, repositories, storage chosen from a real-device spike, add a set from pipeline data (completed 2026-11-29)
 - [x] **Phase 3: Sorting Screen** - Pile rail, pile view with steppers, "Next pile" footer, fast responsive grid (completed 2026-11-30)
-- [ ] **Phase 4: Staging Deployment** - App, data and image route live over HTTPS on the existing Traefik server, with CI, nightly data and image-based deploy
+- [x] **Phase 4: Staging Deployment** - App, data and image route live over HTTPS on the existing Traefik server, with CI, nightly data and image-based deploy (completed 2026-11-30)
 - [ ] **Phase 5: PWA and Offline** - Installable home-screen app whose sets, images included, work in airplane mode
 - [ ] **Phase 6: Sync** - Anonymous sync key, Rust sync service, client sync triggers and the Settings screen
 - [ ] **Phase 7: Shopping List** - Always-current missing-parts list grouped by colour family, with BrickLink XML and CSV export
@@ -160,7 +160,7 @@ Plans:
   - If the Phase 2 spike chose `expo-sqlite` on web: COOP/COEP headers in one Traefik `headers` middleware.
   - Ask before editing the shared `edge` stack or anything the other stacks (foundry, monitoring, careshift) depend on.
 **Notes**: The reverse-proxy question is answered. The host runs Traefik v3.7 (`compose/edge.yml`) with a `letsencrypt` HTTP-challenge resolver, the shared `edge` network, `exposedByDefault=false` and access logs on. The server repo `~/Coding/hetzner-deployment` is the single source of truth for the VPS (Hetzner CX22, Ubuntu 24.04, Podman). This phase spans two repos. In rummage: Dockerfiles for the nginx web image (and the data image if chosen), CI and the deploy workflow that calls the infra repo's `.github/workflows/build-and-deploy.yml` (inputs `image`, `context`, `dockerfile`, `service`, `build-args`; secret `INFRA_DISPATCH_TOKEN`; images pushed as `:latest` and `:sha-<short>`). In `hetzner-deployment`, per `docs/ONBOARDING-NEW-APP.md`: `compose/rummage.yml` with its own bridge network plus `edge`, Traefik labels (catch-all frontend router at priority 1, higher-priority `PathPrefix` routers for `/api`), `secrets/rummage_*.txt.example`, DNS, the Makefile `STACK` entry and the Uptime Kuma monitors. How staging and production map onto services and tags in the dispatch flow needs working out in planning. Keep nginx and Traefik access logs from recording the `Authorization` header from the start (Phase 6 depends on it). The sync container and the backup-restore documentation arrive in Phase 6, which completes DEPL-07 and DEPL-08. **Carried from Phase 3 (deferred UAT test 1, 2026-11-30):** once staging is live, fling-scroll the biggest pile of the 1,500-part set in Safari on a real iPhone and confirm smooth scrolling with no blank rows; this closes SORT-09, which stays unchecked until then.
-**Plans**: 7/7 plans executed
+**Plans**: 7/7 plans complete
 
 Plans:
 **Wave 1**
@@ -248,7 +248,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 1. Pipeline MVP | 5/5 | Complete    | 2026-11-28 |
 | 2. App Skeleton and Storage Spike | 8/8 | Complete    | 2026-11-29 |
 | 3. Sorting Screen | 10/10 | Complete    | 2026-11-30 |
-| 4. Staging Deployment | 7/7 | In Progress | - |
+| 4. Staging Deployment | 7/7 | Complete    | 2026-11-30 |
 | 5. PWA and Offline | 0/TBD | Not started | - |
 | 6. Sync | 0/TBD | Not started | - |
 | 7. Shopping List | 0/TBD | Not started | - |

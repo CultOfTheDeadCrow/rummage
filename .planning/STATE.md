@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 04
-current_phase_name: Staging Deployment
-status: executing
-stopped_at: Completed 04-06-PLAN.md
-last_updated: "2026-11-30T17:34:00.307Z"
+current_phase: 5
+current_phase_name: PWA and Offline
+status: planning
+stopped_at: Phase 04 complete, ready to plan Phase 5
+last_updated: "2026-11-30T19:31:41.050Z"
 last_activity: 2026-11-30
-last_activity_desc: Phase 04 execution started
-state_head: 57b9e13c8c30f930c72aef0551343ca87d43bf39
+last_activity_desc: Phase 04 complete, transitioned to Phase 5
+state_head: 71a492195c022883187e4380c75a09c6cd089baa
 progress:
   total_phases: 8
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 30
-  completed_plans: 29
-  percent: 38
+  completed_plans: 30
+  percent: 50
 milestone: null
 ---
 
@@ -24,21 +24,21 @@ milestone: null
 See: .planning/PROJECT.md (updated 2026-11-30)
 
 **Core value:** Pile-by-pile sorting that is fast and never loses a count.
-**Current focus:** Phase 04 — Staging Deployment
+**Current focus:** Phase 5 — PWA and Offline
 
 ## Current Position
 
-Phase: 04 (Staging Deployment) — EXECUTING
-Plan: 7 of 7
-Status: Executing Phase 04
-Last activity: 2026-11-30 — Phase 04 execution started
+Phase: 5 — PWA and Offline
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-30 — Phase 04 complete, transitioned to Phase 5
 
-Progress: [████░░░░░░] 38%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 23
+- Total plans completed: 30
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -49,6 +49,7 @@ Progress: [████░░░░░░] 38%
 | 01 | 5 | - | - |
 | 2 | 8 | - | - |
 | 03 | 10 | - | - |
+| 04 | 7 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: none yet
@@ -121,16 +122,15 @@ Recent decisions affecting current work:
 
 ### Blockers/Concerns
 
+- [Phase 4]: Deferred to backlog: Uptime Kuma monitors (999.1, DEPL-04 monitor part) and spike leftovers cleanup (999.2)
+
 Open questions that need the user:
 
 - [Phase 1]: CR-01 residual: `build --input X/.v1.old --output X/v1` deletes the input because swap::begin removes `.old` unconditionally (contrived misuse); close before Phase 4 automation
 
-- [Phase 3→4]: SORT-09 real-iPhone fling-scroll of the biggest pile is unverified (deferred UAT test 1); run it on staging. The grid uses a virtualised FlatList, not FlashList
+- [Phase 3]: SORT-09 real-iPhone fling-scroll of the biggest pile is unverified (deferred UAT test 1); staging is live now, run it there. The grid uses a virtualised FlatList, not FlashList
 - [Phase 3]: Review info items IN-01 to IN-04 and IN-07 open in 03-REVIEW-DISPOSITION.md (none blocking)
-- [Phase 4]: Domain to confirm (likely `rummage.infinite-sidequests.dev` plus a staging subdomain)
-- [Phase 4]: Where nightly pipeline output lives in the image-based deploy flow (data image vs volume), and how staging/production map to services and tags
-- [Phase 4]: Rebrickable image terms decide caching proxy vs pipeline-downloaded static images
-- [Phase 4/6]: Changes to the shared Traefik `edge` stack affect other apps on the server; ask first
+- [Phase 6]: Changes to the shared Traefik `edge` stack affect other apps on the server; ask first
 - [Phase 7]: Data definition of "gone through every pile at least once" is not in the spec's data model
 
 ### Quick Tasks Completed
@@ -150,6 +150,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30T15:30:10.059Z
-Stopped at: Completed 04-06-PLAN.md
+Last session: 2026-11-30T19:35:00Z
+Stopped at: Phase 04 complete, ready to plan Phase 5
 Resume file: None
