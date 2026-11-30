@@ -227,19 +227,26 @@ pub fn build(opts: &BuildOptions) -> Result<BuildReport, PipelineError> {
     let mut largest_set: Option<(String, u64)> = None;
     for i in &listed {
         let set = &tables.sets[*i];
-        let exp = inventory::expand(&tables, &set.set_num)?;
-        let num_parts = exp.parts_total();
-        let file = match assemble::assemble_set(set, &exp, &lookup) {
-            Ok(file) => file,
-            // The dump files are exported separately, so an inventory can name a
-            // part or colour that its own parts.csv / colors.csv does not have yet
-            // (seen live: set 75945-1, part 51591).
+        // Rebrickable rewrites its nine dump files one at a time, so a fetch made
+        // while they are being regenerated can mix two generations: an inventory
+        // then names a part, colour or sub-inventory the other files do not have
+        // (seen live on 2026-11-30: set 75945-1 / part 51591, then
+        // Build-a-Mini-2022 / fig-018331). Skip only that set for tonight: it
+        // returns once the files agree again, and the nightly's sanity floor still
+        // stops a dump that is broken at scale.
+        let assembled = inventory::expand(&tables, &set.set_num).and_then(|exp| {
+            Ok((
+                exp.parts_total(),
+                assemble::assemble_set(set, &exp, &lookup)?,
+            ))
+        });
+        let (num_parts, file) = match assembled {
+            Ok(built) => built,
             Err(
-                err @ (PipelineError::UnknownPart { .. } | PipelineError::UnknownColour { .. }),
+                err @ (PipelineError::UnknownPart { .. }
+                | PipelineError::UnknownColour { .. }
+                | PipelineError::DanglingInventory { .. }),
             ) => {
-                // Skip only this set for tonight: it returns once Rebrickable's
-                // files agree again, and the nightly's sanity floor still stops a
-                // dump that is broken at scale.
                 warnings.push(format!("skipped: {err}"));
                 continue;
             }

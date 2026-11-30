@@ -465,7 +465,10 @@ fn unsafe_set_number_fails_before_writing() {
 }
 
 #[test]
-fn dangling_minifig_fails_naming_set_and_key() {
+fn dangling_minifig_skips_the_set_naming_set_and_key() {
+    // Decision A4 made this a hard error; since 2026-11-30 a dump fetched
+    // mid-regeneration must not stop the nightly, so the set is skipped with a
+    // warning instead and every other set is still written.
     let (_tmp, result, output) = build_edited(|input| {
         // Drop the inventory of one minifig that 4535-1 reaches.
         let path = input.join("inventories.csv");
@@ -477,13 +480,14 @@ fn dangling_minifig_fails_naming_set_and_key() {
         assert!(kept.len() < text.lines().count());
         fs::write(&path, kept.join("\r\n") + "\r\n").unwrap();
     });
-    assert_eq!(result.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(0), "{stderr}");
     assert!(
-        stderr.contains("4186875-1") && stderr.contains("fig-000253"),
+        stderr.contains("warning: skipped: set 4186875-1") && stderr.contains("fig-000253"),
         "{stderr}"
     );
-    assert!(!output.exists());
+    assert!(!output.join("sets/4186875-1.json").exists());
+    assert!(output.join("sets/1403-1.json").exists());
 }
 
 #[test]

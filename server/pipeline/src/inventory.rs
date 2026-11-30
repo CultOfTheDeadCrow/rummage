@@ -186,11 +186,18 @@ pub fn expand(t: &Tables, set_num: &str) -> Result<Expanded, PipelineError> {
 /// part after expansion (D-05). A set with no inventory, an empty inventory or
 /// only spares is not listed and is not an error. Single minifigs are not in
 /// `sets.csv`, so they are never listed (D-06).
+///
+/// A set whose expansion hits a dangling reference is listed anyway: the build
+/// loop meets the same error, skips that set with a warning and keeps going
+/// (this supersedes decision A4 for the nightly, 2026-11-30).
 pub fn listed(t: &Tables) -> Result<Vec<usize>, PipelineError> {
     let mut indices = Vec::new();
     for (i, set) in t.sets.iter().enumerate() {
-        if expand(t, &set.set_num)?.parts_total() > 0 {
-            indices.push(i);
+        match expand(t, &set.set_num) {
+            Ok(exp) if exp.parts_total() > 0 => indices.push(i),
+            Ok(_) => {}
+            Err(PipelineError::DanglingInventory { .. }) => indices.push(i),
+            Err(err) => return Err(err),
         }
     }
     Ok(indices)

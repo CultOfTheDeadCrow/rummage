@@ -173,6 +173,33 @@ fn set_with_a_part_missing_from_parts_csv_is_skipped_not_fatal() {
 }
 
 #[test]
+fn set_whose_minifig_has_no_inventory_is_skipped_not_fatal() {
+    // Seen live (2026-11-30): Build-a-Mini-2022 named fig-018331, whose inventory
+    // was not in that fetch's inventories.csv (the dump was mid-regeneration).
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("in");
+    copy_fixture(&input);
+    let csv = input.join("inventory_minifigs.csv");
+    let mut rows = fs::read_to_string(&csv).unwrap();
+    rows.push_str("2159,fig-018331,1\n");
+    fs::write(&csv, rows).unwrap();
+    let output = tmp.path().join("out/v1");
+
+    let out = build(&input, &output, &["--data-version", "2026-11-30"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains(
+            "warning: skipped: set 4186870-1: its inventory refers to `fig-018331`, which has no inventory"
+        ),
+        "{}",
+        stderr(&out)
+    );
+    let sets = names_in(&output.join("sets"));
+    assert!(!sets.contains(&"4186870-1.json".to_string()), "{sets:?}");
+    assert!(sets.contains(&"1403-1.json".to_string()), "{sets:?}");
+}
+
+#[test]
 fn missing_input_file_is_named() {
     let tmp = tempfile::tempdir().unwrap();
     let input = tmp.path().join("in");
