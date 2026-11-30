@@ -148,26 +148,31 @@ a rollback never depends on what the nightly has published since. The guards are
 A rollback runs the normal Promote steps, so the production alias moves only once production
 serves the rolled-back tag, and `production` and `production-prev` swap: the version you rolled
 back from is the new rollback target and can be rolled forward again the same way. Only one step
-back is protected from retention beyond the 7 newest versions; to go further back than
+back is protected from retention beyond the 2 newest versions; to go further back than
 `production-prev` you need a tag that retention has not yet deleted, and Promote will refuse it.
 
 Break-glass: `hetzner-deployment`, Actions, Deploy, Run workflow with one of the four services and
 an older tag still works (the pull of a private image needs the workflow's job token, so do not
 deploy by hand on the box). It bypasses the aliases: afterwards run a Promote with `rollback` for
 the same tag to bring the aliases back in step, or retention will protect the wrong version.
-Do not set `DATA_RETENTION_MODE=apply` while the aliases are out of step.
+While the aliases are out of step, pause pruning with
+`gh variable set DATA_RETENTION_MODE --body dry-run`, and set it back with
+`gh variable set DATA_RETENTION_MODE --body apply` once the rollback Promote has brought the
+aliases back in step, because retention in apply mode protects only what the aliases name.
 
 ## Retention and disk
 
-GHCR keeps the newest 7 `rummage-data` versions plus whatever is tagged `production`,
-`production-next`, `production-prev` or `staging` (D-07), through `deploy/ghcr-retention.sh`, which
-the nightly runs at its end. The repo variable `DATA_RETENTION_MODE` controls it:
+GHCR keeps the newest 2 `rummage-data` versions plus every version tagged `production`,
+`production-next`, `production-prev` or `staging`, however old (D-07, amended 2026-11-30 from 7 to
+2), through `deploy/ghcr-retention.sh`, which the nightly runs at its end. The repo variable
+`DATA_RETENTION_MODE` controls it:
 
 - unset or `dry-run`: lists what would be deleted, deletes nothing. Read the "Retention" step
   output of the nightly run; the would-delete list must hold no version tagged `production`,
   `production-next`, `production-prev` or `staging`.
 - `apply`: deletes. A deleted data version cannot be rebuilt (Rebrickable offers only the current
-  dumps), so switch to `apply` only after reading a dry run.
+  dumps), so switch to `apply` only after reading a dry run. This is the current mode, see
+  "Retention mode chosen".
 - `off`: skips the step, for the case that GitHub refuses the package listing for
   `GITHUB_TOKEN`. In that case cleanup stays a follow-up; no extra token is introduced.
 
@@ -226,16 +231,18 @@ The first count must be 0 and the second at least 1.
 
 ### Retention mode chosen
 
-`DATA_RETENTION_MODE` is not set, so the nightly retention step stays in dry-run: it lists what it
-would delete and deletes nothing (last dry run: keep 2, would delete 0, listing allowed). To start
-real pruning after reading a dry run, set the repo variable once:
+`DATA_RETENTION_MODE` is `apply` since 2026-11-30, set by the user after the last dry run (keep 2,
+would delete 0, listing allowed). Every nightly now deletes each `rummage-data` version outside the
+2 newest that carries none of the four alias tags (D-07, amended 2026-11-30), and a deleted version
+cannot be rebuilt. To pause pruning, set the variable to `dry-run` (or delete it); to resume, set it
+to `apply` again:
 
 ```sh
+gh variable set DATA_RETENTION_MODE --body dry-run
 gh variable set DATA_RETENTION_MODE --body apply
 ```
 
-Set it back to `dry-run` (or delete it) to stop. The `off` mode is not needed, because GitHub
-allowed the package listing for `GITHUB_TOKEN`.
+The `off` mode is not needed, because GitHub allowed the package listing for `GITHUB_TOKEN`.
 
 ## Secrets and access
 

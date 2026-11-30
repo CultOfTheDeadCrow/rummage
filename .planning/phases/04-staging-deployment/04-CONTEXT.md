@@ -47,6 +47,11 @@ SORT-09 (deferred UAT test 1 in `.planning/phases/03-sorting-screen/03-UAT.md`).
   temp-dir swap also protects the output).
 - **D-07:** GHCR keeps the **last 7 data images plus whatever production is running**. Pruning must never delete
   the tag production is on.
+  — **Amended 2026-11-30 (UAT gap G-04-2):** GHCR keeps the **2 newest** data images instead of 7, plus every
+  version tagged `production`, `production-next`, `production-prev` or `staging`, which are never deleted however
+  old; the user set the repo variable `DATA_RETENTION_MODE` to `apply` on 2026-11-30, so pruning is live from the
+  next nightly; reversibility: one-way per deleted version (Rebrickable offers only the current dumps), while the
+  count itself is a one-line default in `deploy/ghcr-retention.sh`.
 - **D-08:** Nightly failures are reported only through **GitHub Actions' failed-run email**. There is no Uptime Kuma push
   monitor for the job.
 
