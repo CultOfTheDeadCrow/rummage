@@ -5,6 +5,7 @@ import { useRepositories } from '../data/RepositoriesProvider';
 import type { Catalog, SetPartRecord, SetRecord } from '../data/types';
 import { catalogLookup, type CatalogLookup } from './catalogLookup';
 import { createSorting, type Sorting, type SortingActions } from './createSorting';
+import { registerQueue } from './queueRegistry';
 import type { SortingStore } from './store';
 import type { WriteQueue } from './writeQueue';
 
@@ -103,9 +104,15 @@ export function useSortingSet(setNum: string | null): SortingSetState {
   // The sorting object lives as long as the load that built it: when another set loads or the screen
   // goes away its timers are cancelled.
   const loadedSorting = loaded?.sorting ?? null;
+  // Its write queue is registered for the update banner's drain (D-10) and stays registered after the
+  // screen is left until its writes are stored, so a Reload from another screen cannot drop a count.
   useEffect(() => {
     if (!loadedSorting) return;
-    return () => loadedSorting.store.dispose();
+    const unregister = registerQueue(loadedSorting.queue);
+    return () => {
+      loadedSorting.store.dispose();
+      void loadedSorting.queue.idle().then(unregister);
+    };
   }, [loadedSorting]);
 
   const answered = setNum !== null && loaded?.setNum === setNum ? loaded : null;

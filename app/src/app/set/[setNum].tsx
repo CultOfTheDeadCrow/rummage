@@ -23,6 +23,7 @@ import { focusNode, focusNodeWhenReady } from '../../components/focusNode';
 import { PileDoneBanner, PileHeader } from '../../components/PileHeader';
 import { PileRail } from '../../components/PileRail';
 import { RecentChangesSheet } from '../../components/RecentChangesSheet';
+import { UpdateBanner } from '../../components/UpdateBanner';
 import { SortingGrid } from '../../components/SortingGrid';
 import { SortingHeader } from '../../components/SortingHeader';
 import {
@@ -34,6 +35,7 @@ import {
 } from '../../sorting/flatten';
 import { formatCount } from '../../format';
 import { initialPile, railOrder } from '../../sorting/piles';
+import { trackWrite } from '../../sorting/queueRegistry';
 import { partKey } from '../../sorting/store';
 import { useReducedMotion } from '../../sorting/useReducedMotion';
 import { useSortingSet, type SortingSetState } from '../../sorting/useSortingSet';
@@ -194,9 +196,12 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
   // the session value and shows nothing (UI-SPEC S6 error); it is only logged.
   useEffect(() => {
     if (pile === null) return;
-    sets.setCurrentPile(setNum, pile).catch((e: unknown) => {
-      console.warn('Could not store the current pile:', e);
-    });
+    // Tracked, so an update's Reload right after a pile change still stores the pile (D-11).
+    trackWrite(
+      sets.setCurrentPile(setNum, pile).catch((e: unknown) => {
+        console.warn('Could not store the current pile:', e);
+      }),
+    );
   }, [sets, setNum, pile]);
 
   const selectPile = useCallback(
@@ -300,6 +305,7 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
           )
         }
       />
+      <UpdateBanner style={{ marginLeft: pad.left, marginRight: pad.right, marginTop: space.s }} />
       <SaveFailureBanner queue={ready.queue} padLeft={pad.left} padRight={pad.right} />
     </View>
   );

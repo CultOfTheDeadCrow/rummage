@@ -1,10 +1,13 @@
 import { Tabs } from 'expo-router';
-import { Text } from 'react-native';
+import { BottomTabBar, type BottomTabBarProps } from 'expo-router/tabs';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '../../components/Icon';
+import { UpdateBanner } from '../../components/UpdateBanner';
 import { fontFamily } from '../../theme/fonts';
 import { useTheme } from '../../theme/ThemeProvider';
+import { layout } from '../../theme/tokens';
 
 const TAB_ICONS: Record<string, IconName> = {
   index: 'sets',
@@ -19,6 +22,22 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   return (
     <Tabs
+      // The update banner (OFFL-02, D-10) is a strip directly above the tab bar, inside the 640 px
+      // column; it renders nothing while no new version waits. The Add set modal covers it.
+      tabBar={(props: BottomTabBarProps) => (
+        <View>
+          <UpdateBanner
+            style={{
+              alignSelf: 'center',
+              width: '100%',
+              maxWidth: layout.contentMax,
+              paddingHorizontal: space.screenX,
+              paddingBottom: space.s,
+            }}
+          />
+          <BottomTabBar {...props} />
+        </View>
+      )}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: color.accent,

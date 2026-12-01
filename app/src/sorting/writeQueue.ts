@@ -42,6 +42,11 @@ export interface WriteQueue {
    */
   retry(): Promise<void>;
   subscribeStored(cb: (key: string, result: ApplyResult) => void): () => void;
+  /**
+   * Resolves once nothing is queued or running for any key, writes enqueued while waiting included.
+   * Never rejects: a failed write is settled (it is on the failure list), not an error here.
+   */
+  idle(): Promise<void>;
 }
 
 interface KeyState {
@@ -174,6 +179,13 @@ export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
       return () => {
         storedListeners.delete(cb);
       };
+    },
+
+    async idle() {
+      // A tail never rejects (every write is inside a try/catch), so awaiting them is safe.
+      while ([...states.values()].some((s) => s.queued > 0)) {
+        await Promise.all([...states.values()].map((s) => s.tail));
+      }
     },
   };
 }
