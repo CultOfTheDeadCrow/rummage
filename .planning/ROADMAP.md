@@ -193,7 +193,7 @@ Plans:
   4. Removing a set deletes the cached images no other set uses, and Settings shows whether persistent storage was granted by the `navigator.storage.persist()` call made on first start
   5. On a real iPhone and iPad running the installed app, a previously added set works in airplane mode, including after rebooting the device
 **Notes**: The installed home-screen app has its own storage, separate from Safari; data added in a Safari tab does not carry over, which is the case sync (Phase 6) solves. Respect the outcome of the Rebrickable image-terms decision from Phase 4 when prefetching images. Settings content is built up across phases; this phase adds the persistence result.
-**Plans**: 6/7 plans executed
+**Plans**: 7/7 plans executed
 **UI hint**: yes
 
 Plans:
@@ -210,7 +210,7 @@ Plans:
 - [x] 05-06-PLAN.md — Resume and backfill on start, persisted "no image" marks (Dexie v3), removal cancels the download and deletes unused images, start-up sweep
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 05-07-PLAN.md — Final icon (checkpoint), manifest and Apple tags under test, full phase gate, the offline device check runbook and iPhone/iPad UAT
+- [x] 05-07-PLAN.md — Final icon (checkpoint), manifest and Apple tags under test, full phase gate, the offline device check runbook and iPhone/iPad UAT
 
 ### Phase 6: Sync
 **Goal**: Found counts survive iOS storage wipes and move between iPhone and iPad, with no account and no lost taps.
@@ -265,7 +265,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 2. App Skeleton and Storage Spike | 8/8 | Complete    | 2026-11-29 |
 | 3. Sorting Screen | 10/10 | Complete    | 2026-11-30 |
 | 4. Staging Deployment | 7/7 | Complete    | 2026-11-30 |
-| 5. PWA and Offline | 6/7 | In Progress | - |
+| 5. PWA and Offline | 7/7 | In Progress | - |
 | 6. Sync | 0/TBD | Not started | - |
 | 7. Shopping List | 0/TBD | Not started | - |
 | 8. Data Refresh | 0/TBD | Not started | - |
