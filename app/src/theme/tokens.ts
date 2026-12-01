@@ -117,6 +117,17 @@ export const offline = {
   progressThrottleMs: 250,
 } as const;
 
+// How far below the top a screen's first row starts (gap G-05-3, WebKit bug 301994). Kept out of
+// `space`, which must equal DESIGN.md value for value; the rule that uses these is in screenTop.ts.
+export const topClearance = {
+  tabFloor: space.screenTop, // the main tabs: 60 (DESIGN.md "Layout rules")
+  headerFloor: 54, // screens whose header has Back or Cancel (DESIGN.md "Layout rules")
+  belowInset: space.l, // the gap below the top inset in a browser tab and in native builds
+  // An installed iOS Home Screen web app gets a darkened, blurred band that reaches about 35 px
+  // below the top inset; 44 clears it with about 9 px to spare.
+  belowSystemBand: 44,
+} as const;
+
 // Swatch circle edges (UI-SPEC Color): without them the near-black and transparent swatches vanish
 // on the dark background.
 export const swatchEdge = {

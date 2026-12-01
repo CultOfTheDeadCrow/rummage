@@ -1,7 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { loadCatalog } from '../../catalog/loadCatalog';
 import { AppText } from '../../components/AppText';
@@ -11,6 +10,7 @@ import { SetsList } from '../../components/SetsList';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import type { Catalog, SetRecord } from '../../data/types';
 import { catalogLookup } from '../../sorting/catalogLookup';
+import { useScreenTopPadding } from '../../theme/screenTop';
 import { useTheme } from '../../theme/ThemeProvider';
 import { layout } from '../../theme/tokens';
 
@@ -18,7 +18,7 @@ import { layout } from '../../theme/tokens';
 // the cards. The whole column scrolls and the tab bar stays.
 export default function SetsScreen() {
   const { color, space } = useTheme();
-  const insets = useSafeAreaInsets();
+  const topPadding = useScreenTopPadding('tab');
   const router = useRouter();
   const { sets, catalog } = useRepositories();
   const [stored, setStored] = useState<SetRecord[] | null>(null);
@@ -61,7 +61,7 @@ export default function SetsScreen() {
       style={{ flex: 1, backgroundColor: color.bg }}
       contentContainerStyle={{
         paddingHorizontal: space.screenX,
-        paddingTop: Math.max(space.screenTop, insets.top + space.l),
+        paddingTop: topPadding,
         paddingBottom: 24,
       }}
     >
