@@ -18,6 +18,7 @@ export interface InstallBannerProps {
 }
 
 const WHY_LINE = "In a normal Safari tab, iOS deletes this app's data after 7 days without use.";
+const DISMISS_LABEL = 'Dismiss install tip';
 const GENERIC_LINE =
   "Open your browser's menu and choose “Install app” or “Add to Home Screen”, so your sets and counts are kept.";
 
@@ -70,8 +71,8 @@ export function InstallBanner({ now = Date.now }: InstallBannerProps) {
         <Pressable
           role="button"
           accessibilityRole="button"
-          aria-label="Dismiss install tip"
-          accessibilityLabel="Dismiss install tip"
+          aria-label={DISMISS_LABEL}
+          accessibilityLabel={DISMISS_LABEL}
           onPress={dismiss}
           style={{
             width: size.touch,
