@@ -1,6 +1,7 @@
 {
   "name": "Rummage – Parts Checklist",
   "short_name": "Rummage",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
