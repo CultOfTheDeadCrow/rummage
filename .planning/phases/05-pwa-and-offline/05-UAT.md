@@ -1,5 +1,5 @@
 ---
-status: complete
+status: diagnosed
 phase: 05-pwa-and-offline
 source: [05-VERIFICATION.md]
 started: 2026-12-01T13:38:34Z
@@ -69,5 +69,28 @@ blocked: 0
   reason: "User reported: still slightly blurred on the very top"
   severity: cosmetic
   test: 3
-  artifacts: []
-  missing: []
+  root_cause: "iOS 27 (WebKit bug 301994, reopened, still open) draws a darkening, progressively blurred system band under the status bar in Home Screen web apps using viewport-fit=cover + black-translucent; it extends ~35 CSS px below env(safe-area-inset-top). All six screens start content only space.l (12px) below the inset (Math.max(54|60, insets.top + 12)), so on the iPhone 14 (inset 47) titles and Back/Cancel/search controls sit at y=59-68, inside the band. Phase 4 deferred this as cosmetic on the wrong assumption that the band ends at the inset."
+  artifacts:
+    - path: "app/src/app/(tabs)/index.tsx"
+      issue: "paddingTop Math.max(space.screenTop, insets.top + space.l) puts the title inside the band (line 64)"
+    - path: "app/src/app/(tabs)/shopping.tsx"
+      issue: "same top padding (line 16)"
+    - path: "app/src/app/(tabs)/settings.tsx"
+      issue: "same top padding (line 82)"
+    - path: "app/src/app/add.tsx"
+      issue: "Math.max(HEADER_TOP, insets.top + space.l) puts Back and the search field inside the band (line 247)"
+    - path: "app/src/app/set/[setNum].tsx"
+      issue: "same header top padding (line 420)"
+    - path: "app/src/components/SortingHeader.tsx"
+      issue: "same header top padding (line 81)"
+    - path: "app/src/components/BackButton.tsx"
+      issue: "HEADER_TOP = 54 assumes the band ends at the inset (line 11)"
+    - path: "app/src/theme/tokens.ts"
+      issue: "space.screenTop 60 / space.l 12; no single top-clearance token"
+    - path: "app/public/index.html"
+      issue: "viewport-fit=cover (line 5) + black-translucent (line 8) put the page under the system band"
+  missing:
+    - "One shared top-clearance helper/token used by all six screens: insets.top + ~36-40 when running as an installed iOS web app (navigator.standalone), unchanged +12 elsewhere; backgrounds still extend behind the clock"
+    - "Unit tests pinning the helper for standalone vs browser"
+    - "Device re-check of test 3 on the iPhone 14 (iOS 27.2.1) and iPad (iPadOS 26.2)"
+  debug_session: ".planning/debug/installed-pwa-top-blur.md"
