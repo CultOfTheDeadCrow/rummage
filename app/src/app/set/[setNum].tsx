@@ -34,6 +34,7 @@ import {
   type PileItem,
 } from '../../sorting/flatten';
 import { formatCount } from '../../format';
+import { getOfflineDownloads } from '../../offline/offlineDownloads';
 import { initialPile, railOrder } from '../../sorting/piles';
 import { trackWrite } from '../../sorting/queueRegistry';
 import { partKey } from '../../sorting/store';
@@ -81,7 +82,7 @@ const REMOVE_FAILED = "Couldn't remove this set. Nothing was changed. Try again.
 // Remove set (SETS-05, D-06 to D-08): the "More actions" menu opens a confirm dialog that names the
 // set and the counts that will be lost; confirming tombstones the set and returns to the Sets tab.
 // Used by the ready screen and by the no-parts screen, so a set can always be removed once loaded.
-// Plan 05-06 adds the image-cache cleanup and the download cancel to `confirm`.
+// Order in `confirm`: cancel the set's download, remove the set, then drop the images no other set uses.
 function useRemoveSet(setNum: string, name: string) {
   const { sets } = useRepositories();
   const router = useRouter();
@@ -107,7 +108,11 @@ function useRemoveSet(setNum: string, name: string) {
     setBusy(true);
     setError(null);
     try {
-      await sets.removeSet(setNum, new Date().toISOString());
+      // Never throws; resolves once nothing of this set's download is in flight (UI-SPEC P4).
+      await getOfflineDownloads().cancel(setNum);
+      const removed = await sets.removeSet(setNum, new Date().toISOString());
+      // Not awaited and never throws: a failed delete is retried by the sweep on the next start.
+      if (removed) void getOfflineDownloads().dropImages(removed.unusedImageUrls);
       router.replace('/');
     } catch (e) {
       console.warn('Could not remove the set:', e);
