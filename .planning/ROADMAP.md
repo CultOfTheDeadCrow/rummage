@@ -193,7 +193,7 @@ Plans:
   4. Removing a set deletes the cached images no other set uses, and Settings shows whether persistent storage was granted by the `navigator.storage.persist()` call made on first start
   5. On a real iPhone and iPad running the installed app, a previously added set works in airplane mode, including after rebooting the device
 **Notes**: The installed home-screen app has its own storage, separate from Safari; data added in a Safari tab does not carry over, which is the case sync (Phase 6) solves. Respect the outcome of the Rebrickable image-terms decision from Phase 4 when prefetching images. Settings content is built up across phases; this phase adds the persistence result.
-**Plans**: 7/8 plans executed
+**Plans**: 7/9 plans executed
 **UI hint**: yes
 
 Plans:
@@ -214,7 +214,10 @@ Plans:
 
 **Gap closure** *(from 05-UAT.md)*
 **Wave 1**
-- [ ] 05-08-PLAN.md — Installed iPhone/iPad: titles and top controls of all six screens clear the iOS status-bar band through one shared top-clearance rule (G-05-3); browser tabs and native unchanged; UAT test 3 device re-check
+- [ ] 05-08-PLAN.md — One shared top-clearance rule (topClearance tokens, useScreenTopPadding, statusBarBand web/native seam) with Jest and e2e coverage; the three tab screens clear the iOS status-bar band when installed, browser tabs and native unchanged (G-05-3)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 05-09-PLAN.md — Add set, the set screen header and the sorting header on the same rule; header constants and spike copies removed; DESIGN.md rule, runbook step and the UAT test 3 device re-check (G-05-3)
 
 ### Phase 6: Sync
 **Goal**: Found counts survive iOS storage wipes and move between iPhone and iPad, with no account and no lost taps.
