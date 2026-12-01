@@ -1,18 +1,14 @@
 ---
-status: testing
+status: complete
 phase: 05-pwa-and-offline
 source: [05-VERIFICATION.md]
 started: 2026-12-01T13:38:34Z
-updated: 2026-12-01T15:31:15Z
+updated: 2026-12-01T17:10:58.427Z
 ---
 
 ## Current Test
 
-number: 9
-name: Step 9: push a later commit, wait for Deploy, bring the installed app to the foreground online without relaunching; open a set on a non-first pile; tap Reload (this is also the CR-01/WR-01 check)
-expected: |
-  'A new version is ready - Reload' appears within a minute; Reload lands on the same set and pile at the top; Settings shows the new build id
-awaiting: user response
+[testing complete]
 
 ## Tests
 
@@ -54,14 +50,14 @@ result: pass
 
 ### 9. Step 9: push a later commit, wait for Deploy, bring the installed app to the foreground online without relaunching; open a set on a non-first pile; tap Reload (this is also the CR-01/WR-01 check)
 expected: 'A new version is ready - Reload' appears within a minute; Reload lands on the same set and pile at the top; Settings shows the new build id
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 9
-passed: 7
+passed: 8
 issues: 1
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 
