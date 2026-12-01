@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the placeholder app icons for the installed spike app (APP-05, D-08).
+"""Draw the final PWA icons for the installed app (OFFL-01).
 
 An original mark: a thick amber ring arc of 270 degrees, starting at the top and
 running clockwise, on the dark background. No text and no trademark.
@@ -10,7 +10,8 @@ Run it from the repository root:
 (Not `python3 -I`: isolated mode hides a PIL installed in the user site-packages.)
 
 It writes only into app/public/: apple-touch-icon.png (180), icon-192.png (192)
-and icon-512.png (512). Uses PIL only. Phase 5 (OFFL-01) owns the final PWA icons.
+and icon-512.png (512). Uses PIL only. The amber ring is the final mark: the user chose
+to keep it at the plan 05-07 checkpoint (OFFL-01, 2026-12-01).
 """
 import os
 import sys
