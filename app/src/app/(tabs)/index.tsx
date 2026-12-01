@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { loadCatalog } from '../../catalog/loadCatalog';
 import { AppText } from '../../components/AppText';
+import { InstallBanner } from '../../components/InstallBanner';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SetsList } from '../../components/SetsList';
 import { useRepositories } from '../../data/RepositoriesProvider';
@@ -74,6 +75,8 @@ export default function SetsScreen() {
         }}
       >
         <AppText variant="screenTitle">Rummage</AppText>
+        {/* The install tip: Safari tabs on touch devices only, and only on this tab (OFFL-05). */}
+        <InstallBanner />
         <View
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
         >
