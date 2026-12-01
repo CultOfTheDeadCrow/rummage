@@ -1,9 +1,13 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../../components/AppText';
 import { Icon } from '../../components/Icon';
+import { readInstallEnvironment } from '../../offline/installState';
+import { readStorageProtection } from '../../offline/persistence';
+import { storageRowCopy, type StorageProtection } from '../../offline/storageStatus';
 import { useTheme } from '../../theme/ThemeProvider';
 
 // Inlined at export time. Shows which build is running, so a new deploy is visible on the
@@ -12,6 +16,54 @@ const BUILD_ID = process.env.EXPO_PUBLIC_BUILD_ID ?? 'dev';
 
 // The storage benchmark page exists only in spike builds and in development.
 const SPIKE_ENABLED = process.env.EXPO_PUBLIC_SPIKE === '1' || __DEV__;
+
+// The Storage row (OFFL-04, D-15): whether the browser granted protected storage. It only reads
+// the answer (never prompts; the request is made at start-up) and re-reads on every focus, keeping
+// the last answer while a new read runs, so "Checking…" shows only before the first answer.
+function StorageRow() {
+  const { space } = useTheme();
+  const [protection, setProtection] = useState<StorageProtection | 'checking'>('checking');
+  const [standalone] = useState(() => readInstallEnvironment().standalone);
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void readStorageProtection().then((answer) => {
+        if (!cancelled) setProtection(answer);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
+
+  const copy = storageRowCopy(protection, standalone);
+  return (
+    <View
+      accessible
+      role="group"
+      accessibilityLabel={`Storage, ${copy.value}, ${copy.sub}`}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: space.l,
+        paddingVertical: space.xl,
+        minHeight: 44,
+      }}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: space.tight }}>
+        <AppText variant="body">Storage</AppText>
+        <AppText variant="meta" color="textMuted" numberOfLines={2}>
+          {copy.sub}
+        </AppText>
+      </View>
+      <AppText variant="tileTitle" color={copy.tone} numberOfLines={1} style={{ flexShrink: 0 }}>
+        {copy.value}
+      </AppText>
+    </View>
+  );
+}
 
 export default function SettingsScreen() {
   const { color, space, radius, size } = useTheme();
@@ -32,6 +84,7 @@ export default function SettingsScreen() {
     >
       <AppText variant="screenTitle">Settings</AppText>
       <View
+        testID="settings-card"
         style={{
           backgroundColor: color.surface,
           borderRadius: radius.card,
@@ -45,6 +98,8 @@ export default function SettingsScreen() {
             {BUILD_ID}
           </AppText>
         </View>
+        <View style={{ height: 1, backgroundColor: color.border }} />
+        <StorageRow />
         <View style={{ height: 1, backgroundColor: color.border }} />
         <View style={rowStyle}>
           <AppText variant="body">Set data</AppText>
