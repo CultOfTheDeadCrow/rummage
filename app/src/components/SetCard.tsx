@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import type { SetRecord } from '../data/types';
 import { formatCount, percentFound } from '../format';
+import { useOfflineStatus } from '../offline/offlineStore';
 import type { CatalogLookup } from '../sorting/catalogLookup';
 import { cardState, type CardState } from '../sorting/piles';
 import { swatchColor, swatchEdgeColor } from '../theme/swatch';
@@ -9,6 +10,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
 import { ProgressRing } from './ProgressRing';
+import { SetOfflineStatus } from './SetOfflineStatus';
 
 export interface SetCardProps {
   set: SetRecord;
@@ -38,11 +40,18 @@ export function SetCard({ set, onPress, lookup = null }: SetCardProps) {
   const percent = percentFound(set.partsFound, set.partsRequired);
   const state = cardState(set, lookup);
   const text = stateText(state);
+  const offlineStatus = useOfflineStatus(set.setNum);
+  const offlineText =
+    offlineStatus?.kind === 'downloading'
+      ? ', saving for offline'
+      : offlineStatus?.kind === 'waiting'
+        ? ', waiting to save for offline'
+        : '';
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${set.name}, ${set.setNum}, ${percent} percent found${text ? `, ${text}` : ''}`}
+      accessibilityLabel={`${set.name}, ${set.setNum}, ${percent} percent found${text ? `, ${text}` : ''}${offlineText}`}
       onPress={onPress}
       style={({ pressed }) => ({
         flexDirection: 'row',
@@ -120,6 +129,7 @@ export function SetCard({ set, onPress, lookup = null }: SetCardProps) {
             </AppText>
           </View>
         ) : null}
+        <SetOfflineStatus setNum={set.setNum} />
       </View>
       <ProgressRing found={set.partsFound} required={set.partsRequired} size={64} />
     </Pressable>

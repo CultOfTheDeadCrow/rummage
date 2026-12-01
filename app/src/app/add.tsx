@@ -10,6 +10,7 @@ import { CatalogError } from '../catalog/fetchJson';
 import { fetchSetFile } from '../catalog/fetchSetFile';
 import { loadCatalog } from '../catalog/loadCatalog';
 import { buildSearchIndex, searchSets } from '../catalog/searchIndex';
+import { getOfflineDownloads } from '../offline/offlineDownloads';
 import { useRepositories } from '../data/RepositoriesProvider';
 import type { IndexEntry } from '../data/types';
 import { formatCount } from '../format';
@@ -108,6 +109,9 @@ export default function AddSetScreen() {
       // Cache the families and categories now, so sorting works offline from the first visit. It
       // never rejects, so a failed catalog fetch never blocks adding a set.
       await loadCatalog(catalog);
+      // D-01: the images save in the background; the modal closes now and the card shows progress.
+      // Not awaited, and it never throws.
+      getOfflineDownloads().enqueueSet(file, file.parts);
       close();
     } catch (e) {
       console.warn(`Could not add ${entry.setNum}:`, e);
