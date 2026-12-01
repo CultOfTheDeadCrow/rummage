@@ -65,7 +65,8 @@ export function createMemoryRepositories(): Repositories {
       },
 
       async addSet(file, nowIso) {
-        if (sets.has(file.setNum)) return 'already-present';
+        // A removed set (tombstone row) is stored again from scratch below (D-08).
+        if (sets.get(file.setNum)?.deletedAt === null) return 'already-present';
 
         // Build and check every row before storing anything, so a bad row leaves no trace.
         const rows = toPartRecords(file);

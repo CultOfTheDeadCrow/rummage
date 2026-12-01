@@ -128,9 +128,16 @@ export function createDexieEngine(name: string): DexieEngine {
       addSet: (file: SetFile, nowIso: string) =>
         guarded(() =>
           db.transaction('rw', db.sets, db.set_parts, async () => {
-            if (await db.sets.get(file.setNum)) return 'already-present' as const;
+            const existing = await db.sets.get(file.setNum);
+            if (existing && existing.deletedAt === null) return 'already-present' as const;
             // Any failure aborts the whole transaction, so no set row is left without its parts.
-            await db.sets.add(toSetRecord(file, nowIso));
+            if (existing) {
+              // A removed set is stored again from scratch: the tombstone is replaced (D-08).
+              await db.set_parts.where('setNum').equals(file.setNum).delete();
+              await db.sets.put(toSetRecord(file, nowIso));
+            } else {
+              await db.sets.add(toSetRecord(file, nowIso));
+            }
             await db.set_parts.bulkAdd(toPartRecords(file));
             return 'added' as const;
           }),

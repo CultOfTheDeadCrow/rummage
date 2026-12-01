@@ -34,6 +34,7 @@ function part(
   colorId: number,
   quantity: number,
   familyId = 'whites',
+  imgUrl: string | null = null,
 ): SetFilePart {
   return {
     partNum,
@@ -47,7 +48,7 @@ function part(
     elementId: null,
     sizeKey: null,
     quantity,
-    imgUrl: null,
+    imgUrl,
   };
 }
 
@@ -56,8 +57,9 @@ function file(
   name: string,
   parts: SetFilePart[],
   spares: SetFilePart[] = [],
+  imgUrl: string | null = null,
 ): SetFile {
-  return { setNum, name, year: 2020, imgUrl: null, dataVersion: '2026-11-28', parts, spares };
+  return { setNum, name, year: 2020, imgUrl, dataVersion: '2026-11-28', parts, spares };
 }
 
 // Parts out of order on purpose: string ordering gives '10' < '3001' < '9', then colour ascending.
@@ -649,6 +651,145 @@ export const fullCases: ContractCase<Repositories>[] = [
       const expected = { syncKey: null, lastSyncedAt: null, lastError: 'x' };
       checkEqual(returned, expected, 'update result');
       checkEqual(await syncState.get(), expected, 'get after update');
+    },
+  },
+  {
+    name: 'removeSet makes the set invisible: listSets, getSet, loadParts, listChanges, hide flag',
+    async run({ sets, progress, ui }) {
+      await sets.addSet(changesSet(), T1);
+      await sets.addSet(test2(), T1);
+      await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      await ui.setHideFound('CHG-1', true);
+
+      const removed = await sets.removeSet('CHG-1', T3);
+      checkEqual(removed?.setNum, 'CHG-1', 'removeSet result');
+      checkEqual(
+        (await sets.listSets()).map((s) => s.setNum),
+        ['TEST2-1'],
+        'listSets omits the removed set',
+      );
+      checkEqual(await sets.getSet('CHG-1'), null, 'getSet of a removed set');
+      checkEqual(await sets.loadParts('CHG-1'), [], 'loadParts of a removed set');
+      checkEqual(await progress.listChanges('CHG-1'), [], 'listChanges of a removed set');
+      checkEqual(await ui.getHideFound('CHG-1'), false, 'the Hide found flag is gone');
+    },
+  },
+  {
+    name: 'removeSet then addSet of the same file starts fresh and lists the set first',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      await progress.applyChange('CHG-1', '3001', 1, { kind: 'fill' }, T2);
+      await sets.setCurrentPile('CHG-1', 'reds');
+      await sets.removeSet('CHG-1', T2);
+      await sets.addSet(test2(), T2);
+
+      checkEqual(await sets.addSet(changesSet(), T3), 'added', 'addSet after removeSet');
+      const set = await sets.getSet('CHG-1');
+      checkEqual(set!.partsFound, 0, 'partsFound');
+      checkEqual(set!.addedAt, T3, 'addedAt is the new time');
+      checkEqual(set!.updatedAt, T3, 'updatedAt is the new time');
+      checkEqual(set!.deletedAt, null, 'deletedAt');
+      checkEqual(set!.currentPile, null, 'currentPile');
+      checkEqual(
+        set!.piles,
+        [
+          { familyId: 'blues', required: 1, found: 0 },
+          { familyId: 'reds', required: 15, found: 0 },
+        ],
+        'piles',
+      );
+      const rows = await sets.loadParts('CHG-1');
+      checkEqual(rows.length, 3, 'part row count');
+      check(
+        rows.every((r) => r.found === 0),
+        'every part found is 0',
+      );
+      checkEqual(
+        (await sets.listSets()).map((s) => s.setNum),
+        ['CHG-1', 'TEST2-1'],
+        'the re-added set is listed first',
+      );
+      checkEqual(await sets.addSet(changesSet(), T3), 'already-present', 'a live set again');
+    },
+  },
+  {
+    name: 'removeSet of an unknown or an already removed set is null and changes nothing',
+    async run({ sets }) {
+      checkEqual(await sets.removeSet('NOPE-1', T2), null, 'unknown set');
+      await sets.addSet(test1(), T1);
+      await sets.addSet(test2(), T1);
+      checkEqual((await sets.removeSet('TEST1-1', T2))?.setNum, 'TEST1-1', 'first removal');
+
+      const listBefore = await sets.listSets();
+      const partsBefore = await sets.loadParts('TEST2-1');
+      checkEqual(await sets.removeSet('TEST1-1', T3), null, 'second removal');
+      checkEqual(await sets.removeSet('NOPE-1', T3), null, 'unknown set again');
+      checkEqual(await sets.listSets(), listBefore, 'listSets after the null removals');
+      checkEqual(await sets.loadParts('TEST2-1'), partsBefore, 'another set after them');
+    },
+  },
+  {
+    name: 'removeSet leaves another set rows, counts and history untouched',
+    async run({ sets, progress, ui }) {
+      await sets.addSet(changesSet(), T1);
+      await sets.addSet(twoFamilies(), T1);
+      await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      await progress.applyChange('PILES-1', '3002', 1, { kind: 'fill' }, T2);
+      await ui.setHideFound('PILES-1', true);
+
+      const setBefore = await sets.getSet('PILES-1');
+      const partsBefore = await sets.loadParts('PILES-1');
+      const changesBefore = await progress.listChanges('PILES-1');
+
+      await sets.removeSet('CHG-1', T3);
+      checkEqual(await sets.getSet('PILES-1'), setBefore, 'set row of the other set');
+      checkEqual(await sets.loadParts('PILES-1'), partsBefore, 'part rows of the other set');
+      checkEqual(await progress.listChanges('PILES-1'), changesBefore, 'history of the other set');
+      checkEqual(await ui.getHideFound('PILES-1'), true, 'hide flag of the other set');
+    },
+  },
+  {
+    name: 'removeSet returns the image URLs no live set uses, once each, in code-unit order',
+    async run({ sets }) {
+      await sets.addSet(
+        file(
+          'IMG-A',
+          'Set A',
+          [
+            part('1', 1, 1, 'whites', '/img/shared.jpg'),
+            part('2', 1, 1, 'whites', '/img/a.jpg'),
+            part('3', 1, 1, 'whites', '/img/shared.jpg'),
+            part('4', 1, 1, 'whites', null),
+            part('5', 1, 1, 'whites', '/img/shared-with-c.jpg'),
+          ],
+          [],
+          '/img/sets/A.jpg',
+        ),
+        T1,
+      );
+      await sets.addSet(file('IMG-B', 'Set B', [part('1', 1, 1, 'whites', '/img/shared.jpg')]), T1);
+      await sets.addSet(
+        file(
+          'IMG-C',
+          'Set C',
+          [part('1', 1, 1, 'whites', '/img/shared-with-c.jpg')],
+          [],
+          '/img/sets/C.jpg',
+        ),
+        T1,
+      );
+
+      // C is removed first: A still uses the part image they share, so only C's set image is unused.
+      const c = await sets.removeSet('IMG-C', T2);
+      checkEqual(c?.unusedImageUrls, ['/img/sets/C.jpg'], 'set C');
+
+      // Now only the removed C also had that image, and a removed set keeps nothing alive.
+      const a = await sets.removeSet('IMG-A', T3);
+      checkEqual(
+        a?.unusedImageUrls,
+        ['/img/a.jpg', '/img/sets/A.jpg', '/img/shared-with-c.jpg'],
+        'set A: shared with B is kept, the rest is unused',
+      );
     },
   },
 ];

@@ -52,3 +52,27 @@ test('remove a set from the More actions menu: it is gone from the list, after a
   await page.goto('/set/1403-1');
   await expect(page.getByText("This set isn't on this device.", { exact: true })).toBeVisible();
 });
+
+test('a removed set can be added again and starts from zero', async ({ page }) => {
+  await openRacingLeopard(page);
+  await page.getByRole('button', { name: `Found one more ${HELMET}`, exact: true }).click();
+  await expect.poll(() => readStoredCount(page, '1403-1', '75729pr0007', 14)).toBe(1);
+
+  await openRemoveDialog(page);
+  await page.getByRole('button', { name: 'Remove set', exact: true }).click();
+  await expect(page.getByText(EMPTY_SETS, { exact: true })).toBeVisible();
+
+  // The Add set screen no longer shows it as added.
+  await page.getByRole('button', { name: 'Add set' }).click();
+  await page.getByLabel('Search sets').fill('leopard');
+  const row = page.getByRole('button', { name: /^Racing Leopard/ });
+  await expect(row).toBeVisible();
+  await expect(page.getByText('Added', { exact: true })).toHaveCount(0);
+
+  await row.click();
+  await openSetCard(page, /^Racing Leopard, 1403-1/);
+  await expect(
+    page.getByText('1403-1 · 3 parts still to find', { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: '0 percent found' }).first()).toBeVisible();
+});
