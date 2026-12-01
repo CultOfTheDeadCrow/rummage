@@ -82,6 +82,49 @@ A green Deploy run therefore means staging serves this commit.
 "Run workflow" on Deploy rebuilds the same commit on a fresh nginx base. Use it when the infra
 repo's twice-daily Trivy scan flags a CRITICAL in the base image.
 
+## Offline device check
+
+The check that proves a set added on an iPhone or iPad works fully offline as an installed
+Home Screen app, images included, also after a reboot. Run it at the end of Phase 5 and repeat it
+in later phases (Phase 6 restore checks build on it). It runs against staging only; Promote stays
+a manual choice after the check. Do the steps in order and write down what you see.
+
+0. Before: the phase is merged and main is pushed (the standing phase-end push), the Deploy run
+   for that commit is green, and
+   `sh deploy/check.sh --live --web https://rummage-staging.infinite-sidequests.dev --build-id <sha>`
+   ends with `rummage checks ok` and includes `PASS live web sw`.
+1. iPhone, Safari, the staging URL in a normal tab: the install tip shows the iPhone steps and the
+   7-days sentence. Turn on Settings, Accessibility, Display and Text Size, Larger Text, one step
+   up: the tip wraps without covering the dismiss control or "Your sets". Dismiss the tip and
+   reload: it stays away.
+2. iPad, Safari: the tip says "at the top right of the screen". On a Mac with Safari, if at hand:
+   no tip.
+3. On both devices: Share, Add to Home Screen, with "Open as Web App" on (the iOS 26 setting).
+   Open the Home Screen icon: it shows the amber ring icon, the status-bar text is readable over
+   the dark background, nothing sits under the notch or the home indicator, the tab bar clears
+   the home indicator, and no install tip shows.
+4. In the installed app, online: add the largest set the family owns and watch its card go from
+   "Saving for offline · n / N" to nothing, with no "not saved for offline" line left behind by
+   rate limiting. Meanwhile open another set and tap counts: taps stay instant. With Larger Text
+   the progress line wraps without clipping. In Settings, Storage shows a word ("Protected" or
+   "Not protected"; write down which) and the build id.
+5. Start a second set's download and turn on airplane mode: its card shows "N images not saved
+   for offline" and Retry. Tap Retry: "No connection. Try again when you're online." appears and
+   the set does not open. Turn airplane mode off and tap Retry: the line goes away.
+6. Airplane mode on. Force-quit the app. Open the icon: the Sets list, the set, every pile and the
+   tile pictures (not only part numbers) show, and a tap on + and on − both work.
+7. Still in airplane mode, restart the device. Open the icon: step 6 again, and the count from
+   step 6 is still there.
+8. Airplane mode off. Remove a set from the "…" menu: the dialog names it and its counts, and you
+   land back on Sets. Add it again: it starts at 0 found and its images download again.
+9. Push any later commit to main and wait for its Deploy run. Bring the installed app back to the
+   foreground online without relaunching it: "A new version is ready · Reload" appears within a
+   minute. Open a set on a pile other than the first and tap Reload: you land on the same set and
+   pile, scrolled to the top, and Settings shows the new build id.
+10. Steps 3, 6 and 7 on the iPad.
+
+Data added in Safari does not appear in the installed app (separate storage); sync is Phase 6.
+
 ## Nightly data
 
 `.github/workflows/nightly-data.yml` runs at 08:23 UTC (Rebrickable regenerates its dumps around
