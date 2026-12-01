@@ -63,3 +63,16 @@ describe('offline downloads of a removed set (WR-03)', () => {
     expect(h.enqueued).toEqual([{ setNum: 'B-2', urls: URLS }]);
   });
 });
+
+describe('images claimed by a set added this session (WR-04)', () => {
+  it('claims every image URL of a set added this session, and nothing else', () => {
+    const h = harness();
+    expect(h.downloads.claimed(`${ORIGIN}/img/a.jpg`)).toBe(false);
+
+    h.downloads.enqueueSet({ setNum: 'A-1', imgUrl: '/img/s.jpg' }, [{ imgUrl: '/img/a.jpg' }]);
+
+    expect(h.downloads.claimed(`${ORIGIN}/img/a.jpg`)).toBe(true);
+    expect(h.downloads.claimed(`${ORIGIN}/img/s.jpg`)).toBe(true);
+    expect(h.downloads.claimed(`${ORIGIN}/img/x.jpg`)).toBe(false);
+  });
+});

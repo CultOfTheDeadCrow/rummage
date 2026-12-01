@@ -28,6 +28,11 @@ export interface OfflineDownloads {
    */
   resume(setNum: string, urls: readonly string[], missing: number, online: boolean): void;
   /**
+   * True for an absolute image URL of a set added in this session (enqueueSet): the start-up sweep
+   * must not delete it, as the set was not in the list the sweep was computed from (WR-04).
+   */
+  claimed(url: string): boolean;
+  /**
    * Deletes the given images (a removed set's unused imgUrl values, D-09) from the image store, one
    * at a time. A failure is logged and the rest still run; it never rejects.
    */
@@ -117,6 +122,8 @@ export function createOfflineDownloads(inject: OfflineDownloadsParts = {}): Offl
   // Sets cancelled for removal in this session. The start-up resume lists the sets once and then
   // works through them for seconds; a set removed meanwhile must not be downloaded again (WR-03).
   const removed = new Set<string>();
+  // Every image URL of the sets added in this session, for the start-up sweep (WR-04).
+  const added = new Set<string>();
 
   return {
     enqueueSet(set, parts) {
@@ -124,6 +131,7 @@ export function createOfflineDownloads(inject: OfflineDownloadsParts = {}): Offl
         if (!store.supported) return;
         const urls = setImageUrls(set.imgUrl, parts, store.origin);
         removed.delete(set.setNum);
+        for (const url of urls) added.add(url);
         remembered.set(set.setNum, urls);
         downloader.enqueue(set.setNum, urls);
       } catch (e) {
@@ -159,6 +167,7 @@ export function createOfflineDownloads(inject: OfflineDownloadsParts = {}): Offl
         console.warn(`Could not stop saving images for ${setNum}:`, e);
       });
     },
+    claimed: (url) => added.has(url),
     async dropImages(urls) {
       if (!store.supported) return;
       for (const value of urls) {
@@ -192,5 +201,6 @@ export function startOfflineBootstrap(repositories: Pick<Repositories, 'sets' | 
     gone: { listGone: (urls) => goneMarks.list(urls) },
     online: isOnline,
     resume: (setNum, urls, missing, online) => downloads.resume(setNum, urls, missing, online),
+    claimed: (url) => downloads.claimed(url),
   }).catch((e: unknown) => console.warn('Could not resume saving images:', e));
 }

@@ -19,6 +19,12 @@ export interface OfflineBootstrapDeps {
   online(): boolean;
   /** Takes the set's full URL list and how many of them are not saved yet. */
   resume(setNum: string, urls: readonly string[], missing: number, online: boolean): void;
+  /**
+   * True for an image URL a set added in this session is saving (WR-04). Checked right before each
+   * delete, so a set added or re-added while the bootstrap runs never loses an image it counted as
+   * saved. Left out, nothing is claimed.
+   */
+  claimed?(url: string): boolean;
 }
 
 // Plain code-unit comparison, so two starts over the same data queue the sets in the same order.
@@ -76,18 +82,20 @@ export async function runOfflineBootstrap(deps: OfflineBootstrapDeps): Promise<v
     }
   }
 
-  if (complete) await sweep(store, cached, referenced);
+  if (complete) await sweep(store, cached, referenced, deps.claimed ?? (() => false));
 }
 
 // Deletes the cached /img/ images no live set references, one at a time; a failed delete is logged
-// and the rest still run. Anything outside /img/ is never touched.
+// and the rest still run. Anything outside /img/ is never touched. `referenced` only knows the sets
+// listed at the start, so an image a set added since then claims is kept too (WR-04).
 async function sweep(
   store: ImageStore,
   cached: ReadonlySet<string>,
   referenced: ReadonlySet<string>,
+  claimed: (url: string) => boolean,
 ): Promise<void> {
   for (const key of cached) {
-    if (referenced.has(key) || !isImageKey(key)) continue;
+    if (referenced.has(key) || claimed(key) || !isImageKey(key)) continue;
     try {
       await store.delete(key);
     } catch (e) {

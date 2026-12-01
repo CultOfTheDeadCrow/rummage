@@ -23,6 +23,7 @@ interface Options {
   listSetsFails?: boolean;
   loadPartsFails?: string[];
   deleteFails?: string[];
+  claimed?: (url: string) => boolean;
 }
 
 function harness(options: Options) {
@@ -69,6 +70,7 @@ function harness(options: Options) {
     resume: (setNum, urls, missing, online) => {
       resumed.push({ setNum, urls: [...urls], missing, online });
     },
+    claimed: options.claimed,
   };
   return { deps, log, resumed, deleted, run: () => runOfflineBootstrap(deps) };
 }
@@ -267,5 +269,23 @@ describe('runOfflineBootstrap sweep', () => {
     });
     await h.run();
     expect(h.deleted).toEqual([abs('/img/removed-only.jpg')]);
+  });
+
+  it('keeps an image a set added during the run claims (WR-04)', async () => {
+    // B-1 was added (or re-added) while the bootstrap ran: not in the listed sets, but its
+    // downloader may already count /img/b.jpg as saved.
+    let addedDuringRun = false;
+    const h = harness({
+      sets: [live],
+      cached: [abs('/img/b.jpg'), abs('/img/x.jpg')],
+      claimed: (url) => addedDuringRun && url === abs('/img/b.jpg'),
+    });
+    const loadParts = h.deps.sets.loadParts;
+    h.deps.sets.loadParts = async (setNum) => {
+      addedDuringRun = true;
+      return loadParts(setNum);
+    };
+    await h.run();
+    expect(h.deleted).toEqual([abs('/img/x.jpg')]);
   });
 });
