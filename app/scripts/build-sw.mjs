@@ -65,10 +65,11 @@ const { count, size, warnings } = await generateSW({
     },
     {
       // The search index must refresh when a nightly build adds sets; offline it falls back to the
-      // last copy.
+      // last copy. The timeout covers a stalled link that is "online" but never answers (WR-06):
+      // without it the cached copy is only used after a network error.
       urlPattern: ({ url }) => url.pathname === '/data/v1/sets/index.json',
       handler: 'NetworkFirst',
-      options: { cacheName: INDEX_CACHE_NAME },
+      options: { cacheName: INDEX_CACHE_NAME, networkTimeoutSeconds: 5 },
     },
     {
       urlPattern: ({ url }) => /^\/data\/v1\/sets\/(?!index\.json$)[^/]+\.json$/.test(url.pathname),

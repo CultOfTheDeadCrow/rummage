@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { createMemoryRepositories } from '../../data/memory/MemoryRepositories';
 import type { Catalog, IndexEntry, SetFile } from '../../data/types';
-import { loadIndex, resetIndexCache } from '../fetchIndex';
+import { INDEX_TIMEOUT_MS, loadIndex, resetIndexCache } from '../fetchIndex';
 import { CatalogError, fetchJson } from '../fetchJson';
 import { fetchSetFile } from '../fetchSetFile';
 import { checkCategories, checkFamilies, checkIndex, checkSetFile } from '../guards';
@@ -564,6 +564,23 @@ describe('the catalog download deadline', () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 503, text: async () => '' });
     await expect(fetchJson(URL, { timeoutMs: 50 })).rejects.toMatchObject({ kind: 'http' });
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('loadIndex on a stalled connection is offline at its deadline, and Retry fetches again (WR-06)', async () => {
+    resetIndexCache();
+    global.fetch = jest.fn(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
+
+    const outcome = track(loadIndex());
+    await jest.advanceTimersByTimeAsync(INDEX_TIMEOUT_MS - 1);
+    expect(outcome.done).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect((outcome.error as CatalogError).kind).toBe('offline');
+
+    const online = jest.fn().mockResolvedValue({ ok: true, status: 200, text: async () => '[]' });
+    global.fetch = online;
+    await expect(loadIndex()).resolves.toEqual([]);
+    expect(online).toHaveBeenCalledTimes(1);
+    resetIndexCache();
   });
 
   it('without options fetch is called with the URL only', async () => {
