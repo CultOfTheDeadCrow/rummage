@@ -21,6 +21,8 @@ interface Options {
   stored?: string[];
   putError?: (url: string) => Error | null;
   online?: () => boolean;
+  /** Passing this gives the downloader a `gone` dependency that already knows these URLs. */
+  gone?: { stored?: string[]; markFails?: boolean };
 }
 
 const urlsOf = (n: number, prefix = 'u') =>
@@ -92,6 +94,21 @@ function harness(options: Options = {}) {
     delete: async () => {},
   };
 
+  const goneSet = new Set<string>(options.gone?.stored ?? []);
+  const marked: string[] = [];
+  const gone = options.gone
+    ? {
+        list: async (urls: readonly string[]) => urls.filter((u) => goneSet.has(u)),
+        mark: async (urls: readonly string[]) => {
+          if (options.gone?.markFails) throw new Error('mark failed');
+          for (const u of urls) {
+            goneSet.add(u);
+            marked.push(u);
+          }
+        },
+      }
+    : undefined;
+
   const statuses: { setNum: string; status: SetDownloadStatus | null; at: number }[] = [];
   const downloader = createImageDownloader({
     store,
@@ -99,6 +116,7 @@ function harness(options: Options = {}) {
     now: () => clock,
     sleep,
     online: options.online ?? (() => true),
+    gone,
     onStatus: (setNum, status) => statuses.push({ setNum, status, at: clock }),
   });
 
@@ -123,6 +141,7 @@ function harness(options: Options = {}) {
     statuses,
     saved,
     putLog,
+    marked,
     settle,
     flush,
     now: () => clock,
@@ -363,5 +382,55 @@ describe('image downloader', () => {
     expect(h.downloader.has('A')).toBe(true);
     await h.settle();
     expect(h.calls).toHaveLength(3);
+  });
+
+  describe('with a gone dependency (D-02 no image)', () => {
+    it('marks a 404 once and counts it done', async () => {
+      const urls = urlsOf(3);
+      const h = harness({ answer: (url) => (url === urls[1] ? 404 : 200), gone: {} });
+      h.downloader.enqueue('A', urls);
+      await h.settle();
+      expect(h.marked).toEqual([urls[1]]);
+      expect(h.callsFor(urls[1])).toHaveLength(1);
+      expect(h.last('A')).toBeNull();
+    });
+
+    it('never fetches a URL reported gone and counts it done', async () => {
+      const urls = urlsOf(4);
+      const h = harness({ gone: { stored: [urls[0], urls[2]] } });
+      h.downloader.enqueue('A', urls);
+      await h.settle();
+      expect(h.calls.map((c) => c.url)).toEqual([urls[1], urls[3]]);
+      expect(h.statuses.some((s) => s.status?.kind === 'downloading' && s.status.done === 2)).toBe(
+        true,
+      );
+      expect(h.last('A')).toBeNull();
+    });
+
+    it('logs a mark that rejects and still counts the URL done', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const urls = urlsOf(2);
+        const h = harness({
+          answer: (url) => (url === urls[0] ? 404 : 200),
+          gone: { markFails: true },
+        });
+        h.downloader.enqueue('A', urls);
+        await h.settle();
+        expect(warn).toHaveBeenCalled();
+        expect(h.last('A')).toBeNull();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('keeps the 05-03 behaviour without a gone dependency', async () => {
+      const urls = urlsOf(2);
+      const h = harness({ answer: (url) => (url === urls[0] ? 404 : 200) });
+      h.downloader.enqueue('A', urls);
+      await h.settle();
+      expect(h.last('A')).toBeNull();
+      expect(h.marked).toEqual([]);
+    });
   });
 });

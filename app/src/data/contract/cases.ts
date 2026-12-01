@@ -792,6 +792,72 @@ export const fullCases: ContractCase<Repositories>[] = [
       );
     },
   },
+  {
+    name: 'images: listGone of unmarked URLs gives [] and marks come back in code-unit order',
+    async run({ images }) {
+      checkEqual(await images.listGone(['/img/a.jpg']), [], 'nothing marked yet');
+      checkEqual(await images.listGone([]), [], 'empty input');
+      await images.markGone(['/img/b.jpg', '/img/a.jpg'], T1);
+      checkEqual(
+        await images.listGone(['/img/c.jpg', '/img/a.jpg', '/img/b.jpg']),
+        ['/img/a.jpg', '/img/b.jpg'],
+        'marked URLs in code-unit order',
+      );
+    },
+  },
+  {
+    name: 'images: marking a URL twice keeps one mark',
+    async run({ images }) {
+      await images.markGone(['/img/a.jpg'], T1);
+      await images.markGone(['/img/a.jpg', '/img/a.jpg'], T2);
+      checkEqual(await images.listGone(['/img/a.jpg']), ['/img/a.jpg'], 'one mark');
+      await images.forget(['/img/a.jpg']);
+      checkEqual(await images.listGone(['/img/a.jpg']), [], 'one forget clears it');
+    },
+  },
+  {
+    name: 'images: forget removes only the named marks and ignores an unknown URL',
+    async run({ images }) {
+      await images.markGone(['/img/a.jpg', '/img/b.jpg'], T1);
+      await images.forget(['/img/a.jpg', '/img/never-marked.jpg']);
+      checkEqual(
+        await images.listGone(['/img/a.jpg', '/img/b.jpg']),
+        ['/img/b.jpg'],
+        'only b stays',
+      );
+      await images.forget([]);
+      checkEqual(
+        await images.listGone(['/img/b.jpg']),
+        ['/img/b.jpg'],
+        'empty forget changes nothing',
+      );
+    },
+  },
+  {
+    name: 'removeSet forgets the no-image marks of its unused URLs and keeps those another set uses',
+    async run({ sets, images }) {
+      await sets.addSet(
+        file('GONE-A', 'Set A', [
+          part('1', 1, 1, 'whites', '/img/shared.jpg'),
+          part('2', 1, 1, 'whites', '/img/a.jpg'),
+        ]),
+        T1,
+      );
+      await sets.addSet(
+        file('GONE-B', 'Set B', [part('1', 1, 1, 'whites', '/img/shared.jpg')]),
+        T1,
+      );
+      await images.markGone(['/img/a.jpg', '/img/shared.jpg'], T1);
+
+      const removed = await sets.removeSet('GONE-A', T2);
+      checkEqual(removed?.unusedImageUrls, ['/img/a.jpg'], 'unused URLs of A');
+      checkEqual(
+        await images.listGone(['/img/a.jpg', '/img/shared.jpg']),
+        ['/img/shared.jpg'],
+        'the shared mark stays, the unused one is forgotten',
+      );
+    },
+  },
 ];
 
 /** Every case a complete Repositories must pass: the engine's Jest run and the /spike page run this. */

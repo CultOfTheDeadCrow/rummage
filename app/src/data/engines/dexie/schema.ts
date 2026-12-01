@@ -47,6 +47,13 @@ export const DEXIE_VERSIONS: DexieVersion[] = [
     stores: { change_log: '++id,setNum', catalog: 'key' },
     upgrade: backfillPiles,
   },
+  {
+    // image_gone holds one row `{ url, at }` per image the proxy permanently does not have (a 404,
+    // D-02): the start-up resume never asks for it again. `url` is the image's imgUrl as the set
+    // rows store it. No upgrade function: an older database simply gains an empty store.
+    version: 3,
+    stores: { image_gone: 'url' },
+  },
 ];
 
 /** Declares every version on a Dexie instance, in order. */

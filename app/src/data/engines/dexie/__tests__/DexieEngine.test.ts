@@ -250,6 +250,46 @@ describe('dexie migrations (T-02-13)', () => {
     expect(DEXIE_VERSIONS[1].stores).toEqual({ change_log: '++id,setNum', catalog: 'key' });
   });
 
+  it('adds image_gone in version 3 and leaves versions 1 and 2 as they shipped', () => {
+    expect(DEXIE_VERSIONS[1].stores).toEqual({ change_log: '++id,setNum', catalog: 'key' });
+    expect(DEXIE_VERSIONS[2]).toEqual({ version: 3, stores: { image_gone: 'url' } });
+    expect(DEXIE_VERSIONS[2].upgrade).toBeUndefined();
+  });
+
+  it('a version-2 database opens at version 3 and keeps every count', async () => {
+    const name = `v2-to-v3-${counter++}`;
+    const v2 = new Dexie(name);
+    applyVersions(v2, DEXIE_VERSIONS.slice(0, 2));
+    await v2.open();
+    await v2.table('sets').put({
+      setNum: 'V2-1',
+      name: 'Old',
+      year: 2020,
+      imgUrl: null,
+      dataVersion: '2026-11-28',
+      addedAt: '2026-11-28T10:00:00.000Z',
+      updatedAt: '2026-11-28T10:00:00.000Z',
+      deletedAt: null,
+      partsFound: 7,
+      partsRequired: 9,
+      currentPile: null,
+      piles: [],
+      onShoppingList: false,
+    });
+    v2.close();
+
+    const engine = createDexieEngine(name);
+    try {
+      await engine.open();
+      expect((await engine.sets.getSet('V2-1'))?.partsFound).toBe(7);
+      await engine.images.markGone(['/img/x.jpg'], '2026-11-28T10:01:00.000Z');
+      expect(await engine.images.listGone(['/img/x.jpg'])).toEqual(['/img/x.jpg']);
+      expect(engine.db.tables.map((t) => t.name)).toContain('image_gone');
+    } finally {
+      await engine.destroy();
+    }
+  });
+
   it('lists version 1 first and numbers the versions ascending', () => {
     expect(DEXIE_VERSIONS[0].version).toBe(1);
     const numbers = DEXIE_VERSIONS.map((v) => v.version);

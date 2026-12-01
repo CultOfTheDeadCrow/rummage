@@ -1,7 +1,9 @@
+import type { ImagesRepository, Repositories } from '../data/repositories';
 import { createImageDownloader, type ImageDownloader } from './imageDownloader';
-import { openImageStore } from './imageCache';
+import { openImageStore, type ImageStore } from './imageCache';
+import { runOfflineBootstrap } from './offlineBootstrap';
 import { publishOfflineStatus } from './offlineStore';
-import { setImageUrls } from './imageUrls';
+import { imageKeyOf, resolveImageUrl, setImageUrls } from './imageUrls';
 
 // The app's one offline downloader (D-01): wires the paced downloader to the Cache API store, fetch,
 // the clock and the status store the cards read. Nothing here throws into the UI.
@@ -14,8 +16,61 @@ export interface OfflineDownloads {
   ): void;
   /** Saves the images that were missing again, from the list remembered for this session. */
   retry(setNum: string): void;
+  /** Stops the set's download (running or queued) and forgets its remembered URL list. */
   cancel(setNum: string): Promise<void>;
+  /**
+   * Start-up resume of one set (D-02, D-03): remembers its URL list for Retry. Online it queues the
+   * list; offline it fetches nothing and only publishes the missing count.
+   */
+  resume(setNum: string, urls: readonly string[], missing: number, online: boolean): void;
+  /**
+   * Deletes the given images (a removed set's unused imgUrl values, D-09) from the image store, one
+   * at a time. A failure is logged and the rest still run; it never rejects.
+   */
+  dropImages(urls: readonly string[]): Promise<void>;
 }
+
+function isOnline(): boolean {
+  return !(typeof navigator !== 'undefined' && navigator.onLine === false);
+}
+
+let sharedStore: ImageStore | null = null;
+
+function getStore(): ImageStore {
+  return (sharedStore ??= openImageStore());
+}
+
+// The "no image" marks live in the images repository once it is attached; before that nothing is
+// remembered and nothing is known to be gone. Marks are keyed by the imgUrl as the set rows store
+// it ('/img/...'), so removing a set can forget them; the downloader and the bootstrap speak in
+// absolute URLs, the same as the cache keys.
+let imageRepository: ImagesRepository | null = null;
+
+/** Gives the downloader its persisted "no image" marks. Safe to call more than once. */
+export function attachImageRepository(images: ImagesRepository): void {
+  imageRepository = images;
+}
+
+const goneMarks = {
+  async list(urls: readonly string[]): Promise<string[]> {
+    if (!imageRepository || urls.length === 0) return [];
+    const { origin } = getStore();
+    const keyed = new Map(urls.map((url) => [imageKeyOf(url, origin), url]));
+    const gone = await imageRepository.listGone([...keyed.keys()]);
+    return gone.flatMap((key) => {
+      const url = keyed.get(key);
+      return url === undefined ? [] : [url];
+    });
+  },
+  async mark(urls: readonly string[]): Promise<void> {
+    if (!imageRepository) return;
+    const { origin } = getStore();
+    await imageRepository.markGone(
+      urls.map((url) => imageKeyOf(url, origin)),
+      new Date().toISOString(),
+    );
+  },
+};
 
 // Resolves after `ms`, or at once when the signal aborts.
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -35,16 +90,17 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 function createOfflineDownloads(): OfflineDownloads {
-  const store = openImageStore();
+  const store = getStore();
   const downloader: ImageDownloader = createImageDownloader({
     store,
     fetch: (url, signal) => fetch(url, { signal }),
     now: () => Date.now(),
     sleep,
-    online: () => !(typeof navigator !== 'undefined' && navigator.onLine === false),
+    online: isOnline,
     onStatus: publishOfflineStatus,
+    gone: goneMarks,
   });
-  // The URL list of each set added in this session, for Retry.
+  // The URL list of each set added or resumed in this session, for Retry.
   const remembered = new Map<string, readonly string[]>();
 
   return {
@@ -66,10 +122,35 @@ function createOfflineDownloads(): OfflineDownloads {
         console.warn(`Could not retry saving images for ${setNum}:`, e);
       }
     },
+    resume(setNum, urls, missing, online) {
+      try {
+        remembered.set(setNum, urls);
+        if (online) {
+          downloader.enqueue(setNum, urls);
+        } else if (!downloader.has(setNum)) {
+          // Offline: no request is made, the card only says how many images are missing.
+          publishOfflineStatus(setNum, { kind: 'missing', missing, problem: null });
+        }
+      } catch (e) {
+        console.warn(`Could not resume saving images for ${setNum}:`, e);
+      }
+    },
     cancel(setNum) {
+      remembered.delete(setNum);
       return downloader.cancel(setNum).catch((e: unknown) => {
         console.warn(`Could not stop saving images for ${setNum}:`, e);
       });
+    },
+    async dropImages(urls) {
+      if (!store.supported) return;
+      for (const value of urls) {
+        try {
+          const url = resolveImageUrl(value, store.origin);
+          if (url) await store.delete(url);
+        } catch (e) {
+          console.warn(`Could not delete the saved image ${value}:`, e);
+        }
+      }
     },
   };
 }
@@ -78,4 +159,20 @@ let instance: OfflineDownloads | null = null;
 
 export function getOfflineDownloads(): OfflineDownloads {
   return (instance ??= createOfflineDownloads());
+}
+
+/**
+ * Runs the start-up resume and backfill (D-02, D-03) over the sets in `repositories`. Never
+ * throws; a failure is logged and the next start tries again.
+ */
+export function startOfflineBootstrap(repositories: Pick<Repositories, 'sets' | 'images'>): void {
+  attachImageRepository(repositories.images);
+  const downloads = getOfflineDownloads();
+  runOfflineBootstrap({
+    sets: repositories.sets,
+    store: getStore(),
+    gone: { listGone: (urls) => goneMarks.list(urls) },
+    online: isOnline,
+    resume: (setNum, urls, missing, online) => downloads.resume(setNum, urls, missing, online),
+  }).catch((e: unknown) => console.warn('Could not resume saving images:', e));
 }
