@@ -30,6 +30,14 @@ export interface ImageDownloaderDeps {
   sleep(ms: number, signal: AbortSignal): Promise<void>;
   online(): boolean;
   onStatus(setNum: string, status: SetDownloadStatus | null): void;
+  /**
+   * The persisted "no image" marks (D-02): a URL the proxy answered 404 for is remembered, so no
+   * later run asks for it again. Without it a 404 only counts done for the current run.
+   */
+  gone?: {
+    list(urls: readonly string[]): Promise<string[]>;
+    mark(urls: readonly string[]): Promise<void>;
+  };
 }
 
 export interface ImageDownloader {
@@ -143,7 +151,14 @@ export function createImageDownloader(deps: ImageDownloaderDeps): ImageDownloade
           return 'failed';
         }
       }
-      if (status === 404) return 'no-image';
+      if (status === 404) {
+        try {
+          await deps.gone?.mark([url]);
+        } catch (e) {
+          console.warn(`Could not remember that ${url} has no image:`, e);
+        }
+        return 'no-image';
+      }
       if (status === 429) pacer.pause();
 
       // Offline, every other request would fail the same way: end the run now and say why.
@@ -170,7 +185,16 @@ export function createImageDownloader(deps: ImageDownloaderDeps): ImageDownloade
     } catch (e) {
       console.warn('Could not list the saved images:', e);
     }
-    const todo = job.urls.filter((url) => !have.has(url));
+    let todo = job.urls.filter((url) => !have.has(url));
+    // URLs the proxy is known not to have count as done and are never asked for again (D-02).
+    if (deps.gone && todo.length > 0) {
+      try {
+        const gone = new Set(await deps.gone.list(todo));
+        todo = todo.filter((url) => !gone.has(url));
+      } catch (e) {
+        console.warn('Could not read the images marked as missing:', e);
+      }
+    }
     done = total - todo.length;
     report(job, { kind: 'downloading', done, total });
 

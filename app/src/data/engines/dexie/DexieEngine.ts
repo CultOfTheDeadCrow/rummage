@@ -37,6 +37,7 @@ export class RummageDexie extends Dexie {
   sync_state!: Table<SyncRow, number>;
   catalog!: Table<{ key: string } & Catalog, string>;
   change_log!: EntityTable<ChangeEntry, 'id'>;
+  image_gone!: Table<{ url: string; at: string }, string>;
 
   constructor(name: string) {
     super(name);
@@ -156,28 +157,40 @@ export function createDexieEngine(name: string): DexieEngine {
       // sees one consistent state.
       removeSet: (setNum, nowIso) =>
         guarded(() =>
-          db.transaction('rw', db.sets, db.set_parts, db.change_log, db.ui_state, async () => {
-            const row = await db.sets.get(setNum);
-            if (!row || row.deletedAt !== null) return null;
+          db.transaction(
+            'rw',
+            db.sets,
+            db.set_parts,
+            db.change_log,
+            db.ui_state,
+            db.image_gone,
+            async () => {
+              const row = await db.sets.get(setNum);
+              if (!row || row.deletedAt !== null) return null;
 
-            const ownParts = await db.set_parts.where('setNum').equals(setNum).toArray();
-            const removed = imageUrlsOf(row, ownParts);
+              const ownParts = await db.set_parts.where('setNum').equals(setNum).toArray();
+              const removed = imageUrlsOf(row, ownParts);
 
-            const used = new Set<string>();
-            const liveSets = await db.sets
-              .filter((s) => s.deletedAt === null && s.setNum !== setNum)
-              .toArray();
-            for (const live of liveSets) {
-              const liveParts = await db.set_parts.where('setNum').equals(live.setNum).toArray();
-              for (const url of imageUrlsOf(live, liveParts)) used.add(url);
-            }
+              const used = new Set<string>();
+              const liveSets = await db.sets
+                .filter((s) => s.deletedAt === null && s.setNum !== setNum)
+                .toArray();
+              for (const live of liveSets) {
+                const liveParts = await db.set_parts.where('setNum').equals(live.setNum).toArray();
+                for (const url of imageUrlsOf(live, liveParts)) used.add(url);
+              }
 
-            await db.set_parts.where('setNum').equals(setNum).delete();
-            await db.change_log.where('setNum').equals(setNum).delete();
-            await db.ui_state.delete(setNum);
-            await db.sets.put(toTombstone(row, nowIso));
-            return { setNum, unusedImageUrls: unusedUrls(removed, used) };
-          }),
+              await db.set_parts.where('setNum').equals(setNum).delete();
+              await db.change_log.where('setNum').equals(setNum).delete();
+              await db.ui_state.delete(setNum);
+              await db.sets.put(toTombstone(row, nowIso));
+              // The "no image" marks of the unused URLs go with the tombstone (D-09); a mark of a
+              // URL another live set uses stays.
+              const unusedImageUrls = unusedUrls(removed, used);
+              await db.image_gone.bulkDelete(unusedImageUrls);
+              return { setNum, unusedImageUrls };
+            },
+          ),
         ),
 
       // Key order is partNum, then colorId (plain code-unit comparison, like SQLite BINARY).
@@ -313,6 +326,25 @@ export function createDexieEngine(name: string): DexieEngine {
         }),
     },
 
+    images: {
+      listGone: (urls) =>
+        guarded(async () => {
+          const rows = await db.image_gone.bulkGet([...urls]);
+          const found = rows.flatMap((row) => (row ? [row.url] : []));
+          return [...new Set(found)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+        }),
+
+      markGone: (urls, nowIso) =>
+        guarded(async () => {
+          await db.image_gone.bulkPut([...new Set(urls)].map((url) => ({ url, at: nowIso })));
+        }),
+
+      forget: (urls) =>
+        guarded(async () => {
+          await db.image_gone.bulkDelete([...urls]);
+        }),
+    },
+
     open: async () => {
       await db.open();
     },
@@ -337,5 +369,6 @@ export async function createDexieRepositories(name = 'rummage'): Promise<Reposit
     syncState: engine.syncState,
     catalog: engine.catalog,
     ui: engine.ui,
+    images: engine.images,
   };
 }

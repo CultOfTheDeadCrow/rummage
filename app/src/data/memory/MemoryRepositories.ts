@@ -42,6 +42,7 @@ export function createMemoryRepositories(): Repositories {
   let syncState: SyncState = { syncKey: null, lastSyncedAt: null, lastError: null };
   let catalog: Catalog | null = null;
   const hideFound = new Map<string, boolean>();
+  const gone = new Map<string, string>(); // url -> when it was marked "no image"
   const changes = new Map<string, ChangeEntry[]>(); // per set, oldest first
   let nextEntryId = 1; // one counter for the whole store, like an auto-increment key
 
@@ -111,7 +112,9 @@ export function createMemoryRepositories(): Repositories {
         parts.delete(setNum);
         changes.delete(setNum);
         hideFound.delete(setNum);
-        return { setNum, unusedImageUrls: unusedUrls(removed, used) };
+        const unusedImageUrls = unusedUrls(removed, used);
+        for (const url of unusedImageUrls) gone.delete(url);
+        return { setNum, unusedImageUrls };
       },
     },
 
@@ -190,6 +193,20 @@ export function createMemoryRepositories(): Repositories {
 
       async setHideFound(setNum, hide) {
         hideFound.set(setNum, hide);
+      },
+    },
+
+    images: {
+      async listGone(urls) {
+        return [...new Set(urls)].filter((url) => gone.has(url)).sort(compare);
+      },
+
+      async markGone(urls, nowIso) {
+        for (const url of urls) gone.set(url, nowIso);
+      },
+
+      async forget(urls) {
+        for (const url of urls) gone.delete(url);
       },
     },
 

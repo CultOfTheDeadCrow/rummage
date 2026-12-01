@@ -52,7 +52,9 @@ export interface SetsRepository {
    * partsFound 0, currentPile null, piles [], onShoppingList false; setNum, name, year, imgUrl,
    * dataVersion, addedAt and partsRequired are kept for sync) and deletes the set's part rows, its
    * history entries and its Hide found flag. Returns the set's image URLs that no other live set
-   * uses (D-09), or null for an unknown or already removed set, which changes nothing.
+   * uses (D-09), or null for an unknown or already removed set, which changes nothing. In the same
+   * write the "no image" marks (ImagesRepository) of those unused URLs are deleted; a mark of a URL
+   * another live set uses stays.
    */
   removeSet(setNum: string, nowIso: string): Promise<RemovedSet | null>;
 }
@@ -123,10 +125,25 @@ export interface UiStateRepository {
   setHideFound(setNum: string, hide: boolean): Promise<void>;
 }
 
+export interface ImagesRepository {
+  /**
+   * The given URLs that are marked "no image" (the proxy answered 404, D-02), each once, in plain
+   * code-unit order. [] when none is marked or `urls` is empty.
+   */
+  listGone(urls: readonly string[]): Promise<string[]>;
+
+  /** Marks each URL "no image" at `nowIso`. Marking a URL again keeps one mark. */
+  markGone(urls: readonly string[], nowIso: string): Promise<void>;
+
+  /** Deletes the marks of the given URLs. An unmarked URL changes nothing. */
+  forget(urls: readonly string[]): Promise<void>;
+}
+
 export interface Repositories {
   sets: SetsRepository;
   progress: ProgressRepository;
   syncState: SyncStateRepository;
   catalog: CatalogRepository;
   ui: UiStateRepository;
+  images: ImagesRepository;
 }

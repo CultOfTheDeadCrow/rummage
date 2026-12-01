@@ -121,3 +121,72 @@ test('a fully saved set starts nothing on start', async ({ page }) => {
   expect(images.total()).toBe(0);
   await expect(page.getByText(OFFLINE_TEXT)).toHaveCount(0);
 });
+
+const BIONICLE_PART = '/img/parts/elements/4107765.jpg';
+
+/** The urls stored in the `image_gone` store of the `rummage` database, sorted. */
+async function goneUrls(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('rummage');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      if (!db.objectStoreNames.contains('image_gone')) return [];
+      const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+        const request = db.transaction('image_gone').objectStore('image_gone').getAllKeys();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      return keys.map(String).sort();
+    } finally {
+      db.close();
+    }
+  });
+}
+
+test('a 404 is remembered and never fetched again', async ({ page }) => {
+  const images = await routeImages(page, (path) => (path === BIONICLE_PART ? 404 : 200));
+  await page.goto('/');
+  await addSetFromSearch(page, '65415', BIONICLE);
+
+  await expect.poll(() => cachedPaths(page), { timeout: CACHE_TIMEOUT }).toHaveLength(18);
+  await expect(page.getByText(OFFLINE_TEXT)).toHaveCount(0);
+  await expect.poll(() => goneUrls(page)).toEqual([BIONICLE_PART]);
+  expect(images.hits.get(BIONICLE_PART)).toBe(1);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Bionicle Value Pack, 65415-1/ })).toBeVisible();
+  await page.waitForTimeout(4000);
+
+  expect(images.hits.get(BIONICLE_PART)).toBe(1);
+  await expect(page.getByText(OFFLINE_TEXT)).toHaveCount(0);
+});
+
+test('started offline: the missing line and Retry, never Saving', async ({ page }) => {
+  const images = await routeImages(page);
+  images.mode = 'hold';
+  await page.goto('/');
+  await addSetFromSearch(page, '65415', BIONICLE);
+  await expect(page.getByText('Saving for offline')).toBeVisible();
+  await images.abortHeld();
+
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false, configurable: true });
+  });
+  await page.reload();
+
+  await expect(page.getByText('19 images not saved for offline', { exact: true })).toBeVisible({
+    timeout: CACHE_TIMEOUT,
+  });
+  await expect(
+    page.getByRole('button', { name: 'Retry saving images for Bionicle Value Pack' }),
+  ).toBeVisible();
+
+  const before = images.total();
+  await page.waitForTimeout(4000);
+  expect(images.total()).toBe(before);
+  await expect(page.getByText('Saving for offline')).toHaveCount(0);
+  await expect(page.getByText('19 images not saved for offline', { exact: true })).toBeVisible();
+});

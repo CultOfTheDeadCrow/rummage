@@ -1,4 +1,4 @@
-import { setImageUrls } from '../imageUrls';
+import { imageKeyOf, resolveImageUrl, setImageUrls } from '../imageUrls';
 
 const ORIGIN = 'https://rummage.example';
 
@@ -64,5 +64,26 @@ describe('setImageUrls', () => {
     expect(setImageUrls(null, parts, ORIGIN)).toEqual(
       setImageUrls(null, [...parts].reverse(), ORIGIN),
     );
+  });
+});
+
+describe('imageKeyOf and resolveImageUrl', () => {
+  it('turns an absolute same-origin URL back into the stored imgUrl form', () => {
+    expect(imageKeyOf('https://x.test/img/parts/a.jpg', 'https://x.test')).toBe('/img/parts/a.jpg');
+    expect(imageKeyOf('https://x.test/img/a.jpg?v=2', 'https://x.test')).toBe('/img/a.jpg?v=2');
+  });
+
+  it('keeps another host and an unparseable value as they are', () => {
+    expect(imageKeyOf('https://other.test/img/a.jpg', 'https://x.test')).toBe(
+      'https://other.test/img/a.jpg',
+    );
+    expect(imageKeyOf('not a url', 'https://x.test')).toBe('not a url');
+  });
+
+  it('resolveImageUrl accepts only same-site /img/ values', () => {
+    expect(resolveImageUrl('/img/a.jpg', 'https://x.test')).toBe('https://x.test/img/a.jpg');
+    expect(resolveImageUrl('/other/a.jpg', 'https://x.test')).toBeNull();
+    expect(resolveImageUrl('https://evil.test/img/a.jpg', 'https://x.test')).toBeNull();
+    expect(resolveImageUrl(null, 'https://x.test')).toBeNull();
   });
 });

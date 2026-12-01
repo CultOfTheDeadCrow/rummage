@@ -7,7 +7,11 @@ function byCodeUnit(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function resolveImageUrl(value: string | null, origin: string): string | null {
+/**
+ * The absolute URL of a stored imgUrl value, or null when it is empty, unparseable, on another
+ * origin or outside /img/. The same rule setImageUrls applies to every value.
+ */
+export function resolveImageUrl(value: string | null, origin: string): string | null {
   if (!value) return null;
   let url: URL;
   try {
@@ -37,4 +41,18 @@ export function setImageUrls(
   add(setImgUrl);
   for (const part of parts) add(part.imgUrl);
   return [...urls].sort(byCodeUnit);
+}
+
+/**
+ * The key a "no image" mark is stored under: the imgUrl as the set rows keep it ('/img/...'), so
+ * removeSet can forget the marks of the URLs it reports as unused. An absolute URL on another
+ * origin is kept as it is.
+ */
+export function imageKeyOf(href: string, origin: string): string {
+  try {
+    const url = new URL(href);
+    return url.origin === origin ? `${url.pathname}${url.search}` : href;
+  } catch {
+    return href;
+  }
 }
