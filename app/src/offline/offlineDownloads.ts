@@ -22,6 +22,11 @@ export interface OfflineDownloads {
    */
   cancel(setNum: string): Promise<void>;
   /**
+   * Undoes cancel() for a removal that failed (WR-05): the set is still on the device, so its
+   * download is queued again from the URL list it had (or a start-up resume handed in meanwhile).
+   */
+  restore(setNum: string): void;
+  /**
    * Start-up resume of one set (D-02, D-03): remembers its URL list for Retry. Online it queues the
    * list; offline it fetches nothing and only publishes the missing count. Ignored for a set
    * cancelled for removal in this session (WR-03).
@@ -121,7 +126,8 @@ export function createOfflineDownloads(inject: OfflineDownloadsParts = {}): Offl
   const remembered = new Map<string, readonly string[]>();
   // Sets cancelled for removal in this session. The start-up resume lists the sets once and then
   // works through them for seconds; a set removed meanwhile must not be downloaded again (WR-03).
-  const removed = new Set<string>();
+  // The value is the URL list the set had, kept for restore() when the removal fails (WR-05).
+  const removed = new Map<string, readonly string[] | null>();
   // Every image URL of the sets added in this session, for the start-up sweep (WR-04).
   const added = new Set<string>();
 
@@ -148,7 +154,11 @@ export function createOfflineDownloads(inject: OfflineDownloadsParts = {}): Offl
     },
     resume(setNum, urls, missing, online) {
       try {
-        if (removed.has(setNum)) return;
+        if (removed.has(setNum)) {
+          // Not downloaded, only kept in case the removal fails and the set stays.
+          removed.set(setNum, urls);
+          return;
+        }
         remembered.set(setNum, urls);
         if (online) {
           downloader.enqueue(setNum, urls);
@@ -161,11 +171,24 @@ export function createOfflineDownloads(inject: OfflineDownloadsParts = {}): Offl
       }
     },
     cancel(setNum) {
-      removed.add(setNum);
+      removed.set(setNum, remembered.get(setNum) ?? removed.get(setNum) ?? null);
       remembered.delete(setNum);
       return downloader.cancel(setNum).catch((e: unknown) => {
         console.warn(`Could not stop saving images for ${setNum}:`, e);
       });
+    },
+    restore(setNum) {
+      try {
+        if (!removed.has(setNum)) return;
+        const urls = removed.get(setNum) ?? null;
+        removed.delete(setNum);
+        if (!urls) return;
+        remembered.set(setNum, urls);
+        // Like Retry: the downloader skips what is saved and says why when it cannot fetch.
+        downloader.enqueue(setNum, urls);
+      } catch (e) {
+        console.warn(`Could not restart saving images for ${setNum}:`, e);
+      }
     },
     claimed: (url) => added.has(url),
     async dropImages(urls) {

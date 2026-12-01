@@ -110,7 +110,14 @@ function useRemoveSet(setNum: string, name: string) {
     try {
       // Never throws; resolves once nothing of this set's download is in flight (UI-SPEC P4).
       await getOfflineDownloads().cancel(setNum);
-      const removed = await sets.removeSet(setNum, new Date().toISOString());
+      let removed;
+      try {
+        removed = await sets.removeSet(setNum, new Date().toISOString());
+      } catch (e) {
+        // Nothing was removed: the set stays, so its download (and its Retry) comes back (WR-05).
+        getOfflineDownloads().restore(setNum);
+        throw e;
+      }
       // Not awaited and never throws: a failed delete is retried by the sweep on the next start.
       if (removed) void getOfflineDownloads().dropImages(removed.unusedImageUrls);
       router.replace('/');

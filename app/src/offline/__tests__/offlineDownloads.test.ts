@@ -76,3 +76,40 @@ describe('images claimed by a set added this session (WR-04)', () => {
     expect(h.downloads.claimed(`${ORIGIN}/img/x.jpg`)).toBe(false);
   });
 });
+
+describe('a removal that failed (WR-05)', () => {
+  it('queues the download again from the list the set had', async () => {
+    const h = harness();
+    h.downloads.resume('A-1', URLS, 2, true);
+    await h.downloads.cancel('A-1');
+
+    h.downloads.restore('A-1');
+
+    expect(h.enqueued).toEqual([
+      { setNum: 'A-1', urls: URLS },
+      { setNum: 'A-1', urls: URLS },
+    ]);
+    // Retry works again.
+    h.downloads.retry('A-1');
+    expect(h.enqueued).toHaveLength(3);
+  });
+
+  it('restarts with a start-up resume that arrived while the removal ran', async () => {
+    const h = harness();
+    await h.downloads.cancel('A-1');
+    h.downloads.resume('A-1', URLS, 2, true);
+    expect(h.enqueued).toEqual([]);
+
+    h.downloads.restore('A-1');
+
+    expect(h.enqueued).toEqual([{ setNum: 'A-1', urls: URLS }]);
+  });
+
+  it('starts nothing for a set that had no download, or was never cancelled', async () => {
+    const h = harness();
+    await h.downloads.cancel('A-1');
+    h.downloads.restore('A-1');
+    h.downloads.restore('B-2');
+    expect(h.enqueued).toEqual([]);
+  });
+});
