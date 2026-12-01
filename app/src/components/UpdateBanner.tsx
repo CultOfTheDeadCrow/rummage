@@ -4,6 +4,9 @@ import { applyUpdate } from '../offline/applyUpdate';
 import { updateState, useAppUpdate, type UpdateState } from '../offline/updateState';
 import { Banner } from './Banner';
 
+const SAVING = 'Saving your counts…';
+const FAILED = "Couldn't save your counts. Retry saving, then reload.";
+
 export interface UpdateBannerProps {
   /** Places the banner in its slot (a tab bar strip or the pile view). */
   style?: StyleProp<ViewStyle>;
@@ -19,10 +22,18 @@ export function UpdateBanner({
   state = updateState,
   onApply = () => void applyUpdate(),
 }: UpdateBannerProps) {
-  const { visible } = useAppUpdate(state);
+  const dismiss = { onDismiss: state.dismiss, dismissLabel: 'Dismiss update notice' };
+  const { visible, phase } = useAppUpdate(state);
   if (!visible) return null;
-  return (
-    <View style={style}>
+  // The words, not a colour, say ready, saving or failed (UI-SPEC Copywriting, update banner).
+  const banner =
+    phase === 'saving' ? (
+      // The drain is running: not tappable, and a second tap would do nothing anyway.
+      <Banner tone="info" icon="refresh" title={SAVING} disabled onPress={onApply} {...dismiss} />
+    ) : phase === 'save-failed' ? (
+      // Tappable again: another tap drains again and reloads once the failure list is empty.
+      <Banner tone="info" icon="refresh" title={FAILED} onPress={onApply} {...dismiss} />
+    ) : (
       <Banner
         tone="info"
         icon="refresh"
@@ -30,9 +41,8 @@ export function UpdateBanner({
         action="Reload"
         accessibilityLabel="A new version is ready. Reload."
         onPress={onApply}
-        onDismiss={state.dismiss}
-        dismissLabel="Dismiss update notice"
+        {...dismiss}
       />
-    </View>
-  );
+    );
+  return <View style={style}>{banner}</View>;
 }
