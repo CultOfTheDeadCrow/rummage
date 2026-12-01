@@ -11,6 +11,9 @@
 # Needs curl, sed, grep and awk, plus the container engine ($ENGINE, default docker)
 # for the canary log check. Follows the same helper pattern as the earlier storage spike.
 #
+# The web checks include /sw.js: 200, JavaScript, no-cache, with its update listener and image
+# route; --live adds the Traefik headers on it (the verify-staging job runs this with --live).
+#
 # --live also checks the Traefik headers and makes exactly one real /img/ request,
 # the only upstream touch to the Rebrickable CDN (D-11).
 
@@ -243,6 +246,16 @@ if [ -n "$WEB" ]; then
   expect_header "web icon" cache-control max-age=86400
   pass "web /icon-192.png: max-age=86400"
 
+  # The service worker (OFFL-02): served no-cache so a bad worker is replaced on the next open.
+  fetch "web sw" "$WEB" /sw.js
+  expect_status "web sw" 200
+  expect_header "web sw" content-type javascript
+  expect_header "web sw" cache-control no-cache
+  expect_not_html "web sw"
+  grep -q 'SKIP_WAITING' "$TMP/b" || fail "web sw" "sw.js has no SKIP_WAITING listener"
+  grep -q 'rummage-img-v1' "$TMP/b" || fail "web sw" "sw.js has no image cache route"
+  pass "web sw.js: 200 javascript, no-cache, update listener and image route present"
+
   if [ "$LIVE" = 0 ]; then
     fetch "web data guard" "$WEB" /data/v1/meta.json
     expect_status "web data guard" 404
@@ -271,6 +284,11 @@ if [ -n "$WEB" ]; then
     expect_status "live web 404" 404
     expect_edge "live web 404"
     pass "live web 404: COOP, COEP, noindex, nosniff"
+
+    fetch "live web sw" "$WEB" /sw.js
+    expect_status "live web sw" 200
+    expect_edge "live web sw"
+    pass "live web /sw.js: 200, COOP, COEP, noindex, nosniff"
 
     # The one real upstream request of the run (D-11).
     fetch "live img" "$WEB" /img/parts/elements/6593118.jpg
