@@ -1,7 +1,7 @@
 // Registers /sw.js (written by scripts/build-sw.mjs after every export) in production builds only.
 // A new worker waits until the user chooses to update (D-10): no skipWaiting in the worker, and the
 // only reload in this file follows activateWaitingWorker(), which only the update banner's tap calls.
-import { drainAll } from '../sorting/queueRegistry';
+import { drainAll, unfreezeWrites } from '../sorting/queueRegistry';
 import { updateState } from './updateState';
 
 let registration: Promise<void> | null = null;
@@ -11,6 +11,32 @@ let registration: Promise<void> | null = null;
 let reloadRequested = false;
 let reloading = false;
 
+/**
+ * How long the posted worker may take to hand over (WR-01). Past it, or when that worker turns
+ * redundant (a newer sw.js replaced it, its activation failed), the banner offers Reload again
+ * instead of saying "Saving your counts…" for the rest of the session.
+ */
+export const ACTIVATION_TIMEOUT_MS = 10_000;
+let giveUpTimer: ReturnType<typeof setTimeout> | null = null;
+// Counts activations, so a late timer or statechange of an earlier one cannot cancel a later one.
+let attempt = 0;
+
+function clearGiveUp(): void {
+  if (giveUpTimer !== null) clearTimeout(giveUpTimer);
+  giveUpTimer = null;
+}
+
+// The handover did not happen: forget the request, let taps through again and show the banner for
+// whatever worker waits now (none: the banner hides; a newer one: Reload is offered for it).
+function giveUp(reg: ServiceWorkerRegistration): void {
+  if (!reloadRequested || reloading) return;
+  reloadRequested = false;
+  clearGiveUp();
+  unfreezeWrites();
+  updateState.setWaiting(Boolean(reg.waiting) && navigator.serviceWorker.controller !== null);
+  updateState.setPhase('ready');
+}
+
 // The new worker has taken over. Count writes are frozen by now (applyUpdate), but a write handed to
 // storage just before the freeze, or a tracked write such as the current pile, may still be running:
 // an unload aborts an IndexedDB transaction that has not committed, so drain once more and only then
@@ -19,6 +45,7 @@ let reloading = false;
 function onControllerChange(): void {
   if (!reloadRequested || reloading) return;
   reloading = true;
+  clearGiveUp();
   void drainAll()
     .catch(() => false)
     .then(() => location.reload());
@@ -60,17 +87,29 @@ export function registerServiceWorker(): Promise<void> {
   return registration;
 }
 
-/** Posts SKIP_WAITING to the waiting worker; the controllerchange that follows reloads the page once. */
+/**
+ * Posts SKIP_WAITING to the waiting worker; the controllerchange that follows reloads the page once.
+ * Without that controllerchange in ACTIVATION_TIMEOUT_MS, or when the worker turns redundant, the
+ * request is dropped and the banner is back on "ready" (WR-01).
+ */
 export async function activateWaitingWorker(): Promise<boolean> {
   try {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
     const reg = await navigator.serviceWorker.getRegistration();
     const waiting = reg?.waiting;
-    if (!waiting) return false;
-    if (!reloadRequested) {
-      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
-    }
+    if (!reg || !waiting) return false;
+    // The same function is added once however often this runs (EventTarget ignores duplicates).
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
     reloadRequested = true;
+    const mine = ++attempt;
+    const abandon = () => {
+      if (mine === attempt) giveUp(reg);
+    };
+    clearGiveUp();
+    giveUpTimer = setTimeout(abandon, ACTIVATION_TIMEOUT_MS);
+    waiting.addEventListener('statechange', () => {
+      if (waiting.state === 'redundant') abandon();
+    });
     waiting.postMessage({ type: 'SKIP_WAITING' });
     return true;
   } catch (error) {
