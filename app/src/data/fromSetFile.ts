@@ -65,3 +65,35 @@ export function toPartRecords(file: SetFile): SetPartRecord[] {
     imgUrl: p.imgUrl,
   }));
 }
+
+/**
+ * The row a removed set keeps (D-08): deletedAt and updatedAt set, the progress fields cleared, and
+ * identity, addedAt and partsRequired kept so the Phase 6 merge can tell "removed" from "never seen".
+ */
+export function toTombstone(set: SetRecord, nowIso: string): SetRecord {
+  return {
+    ...set,
+    deletedAt: nowIso,
+    updatedAt: nowIso,
+    partsFound: 0,
+    currentPile: null,
+    piles: [],
+    onShoppingList: false,
+  };
+}
+
+/** The non-null image URLs of a set row and its part rows. */
+export function imageUrlsOf(
+  set: { imgUrl: string | null },
+  parts: readonly { imgUrl: string | null }[],
+): Set<string> {
+  const urls = new Set<string>();
+  if (set.imgUrl !== null) urls.add(set.imgUrl);
+  for (const p of parts) if (p.imgUrl !== null) urls.add(p.imgUrl);
+  return urls;
+}
+
+/** `removed` minus `used`, in plain code-unit order (not localeCompare), so every engine orders alike. */
+export function unusedUrls(removed: ReadonlySet<string>, used: ReadonlySet<string>): string[] {
+  return [...removed].filter((u) => !used.has(u)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}

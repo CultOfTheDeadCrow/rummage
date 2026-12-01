@@ -4,13 +4,17 @@ import ArrowRight from 'lucide-react-native/icons/arrow-right';
 import Check from 'lucide-react-native/icons/check';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Ellipsis from 'lucide-react-native/icons/ellipsis';
 import History from 'lucide-react-native/icons/history';
 import Minus from 'lucide-react-native/icons/minus';
 import Plus from 'lucide-react-native/icons/plus';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import Search from 'lucide-react-native/icons/search';
 import Settings from 'lucide-react-native/icons/settings';
+import Share from 'lucide-react-native/icons/share';
 import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import ToyBrick from 'lucide-react-native/icons/toy-brick';
+import Trash2 from 'lucide-react-native/icons/trash-2';
 import X from 'lucide-react-native/icons/x';
 
 import { useTheme } from '../theme/ThemeProvider';
@@ -29,6 +33,11 @@ const ICONS = {
   back: ChevronLeft,
   chevronRight: ChevronRight,
   search: Search,
+  // Phase 5 (UI-SPEC): install share step, the "…" menu, remove set, update/retry.
+  share: Share,
+  ellipsis: Ellipsis,
+  trash: Trash2,
+  refresh: RefreshCw,
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -1,5 +1,12 @@
 import { assertChange, nextCount, toEntryWithoutId } from '../changes';
-import { pileTotals, toPartRecords, toSetRecord } from '../fromSetFile';
+import {
+  imageUrlsOf,
+  pileTotals,
+  toPartRecords,
+  toSetRecord,
+  toTombstone,
+  unusedUrls,
+} from '../fromSetFile';
 import { HISTORY_LIMIT, type Repositories } from '../repositories';
 import type { Catalog, ChangeEntry, SetPartRecord, SetRecord, SyncState } from '../types';
 
@@ -49,7 +56,7 @@ export function createMemoryRepositories(): Repositories {
 
       async getSet(setNum) {
         const set = sets.get(setNum);
-        return set ? copySet(set) : null;
+        return set && set.deletedAt === null ? copySet(set) : null;
       },
 
       async setCurrentPile(setNum, familyId) {
@@ -86,6 +93,24 @@ export function createMemoryRepositories(): Repositories {
 
       async loadParts(setNum) {
         return (parts.get(setNum) ?? []).map((p) => ({ ...p }));
+      },
+
+      async removeSet(setNum, nowIso) {
+        const row = sets.get(setNum);
+        if (!row || row.deletedAt !== null) return null;
+
+        const removed = imageUrlsOf(row, parts.get(setNum) ?? []);
+        const used = new Set<string>();
+        for (const live of sets.values()) {
+          if (live.deletedAt !== null || live.setNum === setNum) continue;
+          for (const url of imageUrlsOf(live, parts.get(live.setNum) ?? [])) used.add(url);
+        }
+
+        sets.set(setNum, toTombstone(row, nowIso));
+        parts.delete(setNum);
+        changes.delete(setNum);
+        hideFound.delete(setNum);
+        return { setNum, unusedImageUrls: unusedUrls(removed, used) };
       },
     },
 

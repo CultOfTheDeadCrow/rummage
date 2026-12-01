@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from 'react';
 import { Pressable } from 'react-native';
 
 import { fontFamily } from '../theme/fonts';
@@ -10,10 +11,16 @@ export interface PrimaryButtonProps {
   icon?: IconName;
   onPress: () => void;
   disabled?: boolean;
-  /** `secondary` is outlined with no accent anywhere (UI-SPEC Component Inventory). */
-  variant?: 'primary' | 'secondary';
+  /**
+   * `secondary` is outlined with no accent anywhere (UI-SPEC Component Inventory). `destructive` is
+   * outlined in the danger colour with a danger label: the words always say what it does, the colour
+   * only accompanies them.
+   */
+  variant?: 'primary' | 'secondary' | 'destructive';
   /** Defaults to the label; give it when the visible label is a bare verb ("Undo"). */
   accessibilityLabel?: string;
+  /** The Pressable, so focus can be moved to the button (the confirm dialog opens on Cancel). */
+  buttonRef?: Ref<ComponentRef<typeof Pressable>>;
 }
 
 // The one accent-filled button (DESIGN.md): accent background, onAccent text, 44 px minimum height.
@@ -26,13 +33,22 @@ export function PrimaryButton({
   disabled = false,
   variant = 'primary',
   accessibilityLabel,
+  buttonRef,
 }: PrimaryButtonProps) {
   const { color, radius, space, size } = useTheme();
   const secondary = variant === 'secondary';
-  const textColor = disabled ? 'disabled' : secondary ? 'text' : 'onAccent';
+  const destructive = variant === 'destructive';
+  const textColor = disabled
+    ? 'disabled'
+    : destructive
+      ? 'danger'
+      : secondary
+        ? 'text'
+        : 'onAccent';
 
   return (
     <Pressable
+      ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
@@ -46,9 +62,15 @@ export function PrimaryButton({
         minHeight: size.touch,
         paddingHorizontal: space.xl,
         borderRadius: radius.control,
-        ...(secondary
-          ? { backgroundColor: 'transparent', borderWidth: 1, borderColor: color.borderStrong }
-          : { backgroundColor: disabled ? color.surfaceRaised : color.accent }),
+        ...(destructive
+          ? {
+              backgroundColor: 'transparent',
+              borderWidth: 1,
+              borderColor: disabled ? color.disabled : color.danger,
+            }
+          : secondary
+            ? { backgroundColor: 'transparent', borderWidth: 1, borderColor: color.borderStrong }
+            : { backgroundColor: disabled ? color.surfaceRaised : color.accent }),
         // Momentary press feedback, the one place opacity is allowed (UI-SPEC).
         opacity: pressed && !disabled ? 0.85 : 1,
       })}

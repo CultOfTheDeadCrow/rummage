@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ComponentRef, type Ref } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCount } from '../format';
@@ -8,6 +8,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { BackButton, HEADER_TOP } from './BackButton';
 import { Icon } from './Icon';
+import { OverflowMenu } from './OverflowMenu';
 import { ProgressRing } from './ProgressRing';
 
 export interface SortingHeaderProps {
@@ -19,6 +20,10 @@ export interface SortingHeaderProps {
   onHistory?: () => void;
   /** The history button, so focus can return to it when the sheet closes. */
   historyButtonRef?: Ref<ComponentRef<typeof Pressable>>;
+  /** Opens the remove-set confirmation; without it the header has no "More actions" menu (D-06). */
+  onRemove?: () => void;
+  /** The "More actions" trigger, so focus can return to it when the dialog closes. */
+  moreButtonRef?: Ref<ComponentRef<typeof Pressable>>;
 }
 
 /** "<setNum> · N parts still to find", singular and "All parts found" included (SORT-01). */
@@ -51,17 +56,21 @@ function OverallRing({ store }: { store: SortingStore }) {
 }
 
 // The sorting screen's header (SORT-01): a compact Back, the set name and the number with the parts
-// still to find, and the overall progress ring. The name stays on one line with an ellipsis; the sub
-// line may wrap to two; the ring and the controls never shrink.
+// still to find, a history button, the "More actions" menu and the overall progress ring. The name
+// stays on one line with an ellipsis (two below 360 px wide); the sub line may wrap to two; the ring
+// and the controls never shrink.
 export function SortingHeader({
   name,
   setNum,
   store,
   onHistory,
   historyButtonRef,
+  onRemove,
+  moreButtonRef,
 }: SortingHeaderProps) {
   const { space, size } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   return (
     <View
       style={{
@@ -77,7 +86,7 @@ export function SortingHeader({
         <BackButton compact />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <AppText variant="title" role="heading" aria-level={1} numberOfLines={1}>
+        <AppText variant="title" role="heading" aria-level={1} numberOfLines={width < 360 ? 2 : 1}>
           {name}
         </AppText>
         {store ? (
@@ -106,6 +115,23 @@ export function SortingHeader({
         >
           <Icon name="history" size={22} />
         </Pressable>
+      ) : null}
+      {onRemove ? (
+        <View style={{ flexShrink: 0 }}>
+          <OverflowMenu
+            label="More actions"
+            items={[
+              {
+                key: 'remove',
+                label: 'Remove set',
+                icon: 'trash',
+                danger: true,
+                onSelect: onRemove,
+              },
+            ]}
+            triggerRef={moreButtonRef}
+          />
+        </View>
       ) : null}
       {store ? (
         <View style={{ flexShrink: 0 }}>
