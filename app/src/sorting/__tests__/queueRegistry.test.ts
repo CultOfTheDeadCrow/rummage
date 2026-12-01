@@ -4,6 +4,7 @@ import {
   drainAll,
   freezeWrites,
   registerQueue,
+  retryAll,
   trackWrite,
   unfreezeWrites,
   writesFrozen,
@@ -248,5 +249,30 @@ describe('freezeWrites (CR-01)', () => {
     await queue.idle();
     expect(apply).toHaveBeenCalledTimes(1);
     store.dispose();
+  });
+});
+
+describe('retryAll (WR-02)', () => {
+  it('replays the failed writes of every registered queue, so the next drain succeeds', async () => {
+    const { queue, writes } = heldQueue();
+    const unregister = registerQueue(queue);
+    queue.enqueue('a', { kind: 'step', delta: 1 });
+    const failed = drainAll();
+    await flush();
+    writes[0].resolve(null);
+    await expect(failed).resolves.toBe(false);
+
+    const retried = retryAll();
+    await flush();
+    writes[1].resolve(STORED);
+    await retried;
+
+    expect(queue.failures()).toHaveLength(0);
+    await expect(drainAll()).resolves.toBe(true);
+    unregister();
+  });
+
+  it('resolves at once when no queue has a failed write', async () => {
+    await expect(retryAll()).resolves.toBeUndefined();
   });
 });

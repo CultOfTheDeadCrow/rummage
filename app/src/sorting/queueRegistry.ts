@@ -52,6 +52,15 @@ export function trackWrite(write: Promise<unknown>): void {
 }
 
 /**
+ * Replays the failed writes of every registered queue once (the update banner's "Retry saving, then
+ * reload", WR-02). Resolves when those replays have finished, stored or failed again.
+ */
+export async function retryAll(): Promise<void> {
+  const failing = [...counts.keys()].filter((q) => q.failures().length > 0);
+  await Promise.all(failing.map((q) => q.retry()));
+}
+
+/**
  * Resolves once every registered queue is idle and no tracked write is pending: true when no count
  * is waiting to be stored, false when a queue holds a failed write (the update must not reload).
  */

@@ -122,4 +122,34 @@ describe('applyUpdate', () => {
     expect(state.getSnapshot().phase).toBe('ready');
     warn.mockRestore();
   });
+
+  it('a tap on the save-failed banner replays the failed writes before it drains (WR-02)', async () => {
+    const order: string[] = [];
+    const retry = jest.fn(async () => {
+      order.push('retry');
+    });
+    const drain = jest.fn(async () => {
+      order.push('drain');
+      return true;
+    });
+    const state = waitingState();
+    state.setPhase('save-failed');
+
+    await applyUpdate({ drain, retry, activate: async () => true, state });
+
+    expect(order).toEqual(['retry', 'drain', 'drain']);
+  });
+
+  it('a tap on the ready banner retries nothing (WR-02)', async () => {
+    const retry = jest.fn(async () => undefined);
+
+    await applyUpdate({
+      drain: async () => true,
+      retry,
+      activate: async () => true,
+      state: waitingState(),
+    });
+
+    expect(retry).not.toHaveBeenCalled();
+  });
 });
