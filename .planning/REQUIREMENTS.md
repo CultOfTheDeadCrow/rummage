@@ -32,8 +32,8 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 - [x] **SETS-01**: User sees their sets with name, set number, part count and a progress ring with percentage found
 - [ ] **SETS-02**: Each set card shows its state: pile in progress with parts left in it, number of parts on the shopping list, or "Ready to build"
 - [x] **SETS-03**: User can search all sets by number or name and add one
-- [ ] **SETS-04**: Adding a set downloads its data and all part images with visible progress; afterwards the set works fully offline
-- [ ] **SETS-05**: User can remove a set; cached images no other set uses are deleted
+- [x] **SETS-04**: Adding a set downloads its data and all part images with visible progress; afterwards the set works fully offline
+- [x] **SETS-05**: User can remove a set; cached images no other set uses are deleted
 
 ### Sorting [Spec Part 2: Screens 2, Responsive grid]
 
@@ -146,8 +146,8 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | SETS-01 | Phase 2 | Complete |
 | SETS-02 | Phase 3 | Partial (shopping-list state completes in Phase 7) |
 | SETS-03 | Phase 2 | Complete |
-| SETS-04 | Phase 5 | Pending |
-| SETS-05 | Phase 5 | Pending |
+| SETS-04 | Phase 5 | Complete |
+| SETS-05 | Phase 5 | Complete |
 | SORT-01 | Phase 3 | Complete |
 | SORT-02 | Phase 3 | Complete |
 | SORT-03 | Phase 3 | Complete |
