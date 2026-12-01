@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import type { SetRecord } from '../data/types';
 import { formatCount, percentFound } from '../format';
+import { useOfflineStatus } from '../offline/offlineStore';
 import type { CatalogLookup } from '../sorting/catalogLookup';
 import { cardState, type CardState } from '../sorting/piles';
 import { swatchColor, swatchEdgeColor } from '../theme/swatch';
@@ -9,6 +10,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
 import { ProgressRing } from './ProgressRing';
+import { missingText, SetOfflineRetry, SetOfflineStatus } from './SetOfflineStatus';
 
 export interface SetCardProps {
   set: SetRecord;
@@ -38,90 +40,105 @@ export function SetCard({ set, onPress, lookup = null }: SetCardProps) {
   const percent = percentFound(set.partsFound, set.partsRequired);
   const state = cardState(set, lookup);
   const text = stateText(state);
+  const offlineStatus = useOfflineStatus(set.setNum);
+  const offlineText =
+    offlineStatus?.kind === 'downloading'
+      ? ', saving for offline'
+      : offlineStatus?.kind === 'waiting'
+        ? ', waiting to save for offline'
+        : offlineStatus?.kind === 'missing'
+          ? `, ${missingText(offlineStatus.missing)}`
+          : '';
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${set.name}, ${set.setNum}, ${percent} percent found${text ? `, ${text}` : ''}`}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.xl,
-        minHeight: size.touch,
-        padding: space.xxl,
-        borderRadius: radius.card,
-        backgroundColor: pressed ? color.surfaceRaised : color.surface,
-      })}
-    >
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <AppText variant="cardTitle" numberOfLines={2}>
-          {set.name}
-        </AppText>
-        <AppText
-          variant="meta"
-          color="textMuted"
-          numberOfLines={1}
-          style={{ marginTop: space.tight }}
-        >
-          {`${set.setNum} · ${formatCount(set.partsRequired)} parts`}
-        </AppText>
-        {state.kind === 'not-started' ? (
-          <AppText variant="meta" color="textMuted" style={{ marginTop: space.xs }}>
-            Not started
+    // The surface holds the card's button and, below it, Retry as its sibling: never inside the
+    // button, so a Retry tap cannot open the set.
+    <View style={{ borderRadius: radius.card, overflow: 'hidden', backgroundColor: color.surface }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${set.name}, ${set.setNum}, ${percent} percent found${text ? `, ${text}` : ''}${offlineText}`}
+        onPress={onPress}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.xl,
+          minHeight: size.touch,
+          padding: space.xxl,
+          borderRadius: radius.card,
+          backgroundColor: pressed ? color.surfaceRaised : color.surface,
+        })}
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <AppText variant="cardTitle" numberOfLines={2}>
+            {set.name}
           </AppText>
-        ) : null}
-        {state.kind === 'sorting' ? (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: space.xs,
-              marginTop: space.xs,
-            }}
+          <AppText
+            variant="meta"
+            color="textMuted"
+            numberOfLines={1}
+            style={{ marginTop: space.tight }}
           >
-            {state.swatches.map((swatch) => (
-              <View
-                key={swatch.familyId}
-                testID="card-swatch"
-                aria-hidden
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                style={{
-                  width: 12,
-                  height: 12,
-                  borderRadius: radius.pill,
-                  flexShrink: 0,
-                  backgroundColor: swatchColor(swatch.swatchHex),
-                  borderWidth: 1,
-                  borderColor: swatchEdgeColor(swatch.familyId),
-                }}
-              />
-            ))}
-            <AppText variant="meta" color="textSoft" numberOfLines={2} style={{ flexShrink: 1 }}>
-              {text}
+            {`${set.setNum} · ${formatCount(set.partsRequired)} parts`}
+          </AppText>
+          {state.kind === 'not-started' ? (
+            <AppText variant="meta" color="textMuted" style={{ marginTop: space.xs }}>
+              Not started
             </AppText>
-          </View>
-        ) : null}
-        {state.kind === 'ready' ? (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: space.tight,
-              marginTop: space.xs,
-            }}
-          >
-            <View testID="ready-check">
-              <Icon name="check" size={16} color="success" />
+          ) : null}
+          {state.kind === 'sorting' ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.xs,
+                marginTop: space.xs,
+              }}
+            >
+              {state.swatches.map((swatch) => (
+                <View
+                  key={swatch.familyId}
+                  testID="card-swatch"
+                  aria-hidden
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: radius.pill,
+                    flexShrink: 0,
+                    backgroundColor: swatchColor(swatch.swatchHex),
+                    borderWidth: 1,
+                    borderColor: swatchEdgeColor(swatch.familyId),
+                  }}
+                />
+              ))}
+              <AppText variant="meta" color="textSoft" numberOfLines={2} style={{ flexShrink: 1 }}>
+                {text}
+              </AppText>
             </View>
-            <AppText variant="meta" color="success">
-              Ready to build
-            </AppText>
-          </View>
-        ) : null}
-      </View>
-      <ProgressRing found={set.partsFound} required={set.partsRequired} size={64} />
-    </Pressable>
+          ) : null}
+          {state.kind === 'ready' ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.tight,
+                marginTop: space.xs,
+              }}
+            >
+              <View testID="ready-check">
+                <Icon name="check" size={16} color="success" />
+              </View>
+              <AppText variant="meta" color="success">
+                Ready to build
+              </AppText>
+            </View>
+          ) : null}
+          <SetOfflineStatus setNum={set.setNum} />
+        </View>
+        <ProgressRing found={set.partsFound} required={set.partsRequired} size={64} />
+      </Pressable>
+      <SetOfflineRetry setNum={set.setNum} setName={set.name} />
+    </View>
   );
 }
