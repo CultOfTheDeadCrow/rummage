@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   useCallback,
   useEffect,
@@ -11,13 +11,15 @@ import {
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { SetRecord } from '../../data/types';
 import { isValidSetNum } from '../../catalog/setNum';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import { AppText } from '../../components/AppText';
 import { BackButton, HEADER_TOP } from '../../components/BackButton';
 import { Banner } from '../../components/Banner';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FooterBar } from '../../components/FooterBar';
-import { focusNode } from '../../components/focusNode';
+import { focusNode, focusNodeWhenReady } from '../../components/focusNode';
 import { PileDoneBanner, PileHeader } from '../../components/PileHeader';
 import { PileRail } from '../../components/PileRail';
 import { RecentChangesSheet } from '../../components/RecentChangesSheet';
@@ -30,6 +32,7 @@ import {
   gridSidePadding,
   type PileItem,
 } from '../../sorting/flatten';
+import { formatCount } from '../../format';
 import { initialPile, railOrder } from '../../sorting/piles';
 import { partKey } from '../../sorting/store';
 import { useReducedMotion } from '../../sorting/useReducedMotion';
@@ -71,6 +74,67 @@ function SaveFailureBanner({
   );
 }
 
+const REMOVE_FAILED = "Couldn't remove this set. Nothing was changed. Try again.";
+
+// Remove set (SETS-05, D-06 to D-08): the "More actions" menu opens a confirm dialog that names the
+// set and the counts that will be lost; confirming tombstones the set and returns to the Sets tab.
+// Used by the ready screen and by the no-parts screen, so a set can always be removed once loaded.
+// Plan 05-06 adds the image-cache cleanup and the download cancel to `confirm`.
+function useRemoveSet(setNum: string, name: string) {
+  const { sets } = useRepositories();
+  const router = useRouter();
+  const moreButton = useRef<ComponentRef<typeof Pressable>>(null);
+  // The counts at the moment the dialog opened; null while it is closed.
+  const [counts, setCounts] = useState<{ found: number; required: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const open = useCallback((found: number, required: number) => {
+    setError(null);
+    setCounts({ found, required });
+  }, []);
+
+  const cancel = useCallback(() => {
+    setCounts(null);
+    setError(null);
+    // Retried until the dialog's fade-out has ended and its focus trap has let go.
+    focusNodeWhenReady(() => moreButton.current, 20);
+  }, []);
+
+  const confirm = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await sets.removeSet(setNum, new Date().toISOString());
+      router.replace('/');
+    } catch (e) {
+      console.warn('Could not remove the set:', e);
+      setError(REMOVE_FAILED);
+      setBusy(false);
+    }
+  }, [sets, setNum, router]);
+
+  const body =
+    counts !== null && counts.found > 0
+      ? `Your found counts (${formatCount(counts.found)} of ${formatCount(counts.required)}) will be deleted from this device. This can't be undone.`
+      : "This set will be removed from this device. This can't be undone.";
+
+  const dialog = (
+    <ConfirmDialog
+      visible={counts !== null}
+      title={`Remove ${setNum} ${name}?`}
+      body={body}
+      confirmLabel="Remove set"
+      busyLabel="Removing…"
+      busy={busy}
+      error={error}
+      onCancel={cancel}
+      onConfirm={() => void confirm()}
+    />
+  );
+  return { open, moreButton, dialog };
+}
+
 type ReadySet = Extract<SortingSetState, { status: 'ready' }>;
 
 // The part of the screen that exists once the set is loaded: the rail, the pile view and the footer.
@@ -84,6 +148,7 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
   const { sets } = useRepositories();
   const { set, parts, store, lookup } = ready;
   const setNum = set.setNum;
+  const remove = useRemoveSet(setNum, set.name);
 
   const [nav, setNav] = useState(() => ({
     pile: initialPile(set.piles, set.currentPile, lookup.familyOrder),
@@ -247,6 +312,11 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
         store={store}
         onHistory={() => setHistoryOpen(true)}
         historyButtonRef={historyButton}
+        onRemove={() => {
+          const { found, required } = store.setTotals();
+          remove.open(found, required);
+        }}
+        moreButtonRef={remove.moreButton}
       />
 
       {/* One tree for both layouts, so a rotation moves the rail without remounting the grid. */}
@@ -277,6 +347,31 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
         actions={ready.actions}
         queue={ready.queue}
       />
+      {remove.dialog}
+    </View>
+  );
+}
+
+// The set has no parts to sort: the header without a ring, the message, and the same Remove set flow.
+function EmptySet({ set, headerPaddingX }: { set: SetRecord; headerPaddingX: number }) {
+  const { color, space } = useTheme();
+  const remove = useRemoveSet(set.setNum, set.name);
+  return (
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
+      <SortingHeader
+        name={set.name}
+        setNum={set.setNum}
+        onRemove={() => remove.open(set.partsFound, set.partsRequired)}
+        moreButtonRef={remove.moreButton}
+      />
+      <AppText
+        variant="body"
+        color="textMuted"
+        style={{ marginTop: space.xxl, marginHorizontal: headerPaddingX }}
+      >
+        This set has no parts to sort.
+      </AppText>
+      {remove.dialog}
     </View>
   );
 }
@@ -295,22 +390,20 @@ export default function SetScreen() {
 
   const headerPaddingX = Math.max(space.screenX, insets.left, insets.right);
 
+  if (state.status === 'empty') return <EmptySet set={state.set} headerPaddingX={headerPaddingX} />;
+
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
-      {state.status === 'empty' ? (
-        <SortingHeader name={state.set.name} setNum={state.set.setNum} />
-      ) : (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            paddingHorizontal: headerPaddingX,
-            paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
-          }}
-        >
-          <BackButton />
-        </View>
-      )}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: headerPaddingX,
+          paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
+        }}
+      >
+        <BackButton />
+      </View>
 
       {state.status === 'missing' ? (
         <AppText
@@ -329,16 +422,6 @@ export default function SetScreen() {
           style={{ marginTop: space.xxl, marginHorizontal: headerPaddingX }}
         >
           {"Couldn't read this set. Your data is not deleted. Go back and open it again."}
-        </AppText>
-      ) : null}
-
-      {state.status === 'empty' ? (
-        <AppText
-          variant="body"
-          color="textMuted"
-          style={{ marginTop: space.xxl, marginHorizontal: headerPaddingX }}
-        >
-          This set has no parts to sort.
         </AppText>
       ) : null}
     </View>

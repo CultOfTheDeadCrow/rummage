@@ -12,20 +12,28 @@ import type {
 /** How many history entries are kept per set (D-05). */
 export const HISTORY_LIMIT = 10;
 
+/** What removeSet reports: the removed set and the cached images no other live set still uses (D-09). */
+export interface RemovedSet {
+  setNum: string;
+  /** Distinct part and set image URLs of the removed set that no live set uses, in plain code-unit order. */
+  unusedImageUrls: string[];
+}
+
 // The only way screens and catalog code reach storage (APP-02). Engines implement these in plainly
 // named files; createRepositories is the single platform-split file. Later phases add methods
-// (remove, current pile, shopping-list switch, refresh) when they need them.
+// (shopping-list switch, refresh) when they need them.
 
 export interface SetsRepository {
   /** Sets with deletedAt null, ordered by addedAt descending, then setNum ascending. */
   listSets(): Promise<SetRecord[]>;
 
-  /** One set, or null when it is not stored. */
+  /** One set, or null when it is not stored or has been removed (a tombstone is invisible). */
   getSet(setNum: string): Promise<SetRecord | null>;
 
   /**
    * Stores the set row and every part row in one write, so a failure leaves neither behind.
-   * A set that is already stored is left unchanged and gives 'already-present'.
+   * A set that is already stored is left unchanged and gives 'already-present'. A removed set (a
+   * tombstone row) is stored again from scratch: 'added', 0 found, a new addedAt (D-08).
    */
   addSet(file: SetFile, nowIso: string): Promise<'added' | 'already-present'>;
 
@@ -38,6 +46,15 @@ export interface SetsRepository {
    * is not progress. An unknown set changes nothing and resolves.
    */
   setCurrentPile(setNum: string, familyId: string | null): Promise<void>;
+
+  /**
+   * Removes a set (D-06 to D-09). One write tombstones the row (deletedAt = updatedAt = nowIso,
+   * partsFound 0, currentPile null, piles [], onShoppingList false; setNum, name, year, imgUrl,
+   * dataVersion, addedAt and partsRequired are kept for sync) and deletes the set's part rows, its
+   * history entries and its Hide found flag. Returns the set's image URLs that no other live set
+   * uses (D-09), or null for an unknown or already removed set, which changes nothing.
+   */
+  removeSet(setNum: string, nowIso: string): Promise<RemovedSet | null>;
 }
 
 export interface ProgressRepository {

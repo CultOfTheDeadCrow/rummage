@@ -262,3 +262,39 @@ it('runs every contract case the page runs', () => {
   expect(subsetCases.length).toBeGreaterThanOrEqual(7);
   expect(fullCases.length).toBeGreaterThanOrEqual(5);
 });
+
+describe('dexie removeSet tombstone (D-08)', () => {
+  it('keeps the set row as a tombstone and deletes the parts, history and hide flag rows', async () => {
+    const engine = await make();
+    try {
+      const T1 = '2026-11-28T10:00:00.000Z';
+      const T2 = '2026-11-28T10:05:00.000Z';
+      await engine.sets.addSet(FILE, T1);
+      await engine.progress.applyChange('REOPEN-1', '3001', 1, { kind: 'step', delta: 1 }, T1);
+      await engine.sets.setCurrentPile('REOPEN-1', 'blues');
+      await engine.ui.setHideFound('REOPEN-1', true);
+
+      await engine.sets.removeSet('REOPEN-1', T2);
+
+      const row = await engine.db.sets.get('REOPEN-1');
+      expect(row).toMatchObject({
+        setNum: 'REOPEN-1',
+        name: 'Reopen',
+        year: 2020,
+        addedAt: T1,
+        deletedAt: T2,
+        updatedAt: T2,
+        partsRequired: 4,
+        partsFound: 0,
+        currentPile: null,
+        piles: [],
+        onShoppingList: false,
+      });
+      expect(await engine.db.set_parts.where('setNum').equals('REOPEN-1').count()).toBe(0);
+      expect(await engine.db.change_log.where('setNum').equals('REOPEN-1').count()).toBe(0);
+      expect(await engine.db.ui_state.get('REOPEN-1')).toBeUndefined();
+    } finally {
+      await engine.destroy();
+    }
+  });
+});

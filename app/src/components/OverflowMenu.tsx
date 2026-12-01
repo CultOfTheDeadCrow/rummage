@@ -1,0 +1,173 @@
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ComponentRef,
+  type Ref,
+} from 'react';
+import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+
+import { fontFamily } from '../theme/fonts';
+import { offline } from '../theme/tokens';
+import { useTheme } from '../theme/ThemeProvider';
+import { AppText } from './AppText';
+import { focusNode, focusNodeWhenReady } from './focusNode';
+import { Icon, type IconName } from './Icon';
+
+export interface OverflowMenuItem {
+  key: string;
+  label: string;
+  icon: IconName;
+  /** Draws the icon and label in the danger colour; the words still say what it does. */
+  danger?: boolean;
+  onSelect: () => void;
+}
+
+export interface OverflowMenuProps {
+  /** The trigger's accessible name ("More actions"). */
+  label: string;
+  items: OverflowMenuItem[];
+  /** The trigger, so focus can return to it when the menu or a dialog it opened closes. */
+  triggerRef?: Ref<ComponentRef<typeof Pressable>>;
+}
+
+interface Anchor {
+  /** Distance from the window's right edge to the trigger's right edge. */
+  right: number;
+  /** Distance from the window's top to the bottom of the trigger. */
+  bottom: number;
+}
+
+// The "…" menu (D-06): a 44 px trigger and a popover under it, right edges aligned. The popover is
+// a transparent Modal with a full-screen transparent Pressable behind it, so an outside tap, the
+// Escape key and the back gesture (onRequestClose) all close it without choosing anything.
+export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
+  const { color, radius, space, size } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const trigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const [open, setOpen] = useState(false);
+  // Where the trigger is, once the platform has measured it; the panel stays invisible until then.
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+
+  // Focus moves to the first item on open: the Modal handles Escape only for focus inside it, and a
+  // menu opens on its first item.
+  const firstItem = useRef<ComponentRef<typeof Pressable>>(null);
+  useEffect(() => {
+    if (!open) return;
+    return focusNodeWhenReady(() => firstItem.current);
+  }, [open]);
+
+  // The same node is handed to the caller, who returns focus to it after a dialog closes.
+  useImperativeHandle(triggerRef, () => trigger.current as ComponentRef<typeof Pressable>, []);
+
+  const openMenu = () => {
+    setAnchor(null);
+    setOpen(true);
+    const node = trigger.current as unknown as {
+      measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+    } | null;
+    node?.measureInWindow?.((x, y, w, h) => {
+      setAnchor({ right: Math.max(0, windowWidth - (x + w)), bottom: y + h });
+    });
+  };
+
+  // Closing without a choice returns focus to the trigger, after the Modal has unmounted so the
+  // browser does not hand focus back to the page body.
+  const close = () => {
+    setOpen(false);
+    setTimeout(() => focusNode(trigger.current), 0);
+  };
+
+  return (
+    <>
+      <Pressable
+        ref={trigger}
+        role="button"
+        accessibilityRole="button"
+        aria-label={label}
+        accessibilityLabel={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        accessibilityState={{ expanded: open }}
+        onPress={openMenu}
+        style={{
+          width: size.touch,
+          height: size.touch,
+          flexShrink: 0,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Icon name="ellipsis" size={22} />
+      </Pressable>
+
+      <Modal transparent animationType="none" visible={open} onRequestClose={close}>
+        {open ? (
+          <View style={{ flex: 1 }}>
+            <Pressable
+              testID="overflow-menu-scrim"
+              accessible={false}
+              focusable={false}
+              importantForAccessibility="no"
+              onPress={close}
+              style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+            />
+            <View
+              testID="overflow-menu"
+              role="menu"
+              accessibilityRole="menu"
+              style={{
+                position: 'absolute',
+                top: (anchor?.bottom ?? 0) + space.xs,
+                right: anchor?.right ?? space.screenX,
+                opacity: anchor ? 1 : 0,
+                minWidth: offline.menuMinWidth,
+                maxWidth: windowWidth - 2 * space.screenX,
+                backgroundColor: color.surfaceRaised,
+                borderWidth: 1,
+                borderColor: color.borderStrong,
+                borderRadius: radius.control,
+                overflow: 'hidden',
+              }}
+            >
+              {items.map((item, index) => {
+                const textColor = item.danger ? 'danger' : 'text';
+                return (
+                  <Pressable
+                    key={item.key}
+                    ref={index === 0 ? firstItem : undefined}
+                    role="menuitem"
+                    accessibilityRole="menuitem"
+                    accessibilityLabel={item.label}
+                    onPress={() => {
+                      setOpen(false);
+                      item.onSelect();
+                    }}
+                    style={({ pressed }) => ({
+                      height: size.buttonMedium,
+                      paddingHorizontal: space.xxl,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: space.xs,
+                      backgroundColor: pressed ? color.border : 'transparent',
+                    })}
+                  >
+                    <Icon name={item.icon} size={18} color={textColor} />
+                    <AppText
+                      variant="body"
+                      color={textColor}
+                      style={{ fontFamily: fontFamily('body', 600) }}
+                    >
+                      {item.label}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+      </Modal>
+    </>
+  );
+}

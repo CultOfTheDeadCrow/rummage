@@ -1,7 +1,14 @@
 import { Dexie, type EntityTable, type Table } from 'dexie';
 
 import { assertChange, nextCount, toEntryWithoutId } from '../../changes';
-import { pileTotals, toPartRecords, toSetRecord } from '../../fromSetFile';
+import {
+  imageUrlsOf,
+  pileTotals,
+  toPartRecords,
+  toSetRecord,
+  toTombstone,
+  unusedUrls,
+} from '../../fromSetFile';
 import { HISTORY_LIMIT, type Repositories } from '../../repositories';
 import type {
   Catalog,
@@ -111,14 +118,26 @@ export function createDexieEngine(name: string): DexieEngine {
           return rows.sort(bySetListOrder);
         }),
 
-      getSet: (setNum) => guarded(async () => (await db.sets.get(setNum)) ?? null),
+      // A removed set (tombstone row) is invisible to the app (D-08).
+      getSet: (setNum) =>
+        guarded(async () => {
+          const row = await db.sets.get(setNum);
+          return row && row.deletedAt === null ? row : null;
+        }),
 
       addSet: (file: SetFile, nowIso: string) =>
         guarded(() =>
           db.transaction('rw', db.sets, db.set_parts, async () => {
-            if (await db.sets.get(file.setNum)) return 'already-present' as const;
+            const existing = await db.sets.get(file.setNum);
+            if (existing && existing.deletedAt === null) return 'already-present' as const;
             // Any failure aborts the whole transaction, so no set row is left without its parts.
-            await db.sets.add(toSetRecord(file, nowIso));
+            if (existing) {
+              // A removed set is stored again from scratch: the tombstone is replaced (D-08).
+              await db.set_parts.where('setNum').equals(file.setNum).delete();
+              await db.sets.put(toSetRecord(file, nowIso));
+            } else {
+              await db.sets.add(toSetRecord(file, nowIso));
+            }
             await db.set_parts.bulkAdd(toPartRecords(file));
             return 'added' as const;
           }),
@@ -130,6 +149,36 @@ export function createDexieEngine(name: string): DexieEngine {
         guarded(async () => {
           await db.sets.update(setNum, { currentPile: familyId });
         }),
+
+      // One transaction: the tombstone, the part rows, the history and the Hide found flag go
+      // together or not at all (D-08). The set's part rows are read before they are deleted, and the
+      // other live sets' images are read in the same transaction, so the reference check (D-09)
+      // sees one consistent state.
+      removeSet: (setNum, nowIso) =>
+        guarded(() =>
+          db.transaction('rw', db.sets, db.set_parts, db.change_log, db.ui_state, async () => {
+            const row = await db.sets.get(setNum);
+            if (!row || row.deletedAt !== null) return null;
+
+            const ownParts = await db.set_parts.where('setNum').equals(setNum).toArray();
+            const removed = imageUrlsOf(row, ownParts);
+
+            const used = new Set<string>();
+            const liveSets = await db.sets
+              .filter((s) => s.deletedAt === null && s.setNum !== setNum)
+              .toArray();
+            for (const live of liveSets) {
+              const liveParts = await db.set_parts.where('setNum').equals(live.setNum).toArray();
+              for (const url of imageUrlsOf(live, liveParts)) used.add(url);
+            }
+
+            await db.set_parts.where('setNum').equals(setNum).delete();
+            await db.change_log.where('setNum').equals(setNum).delete();
+            await db.ui_state.delete(setNum);
+            await db.sets.put(toTombstone(row, nowIso));
+            return { setNum, unusedImageUrls: unusedUrls(removed, used) };
+          }),
+        ),
 
       // Key order is partNum, then colorId (plain code-unit comparison, like SQLite BINARY).
       loadParts: (setNum) =>

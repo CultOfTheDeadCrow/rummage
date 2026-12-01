@@ -107,6 +107,16 @@ export const sorting = {
   headingRowEstimate: 36,
 } as const;
 
+// Phase 5 offline and remove-set constants (UI-SPEC "Spacing Scale"): the offline bar's height, the
+// "…" menu and confirm dialog widths, and the download progress throttle. Not part of `space` or
+// `size`, which must equal DESIGN.md value for value.
+export const offline = {
+  barHeight: 4,
+  menuMinWidth: 220,
+  dialogMaxWidth: 400,
+  progressThrottleMs: 250,
+} as const;
+
 // Swatch circle edges (UI-SPEC Color): without them the near-black and transparent swatches vanish
 // on the dark background.
 export const swatchEdge = {
