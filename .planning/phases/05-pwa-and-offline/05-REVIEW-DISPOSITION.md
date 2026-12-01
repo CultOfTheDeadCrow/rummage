@@ -5,31 +5,31 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Taps made after the drain and before the reload are lost"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The update banner can stay in \"Saving your counts…\" forever"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "In the save-failed state, tapping the update banner never retries the failed writes"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The start-up bootstrap can re-download the images of a set removed while it runs"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The bootstrap sweep can delete images that a set re-added during the bootstrap relies on"
   - id: WR-05
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "A failed removal leaves the set's image download stopped, with no status and no Retry"
   - id: WR-06
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "On a stalled connection, the Add screen never falls back to the cached search index"
   - id: IN-01
     severity: info
@@ -67,9 +67,9 @@ findings:
     severity: info
     disposition: open
     title: "An update activated from another tab leaves this tab on the old bundle with a stale banner"
-open: 16
+open: 9
 total: 16
-recorded: 2026-12-01T13:04:58.981Z
+recorded: 2026-12-01T13:31:12.012382Z
 ---
 
 # Phase 05: Code Review Disposition
@@ -78,13 +78,13 @@ Every finding in 05-REVIEW.md starts as `open`. Change a row to `fixed`, `deferr
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
-| WR-06 | warning | open | - |
+| CR-01 | critical | fixed | fix(05) dc945a8 (requires device verification) |
+| WR-01 | warning | fixed | fix(05) b3ed690 (requires device verification) |
+| WR-02 | warning | fixed | fix(05) 82d7be0 |
+| WR-03 | warning | fixed | fix(05) 61c9707 |
+| WR-04 | warning | fixed | fix(05) 4eac562 |
+| WR-05 | warning | fixed | fix(05) 4ae4895 |
+| WR-06 | warning | fixed | fix(05) b1e6fea |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
