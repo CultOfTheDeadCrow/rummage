@@ -45,12 +45,28 @@ interface Job {
   urls: string[];
   controller: AbortController;
   cancelled: boolean;
+  /** Set when a failure makes every further request pointless (storage full, offline). */
+  stopped: boolean;
+  problem: 'offline' | 'storage-full' | null;
   /** Resolves when the run has ended (or at once for a job that never started). */
   finished: Promise<void>;
   finish: () => void;
 }
 
-type Outcome = 'stored' | 'no-image' | 'failed' | 'aborted';
+type Outcome = 'stored' | 'no-image' | 'failed' | 'aborted' | 'stopped';
+
+/** Spaces out request starts and holds the pool after a 429; one per run. */
+interface Pacer {
+  start(): Promise<void>;
+  pause(): void;
+}
+
+// A put that fails because the device is out of room: retrying cannot help (CONTEXT discretion).
+function isQuotaError(e: unknown): boolean {
+  return (
+    typeof e === 'object' && e !== null && (e as { name?: unknown }).name === 'QuotaExceededError'
+  );
+}
 
 export function createImageDownloader(deps: ImageDownloaderDeps): ImageDownloader {
   const queue: Job[] = [];
@@ -65,28 +81,80 @@ export function createImageDownloader(deps: ImageDownloaderDeps): ImageDownloade
     }
   }
 
-  // One image: the fetch, and the store of a status-200 response only (T-05-05).
-  async function download(job: Job, url: string, start: () => Promise<void>): Promise<Outcome> {
+  function createPacer(signal: AbortSignal): Pacer {
+    let lastStart = Number.NEGATIVE_INFINITY;
+    let pausedUntil = Number.NEGATIVE_INFINITY;
+    // Starts are serialised through one chain, so the gap holds across all workers.
+    let gate: Promise<void> = Promise.resolve();
+    return {
+      start() {
+        const turn = gate.then(async () => {
+          for (;;) {
+            if (signal.aborted) return;
+            const wait = Math.max(
+              lastStart + DOWNLOAD_START_GAP_MS - deps.now(),
+              pausedUntil - deps.now(),
+            );
+            if (wait <= 0) break;
+            await deps.sleep(wait, signal);
+          }
+          lastStart = deps.now();
+        });
+        gate = turn;
+        return turn;
+      },
+      pause() {
+        pausedUntil = Math.max(pausedUntil, deps.now() + RATE_LIMIT_PAUSE_MS);
+      },
+    };
+  }
+
+  // One image, up to DOWNLOAD_ATTEMPTS tries. Only a status-200 response is stored (T-05-05); a 404
+  // is "no image" (D-02); a 429 holds the whole pool; everything else is retried with a backoff.
+  async function download(job: Job, url: string, pacer: Pacer): Promise<Outcome> {
     const { signal } = job.controller;
-    await start();
-    if (signal.aborted) return 'aborted';
-    let response: Response;
-    try {
-      response = await deps.fetch(url, signal);
-    } catch (e) {
+    for (let attempt = 1; ; attempt += 1) {
+      await pacer.start();
       if (signal.aborted) return 'aborted';
-      console.warn(`Could not fetch ${url}:`, e);
-      return 'failed';
-    }
-    if (signal.aborted) return 'aborted';
-    if (response.status === 404) return 'no-image';
-    if (response.status !== 200) return 'failed';
-    try {
-      await deps.store.put(url, response);
-      return 'stored';
-    } catch (e) {
-      console.warn(`Could not store ${url}:`, e);
-      return 'failed';
+      if (job.stopped) return 'stopped';
+
+      let status: number | null = null;
+      let response: Response | null = null;
+      try {
+        response = await deps.fetch(url, signal);
+        status = response.status;
+      } catch (e) {
+        if (signal.aborted) return 'aborted';
+        console.warn(`Could not fetch ${url}:`, e);
+      }
+      if (signal.aborted) return 'aborted';
+
+      if (response && status === 200) {
+        try {
+          await deps.store.put(url, response);
+          return 'stored';
+        } catch (e) {
+          if (isQuotaError(e)) {
+            job.stopped = true;
+            job.problem = 'storage-full';
+            return 'stopped';
+          }
+          console.warn(`Could not store ${url}:`, e);
+          return 'failed';
+        }
+      }
+      if (status === 404) return 'no-image';
+      if (status === 429) pacer.pause();
+
+      // Offline, every other request would fail the same way: end the run now and say why.
+      if (!deps.online()) {
+        job.stopped = true;
+        job.problem ??= 'offline';
+        return 'failed';
+      }
+      if (attempt >= DOWNLOAD_ATTEMPTS) return 'failed';
+      // A 429 already waits out the pool pause at the next start.
+      if (status !== 429) await deps.sleep(RETRY_BACKOFF_MS[attempt - 1], signal);
     }
   }
 
@@ -94,7 +162,6 @@ export function createImageDownloader(deps: ImageDownloaderDeps): ImageDownloade
     const { signal } = job.controller;
     const total = job.urls.length;
     let done = 0;
-    let missing = 0;
 
     report(job, { kind: 'downloading', done, total });
     let have = new Set<string>();
@@ -107,32 +174,15 @@ export function createImageDownloader(deps: ImageDownloaderDeps): ImageDownloade
     done = total - todo.length;
     report(job, { kind: 'downloading', done, total });
 
-    // Request starts are serialised through one chain, so the gap holds across all workers.
-    let lastStart = Number.NEGATIVE_INFINITY;
-    let gate: Promise<void> = Promise.resolve();
-    const start = (): Promise<void> => {
-      const turn = gate.then(async () => {
-        for (;;) {
-          if (signal.aborted) return;
-          const wait = lastStart + DOWNLOAD_START_GAP_MS - deps.now();
-          if (wait <= 0) break;
-          await deps.sleep(wait, signal);
-        }
-        lastStart = deps.now();
-      });
-      gate = turn;
-      return turn;
-    };
-
+    const pacer = createPacer(signal);
     let next = 0;
     const worker = async (): Promise<void> => {
-      while (!signal.aborted) {
+      while (!signal.aborted && !job.stopped) {
         const index = next++;
         if (index >= todo.length) return;
-        const outcome = await download(job, todo[index], start);
-        if (outcome === 'aborted') return;
-        if (outcome === 'failed') missing += 1;
-        else done += 1;
+        const outcome = await download(job, todo[index], pacer);
+        if (outcome === 'aborted' || outcome === 'stopped') return;
+        if (outcome !== 'failed') done += 1;
         report(job, { kind: 'downloading', done, total });
       }
     };
@@ -144,7 +194,10 @@ export function createImageDownloader(deps: ImageDownloaderDeps): ImageDownloade
       deps.onStatus(job.setNum, null);
       return;
     }
-    report(job, missing === 0 ? null : { kind: 'missing', missing, problem: null });
+    // Everything that is neither saved nor "no image" is missing, including what a stopped run
+    // never got to.
+    const missing = total - done;
+    report(job, missing === 0 ? null : { kind: 'missing', missing, problem: job.problem });
   }
 
   function pump(): void {
@@ -182,6 +235,8 @@ export function createImageDownloader(deps: ImageDownloaderDeps): ImageDownloade
         urls: distinct,
         controller: new AbortController(),
         cancelled: false,
+        stopped: false,
+        problem: null,
         finished,
         finish,
       };
