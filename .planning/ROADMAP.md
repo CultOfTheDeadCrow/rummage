@@ -193,7 +193,7 @@ Plans:
   4. Removing a set deletes the cached images no other set uses, and Settings shows whether persistent storage was granted by the `navigator.storage.persist()` call made on first start
   5. On a real iPhone and iPad running the installed app, a previously added set works in airplane mode, including after rebooting the device
 **Notes**: The installed home-screen app has its own storage, separate from Safari; data added in a Safari tab does not carry over, which is the case sync (Phase 6) solves. Respect the outcome of the Rebrickable image-terms decision from Phase 4 when prefetching images. Settings content is built up across phases; this phase adds the persistence result.
-**Plans**: 2/7 plans executed
+**Plans**: 5/7 plans executed
 **UI hint**: yes
 
 Plans:
@@ -202,9 +202,9 @@ Plans:
 - [x] 05-02-PLAN.md — Remove set: "…" menu, confirm dialog, tombstone and fresh re-add in both engines, unused-image reference check; shared icons and tokens
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 05-03-PLAN.md — Per-set image prefetch into the Cache API on add, paced for the proxy, with progress, missing count and Retry on the set card
-- [ ] 05-04-PLAN.md — "A new version is ready · Reload": waiting worker, write-queue drain, reload to the same set and pile
-- [ ] 05-05-PLAN.md — iOS install banner on the Sets tab (iPhone, iPad, generic, 7-day dismissal) and the Settings Storage row with persist() on start
+- [x] 05-03-PLAN.md — Per-set image prefetch into the Cache API on add, paced for the proxy, with progress, missing count and Retry on the set card
+- [x] 05-04-PLAN.md — "A new version is ready · Reload": waiting worker, write-queue drain, reload to the same set and pile
+- [x] 05-05-PLAN.md — iOS install banner on the Sets tab (iPhone, iPad, generic, 7-day dismissal) and the Settings Storage row with persist() on start
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 05-06-PLAN.md — Resume and backfill on start, persisted "no image" marks (Dexie v3), removal cancels the download and deletes unused images, start-up sweep
@@ -265,7 +265,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 2. App Skeleton and Storage Spike | 8/8 | Complete    | 2026-11-29 |
 | 3. Sorting Screen | 10/10 | Complete    | 2026-11-30 |
 | 4. Staging Deployment | 7/7 | Complete    | 2026-11-30 |
-| 5. PWA and Offline | 2/7 | In Progress | - |
+| 5. PWA and Offline | 5/7 | In Progress | - |
 | 6. Sync | 0/TBD | Not started | - |
 | 7. Shopping List | 0/TBD | Not started | - |
 | 8. Data Refresh | 0/TBD | Not started | - |

@@ -62,10 +62,10 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 ### Offline / PWA [Spec Part 2: Offline]
 
 - [ ] **OFFL-01**: The app is installable to the home screen (manifest, `apple-touch-icon`, status-bar meta tags) and respects safe-area insets
-- [ ] **OFFL-02**: A Workbox service worker precaches the app shell, serves set files and images cache-first and `meta.json` network-first, and is itself served with `no-cache`
-- [ ] **OFFL-03**: Part images are put into the image cache when a set is added, not only when first viewed
-- [ ] **OFFL-04**: The app calls `navigator.storage.persist()` on first start and shows the result in Settings
-- [ ] **OFFL-05**: When not running as an installed app, a dismissible banner explains "Add to Home Screen" for iOS Safari and why (data is deleted after 7 days unused in a Safari tab)
+- [x] **OFFL-02**: A Workbox service worker precaches the app shell, serves set files and images cache-first and `meta.json` network-first, and is itself served with `no-cache`
+- [x] **OFFL-03**: Part images are put into the image cache when a set is added, not only when first viewed
+- [x] **OFFL-04**: The app calls `navigator.storage.persist()` on first start and shows the result in Settings
+- [x] **OFFL-05**: When not running as an installed app, a dismissible banner explains "Add to Home Screen" for iOS Safari and why (data is deleted after 7 days unused in a Safari tab)
 - [ ] **OFFL-06**: Verified on a real iPhone and iPad as installed apps: sets work in airplane mode, including after a reboot
 
 ### Sync [Spec Part 3]
@@ -167,10 +167,10 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | DEPL-07 | Phase 4 | Complete |
 | DEPL-08 | Phase 4 | Complete |
 | OFFL-01 | Phase 5 | Pending |
-| OFFL-02 | Phase 5 | Pending |
-| OFFL-03 | Phase 5 | Pending |
-| OFFL-04 | Phase 5 | Pending |
-| OFFL-05 | Phase 5 | Pending |
+| OFFL-02 | Phase 5 | Complete |
+| OFFL-03 | Phase 5 | Complete |
+| OFFL-04 | Phase 5 | Complete |
+| OFFL-05 | Phase 5 | Complete |
 | OFFL-06 | Phase 5 | Pending |
 | SYNC-01 | Phase 6 | Pending |
 | SYNC-02 | Phase 6 | Pending |
