@@ -16,11 +16,15 @@ export interface OfflineDownloads {
   ): void;
   /** Saves the images that were missing again, from the list remembered for this session. */
   retry(setNum: string): void;
-  /** Stops the set's download (running or queued) and forgets its remembered URL list. */
+  /**
+   * Stops the set's download (running or queued) and forgets its remembered URL list. The set
+   * counts as removed for the session: resume and retry ignore it until it is added again (WR-03).
+   */
   cancel(setNum: string): Promise<void>;
   /**
    * Start-up resume of one set (D-02, D-03): remembers its URL list for Retry. Online it queues the
-   * list; offline it fetches nothing and only publishes the missing count.
+   * list; offline it fetches nothing and only publishes the missing count. Ignored for a set
+   * cancelled for removal in this session (WR-03).
    */
   resume(setNum: string, urls: readonly string[], missing: number, online: boolean): void;
   /**
@@ -89,25 +93,37 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function createOfflineDownloads(): OfflineDownloads {
-  const store = getStore();
-  const downloader: ImageDownloader = createImageDownloader({
-    store,
-    fetch: (url, signal) => fetch(url, { signal }),
-    now: () => Date.now(),
-    sleep,
-    online: isOnline,
-    onStatus: publishOfflineStatus,
-    gone: goneMarks,
-  });
+/** The parts tests replace; the app uses the real Cache API store and downloader. */
+export interface OfflineDownloadsParts {
+  store?: ImageStore;
+  downloader?: ImageDownloader;
+}
+
+export function createOfflineDownloads(inject: OfflineDownloadsParts = {}): OfflineDownloads {
+  const store = inject.store ?? getStore();
+  const downloader: ImageDownloader =
+    inject.downloader ??
+    createImageDownloader({
+      store,
+      fetch: (url, signal) => fetch(url, { signal }),
+      now: () => Date.now(),
+      sleep,
+      online: isOnline,
+      onStatus: publishOfflineStatus,
+      gone: goneMarks,
+    });
   // The URL list of each set added or resumed in this session, for Retry.
   const remembered = new Map<string, readonly string[]>();
+  // Sets cancelled for removal in this session. The start-up resume lists the sets once and then
+  // works through them for seconds; a set removed meanwhile must not be downloaded again (WR-03).
+  const removed = new Set<string>();
 
   return {
     enqueueSet(set, parts) {
       try {
         if (!store.supported) return;
         const urls = setImageUrls(set.imgUrl, parts, store.origin);
+        removed.delete(set.setNum);
         remembered.set(set.setNum, urls);
         downloader.enqueue(set.setNum, urls);
       } catch (e) {
@@ -117,13 +133,14 @@ function createOfflineDownloads(): OfflineDownloads {
     retry(setNum) {
       try {
         const urls = remembered.get(setNum);
-        if (urls) downloader.enqueue(setNum, urls);
+        if (urls && !removed.has(setNum)) downloader.enqueue(setNum, urls);
       } catch (e) {
         console.warn(`Could not retry saving images for ${setNum}:`, e);
       }
     },
     resume(setNum, urls, missing, online) {
       try {
+        if (removed.has(setNum)) return;
         remembered.set(setNum, urls);
         if (online) {
           downloader.enqueue(setNum, urls);
@@ -136,6 +153,7 @@ function createOfflineDownloads(): OfflineDownloads {
       }
     },
     cancel(setNum) {
+      removed.add(setNum);
       remembered.delete(setNum);
       return downloader.cancel(setNum).catch((e: unknown) => {
         console.warn(`Could not stop saving images for ${setNum}:`, e);
