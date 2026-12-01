@@ -1,5 +1,14 @@
-import type { ApplyResult } from '../../data/types';
-import { drainAll, registerQueue, trackWrite } from '../queueRegistry';
+import type { ApplyResult, SetPartRecord } from '../../data/types';
+import { createSorting } from '../createSorting';
+import {
+  drainAll,
+  freezeWrites,
+  registerQueue,
+  trackWrite,
+  unfreezeWrites,
+  writesFrozen,
+} from '../queueRegistry';
+import { partKey } from '../store';
 import { createWriteQueue, type WriteQueue } from '../writeQueue';
 
 // Plan 05-04 (D-10): the update banner waits for every count write before it activates a new
@@ -152,5 +161,92 @@ describe('drainAll', () => {
     await flush();
     expect(result).toBe(true);
     second();
+  });
+});
+
+describe('drainAll re-checks every queue (CR-01)', () => {
+  it('does not resolve while a queue that was already awaited took a new write', async () => {
+    const a = heldQueue();
+    const b = heldQueue();
+    const unregisterA = registerQueue(a.queue);
+    const unregisterB = registerQueue(b.queue);
+    b.queue.enqueue('x', { kind: 'step', delta: 1 });
+    let result: boolean | null = null;
+    void drainAll().then((value) => {
+      result = value;
+    });
+
+    // Queue A was idle when the drain started; a tap on it lands while the drain waits on B.
+    await flush();
+    a.queue.enqueue('y', { kind: 'step', delta: 1 });
+    b.writes[0].resolve(STORED);
+    await flush();
+    expect(result).toBeNull();
+    a.writes[0].resolve(STORED);
+    await flush();
+    expect(result).toBe(true);
+    unregisterA();
+    unregisterB();
+  });
+
+  it('WriteQueue.isIdle follows the queued writes synchronously', async () => {
+    const { queue, writes } = heldQueue();
+    expect(queue.isIdle()).toBe(true);
+    queue.enqueue('a', { kind: 'step', delta: 1 });
+    expect(queue.isIdle()).toBe(false);
+    await flush();
+    writes[0].resolve(STORED);
+    await flush();
+    expect(queue.isIdle()).toBe(true);
+  });
+});
+
+describe('freezeWrites (CR-01)', () => {
+  afterEach(() => unfreezeWrites());
+
+  const part = (partNum: string): SetPartRecord => ({
+    setNum: 'T-1',
+    partNum,
+    colorId: 1,
+    required: 5,
+    found: 0,
+    name: `Part ${partNum}`,
+    colorName: 'Red',
+    colorHex: 'C91A09',
+    isTrans: false,
+    familyId: 'reds',
+    categoryId: 1,
+    elementId: null,
+    sizeKey: null,
+    imgUrl: null,
+  });
+
+  it('toggles the frozen flag', () => {
+    expect(writesFrozen()).toBe(false);
+    freezeWrites();
+    expect(writesFrozen()).toBe(true);
+    unfreezeWrites();
+    expect(writesFrozen()).toBe(false);
+  });
+
+  it('a tap while frozen changes neither the shown count nor storage', async () => {
+    const apply = jest.fn(async () => STORED);
+    const { store, queue, actions } = createSorting([part('A')], apply);
+    const key = partKey('A', 1);
+
+    freezeWrites();
+    actions.step(key, 1);
+    actions.fill(key);
+    expect(store.getFound(key)).toBe(0);
+    expect(queue.isIdle()).toBe(true);
+    await flush();
+    expect(apply).not.toHaveBeenCalled();
+
+    unfreezeWrites();
+    actions.step(key, 1);
+    expect(store.getFound(key)).toBe(1);
+    await queue.idle();
+    expect(apply).toHaveBeenCalledTimes(1);
+    store.dispose();
   });
 });

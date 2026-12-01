@@ -47,6 +47,8 @@ export interface WriteQueue {
    * Never rejects: a failed write is settled (it is on the failure list), not an error here.
    */
   idle(): Promise<void>;
+  /** True when nothing is queued or running for any key right now (checked synchronously). */
+  isIdle(): boolean;
 }
 
 interface KeyState {
@@ -89,6 +91,10 @@ export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
     if (rest.length === entries.length) return false;
     entries = rest;
     return true;
+  }
+
+  function busy(): boolean {
+    return [...states.values()].some((s) => s.queued > 0);
   }
 
   /** `entryId` is set for a replay of a listed change, undefined for a new write. */
@@ -183,9 +189,11 @@ export function createWriteQueue(options: WriteQueueOptions): WriteQueue {
 
     async idle() {
       // A tail never rejects (every write is inside a try/catch), so awaiting them is safe.
-      while ([...states.values()].some((s) => s.queued > 0)) {
+      while (busy()) {
         await Promise.all([...states.values()].map((s) => s.tail));
       }
     },
+
+    isIdle: () => !busy(),
   };
 }

@@ -1,4 +1,5 @@
 import type { ApplyResult, Change, SetPartRecord } from '../data/types';
+import { writesFrozen } from './queueRegistry';
 import { createSortingStore, type SortingStore } from './store';
 import { createWriteQueue, type WriteQueue } from './writeQueue';
 
@@ -45,16 +46,21 @@ export function createSorting(
     reapply: show,
   });
 
+  // While an update is about to reload (CR-01) a tap changes nothing, on screen or in storage: a
+  // count shown now could not be stored before the page unloads.
   const actions: SortingActions = {
     step(key, delta) {
+      if (writesFrozen()) return;
       const change = store.step(key, delta);
       if (change) queue.enqueue(key, change);
     },
     fill(key) {
+      if (writesFrozen()) return;
       const change = store.fill(key);
       if (change) queue.enqueue(key, change);
     },
     undo(key, delta) {
+      if (writesFrozen()) return;
       const change = store.undo(key, delta);
       if (change) queue.enqueue(key, change);
     },

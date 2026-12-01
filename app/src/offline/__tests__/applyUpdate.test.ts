@@ -1,3 +1,4 @@
+import { unfreezeWrites, writesFrozen } from '../../sorting/queueRegistry';
 import { applyUpdate } from '../applyUpdate';
 import { createUpdateState } from '../updateState';
 
@@ -10,24 +11,60 @@ function waitingState() {
 }
 
 describe('applyUpdate', () => {
+  afterEach(() => unfreezeWrites());
+
   it('activates once, after the drain has finished', async () => {
     const order: string[] = [];
     const drain = jest.fn(async () => {
       await Promise.resolve();
-      order.push('drain');
+      order.push(writesFrozen() ? 'drain frozen' : 'drain');
       return true;
     });
     const activate = jest.fn(async () => {
-      order.push('activate');
+      order.push(writesFrozen() ? 'activate frozen' : 'activate');
       return true;
     });
     const state = waitingState();
 
     await applyUpdate({ drain, activate, state });
 
-    expect(order).toEqual(['drain', 'activate']);
+    // CR-01: taps are frozen after the first drain, drained again, and stay frozen for the reload.
+    expect(order).toEqual(['drain', 'drain frozen', 'activate frozen']);
     expect(activate).toHaveBeenCalledTimes(1);
     expect(state.getSnapshot().phase).toBe('saving');
+    expect(writesFrozen()).toBe(true);
+  });
+
+  it('a failed save in the frozen drain unfreezes and shows save-failed (CR-01)', async () => {
+    const results = [true, false];
+    const activate = jest.fn(async () => true);
+    const state = waitingState();
+
+    await applyUpdate({ drain: async () => results.shift() ?? true, activate, state });
+
+    expect(activate).not.toHaveBeenCalled();
+    expect(writesFrozen()).toBe(false);
+    expect(state.getSnapshot().phase).toBe('save-failed');
+  });
+
+  it('unfreezes when no worker is waiting any more or the activation throws (CR-01)', async () => {
+    await applyUpdate({
+      drain: async () => true,
+      activate: async () => false,
+      state: waitingState(),
+    });
+    expect(writesFrozen()).toBe(false);
+
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await applyUpdate({
+      drain: async () => true,
+      activate: async () => {
+        throw new Error('boom');
+      },
+      state: waitingState(),
+    });
+    expect(writesFrozen()).toBe(false);
+    warn.mockRestore();
   });
 
   it('shows save-failed and never activates when the drain finds a failed save', async () => {
@@ -43,7 +80,12 @@ describe('applyUpdate', () => {
 
   it('a second tap while saving starts neither a drain nor an activation', async () => {
     let release!: (value: boolean) => void;
-    const drain = jest.fn(() => new Promise<boolean>((resolve) => (release = resolve)));
+    // The first drain is held; the one after the freeze resolves at once.
+    const drain = jest.fn((): Promise<boolean> =>
+      drain.mock.calls.length === 1
+        ? new Promise<boolean>((resolve) => (release = resolve))
+        : Promise.resolve(true),
+    );
     const activate = jest.fn(async () => true);
     const state = waitingState();
 
@@ -52,7 +94,8 @@ describe('applyUpdate', () => {
     release(true);
     await first;
 
-    expect(drain).toHaveBeenCalledTimes(1);
+    // One drain before the freeze and one after it: the second tap started neither.
+    expect(drain).toHaveBeenCalledTimes(2);
     expect(activate).toHaveBeenCalledTimes(1);
   });
 

@@ -1,12 +1,28 @@
 // Registers /sw.js (written by scripts/build-sw.mjs after every export) in production builds only.
 // A new worker waits until the user chooses to update (D-10): no skipWaiting in the worker, and the
 // only reload in this file follows activateWaitingWorker(), which only the update banner's tap calls.
+import { drainAll } from '../sorting/queueRegistry';
 import { updateState } from './updateState';
 
 let registration: Promise<void> | null = null;
-// Set by activateWaitingWorker(). Without it a controllerchange (the first install's clientsClaim
-// fires one, Pitfall 4) must never reload the page.
+// Set by activateWaitingWorker(), which is also the only place that listens for controllerchange.
+// Without it a controllerchange (the first install's clientsClaim fires one, Pitfall 4) must never
+// reload the page.
 let reloadRequested = false;
+let reloading = false;
+
+// The new worker has taken over. Count writes are frozen by now (applyUpdate), but a write handed to
+// storage just before the freeze, or a tracked write such as the current pile, may still be running:
+// an unload aborts an IndexedDB transaction that has not committed, so drain once more and only then
+// reload (CR-01). The drain never rejects; the reload happens whatever it says, because the page now
+// runs under the new worker.
+function onControllerChange(): void {
+  if (!reloadRequested || reloading) return;
+  reloading = true;
+  void drainAll()
+    .catch(() => false)
+    .then(() => location.reload());
+}
 
 async function register(): Promise<void> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -21,9 +37,6 @@ async function register(): Promise<void> {
     // yet and the worker is simply installing, so the banner stays hidden.
     const check = () =>
       updateState.setWaiting(Boolean(reg.waiting) && navigator.serviceWorker.controller !== null);
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloadRequested) location.reload();
-    });
     reg.addEventListener('updatefound', () => {
       reg.installing?.addEventListener('statechange', check);
       check();
@@ -54,6 +67,9 @@ export async function activateWaitingWorker(): Promise<boolean> {
     const reg = await navigator.serviceWorker.getRegistration();
     const waiting = reg?.waiting;
     if (!waiting) return false;
+    if (!reloadRequested) {
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    }
     reloadRequested = true;
     waiting.postMessage({ type: 'SKIP_WAITING' });
     return true;
