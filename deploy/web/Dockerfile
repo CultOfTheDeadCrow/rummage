@@ -15,9 +15,11 @@ ARG BUILD_ID=dev
 ENV CI=1 EXPO_PUBLIC_BUILD_ID=$BUILD_ID
 # metro.config.js resolves a data directory even for `expo export` (it starts the
 # dev server middleware). The export never reads it, so point it at an empty one.
+# build-sw.mjs runs last so sw.js precaches the final dist/ (no build.txt, no metadata.json).
 RUN mkdir -p /tmp/no-data && RUMMAGE_DATA_DIR=/tmp/no-data npx expo export --platform web \
  && echo "$BUILD_ID" > dist/build.txt \
- && rm -f dist/metadata.json
+ && rm -f dist/metadata.json \
+ && node scripts/build-sw.mjs
 
 FROM docker.io/library/nginx:alpine
 # The source label links the GHCR package to this repository.

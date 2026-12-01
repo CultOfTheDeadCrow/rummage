@@ -8,8 +8,8 @@
   },
   "scripts": {
     "start": "expo start --web",
-    "export": "expo export --platform web",
-    "export:test": "EXPO_PUBLIC_BUILD_ID=test EXPO_PUBLIC_SPIKE=1 expo export --platform web",
+    "export": "expo export --platform web && node scripts/build-sw.mjs",
+    "export:test": "EXPO_PUBLIC_BUILD_ID=test EXPO_PUBLIC_SPIKE=1 expo export --platform web && node scripts/build-sw.mjs",
     "serve": "node scripts/serve-export.mjs",
     "e2e": "playwright test",
     "lint": "eslint .",
@@ -50,7 +50,8 @@
     "jest": "~30.5.2",
     "jest-expo": "~58.0.16",
     "prettier": "^3.10.1",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "workbox-build": "^7.4.1"
   },
   "jest": {
     "preset": "jest-expo",
