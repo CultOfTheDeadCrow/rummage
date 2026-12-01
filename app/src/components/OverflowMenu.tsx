@@ -1,11 +1,18 @@
-import { useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ComponentRef,
+  type Ref,
+} from 'react';
 import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
 
 import { fontFamily } from '../theme/fonts';
 import { offline } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
-import { focusNode } from './focusNode';
+import { focusNode, focusNodeWhenReady } from './focusNode';
 import { Icon, type IconName } from './Icon';
 
 export interface OverflowMenuItem {
@@ -39,21 +46,28 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
   const { color, radius, space, size } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const trigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const [open, setOpen] = useState(false);
+  // Where the trigger is, once the platform has measured it; the panel stays invisible until then.
   const [anchor, setAnchor] = useState<Anchor | null>(null);
-  const open = anchor !== null;
+
+  // Focus moves to the first item on open: the Modal handles Escape only for focus inside it, and a
+  // menu opens on its first item.
+  const firstItem = useRef<ComponentRef<typeof Pressable>>(null);
+  useEffect(() => {
+    if (!open) return;
+    return focusNodeWhenReady(() => firstItem.current);
+  }, [open]);
 
   // The same node is handed to the caller, who returns focus to it after a dialog closes.
   useImperativeHandle(triggerRef, () => trigger.current as ComponentRef<typeof Pressable>, []);
 
   const openMenu = () => {
+    setAnchor(null);
+    setOpen(true);
     const node = trigger.current as unknown as {
       measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
     } | null;
-    if (!node?.measureInWindow) {
-      setAnchor({ right: space.screenX, bottom: 0 });
-      return;
-    }
-    node.measureInWindow((x, y, w, h) => {
+    node?.measureInWindow?.((x, y, w, h) => {
       setAnchor({ right: Math.max(0, windowWidth - (x + w)), bottom: y + h });
     });
   };
@@ -61,7 +75,7 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
   // Closing without a choice returns focus to the trigger, after the Modal has unmounted so the
   // browser does not hand focus back to the page body.
   const close = () => {
-    setAnchor(null);
+    setOpen(false);
     setTimeout(() => focusNode(trigger.current), 0);
   };
 
@@ -89,7 +103,7 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
       </Pressable>
 
       <Modal transparent animationType="none" visible={open} onRequestClose={close}>
-        {anchor ? (
+        {open ? (
           <View style={{ flex: 1 }}>
             <Pressable
               testID="overflow-menu-scrim"
@@ -100,12 +114,14 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
               style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
             />
             <View
+              testID="overflow-menu"
               role="menu"
               accessibilityRole="menu"
               style={{
                 position: 'absolute',
-                top: anchor.bottom + space.xs,
-                right: anchor.right,
+                top: (anchor?.bottom ?? 0) + space.xs,
+                right: anchor?.right ?? space.screenX,
+                opacity: anchor ? 1 : 0,
                 minWidth: offline.menuMinWidth,
                 maxWidth: windowWidth - 2 * space.screenX,
                 backgroundColor: color.surfaceRaised,
@@ -115,16 +131,17 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
                 overflow: 'hidden',
               }}
             >
-              {items.map((item) => {
+              {items.map((item, index) => {
                 const textColor = item.danger ? 'danger' : 'text';
                 return (
                   <Pressable
                     key={item.key}
+                    ref={index === 0 ? firstItem : undefined}
                     role="menuitem"
                     accessibilityRole="menuitem"
                     accessibilityLabel={item.label}
                     onPress={() => {
-                      setAnchor(null);
+                      setOpen(false);
                       item.onSelect();
                     }}
                     style={({ pressed }) => ({

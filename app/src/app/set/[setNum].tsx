@@ -19,7 +19,7 @@ import { BackButton, HEADER_TOP } from '../../components/BackButton';
 import { Banner } from '../../components/Banner';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FooterBar } from '../../components/FooterBar';
-import { focusNode } from '../../components/focusNode';
+import { focusNode, focusNodeWhenReady } from '../../components/focusNode';
 import { PileDoneBanner, PileHeader } from '../../components/PileHeader';
 import { PileRail } from '../../components/PileRail';
 import { RecentChangesSheet } from '../../components/RecentChangesSheet';
@@ -97,8 +97,8 @@ function useRemoveSet(setNum: string, name: string) {
   const cancel = useCallback(() => {
     setCounts(null);
     setError(null);
-    // After the dialog has unmounted, so the browser does not hand focus back to the page body.
-    setTimeout(() => focusNode(moreButton.current), 0);
+    // Retried until the dialog's fade-out has ended and its focus trap has let go.
+    focusNodeWhenReady(() => moreButton.current, 20);
   }, []);
 
   const confirm = useCallback(async () => {

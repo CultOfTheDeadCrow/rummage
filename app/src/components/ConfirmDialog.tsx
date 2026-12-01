@@ -5,7 +5,7 @@ import { useReducedMotion } from '../sorting/useReducedMotion';
 import { offline } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
-import { focusNode } from './focusNode';
+import { focusNodeWhenReady } from './focusNode';
 import { PrimaryButton } from './PrimaryButton';
 
 export interface ConfirmDialogProps {
@@ -43,12 +43,9 @@ function DialogBody({
   const { width, height } = useWindowDimensions();
   const cancelRef = useRef<ComponentRef<typeof Pressable>>(null);
 
-  // The dialog opens focused on Cancel, never on the destructive button. After a 0 ms timeout so
-  // the Modal's own focus handling has run first (as in the Recent changes sheet).
-  useEffect(() => {
-    const timer = setTimeout(() => focusNode(cancelRef.current), 0);
-    return () => clearTimeout(timer);
-  }, []);
+  // The dialog opens focused on Cancel, never on the destructive button. On the web the Modal's
+  // content is hidden for its first commit, so the focus is retried until it holds.
+  useEffect(() => focusNodeWhenReady(() => cancelRef.current), []);
 
   const panelWidth = Math.min(width - 2 * space.screenX, offline.dialogMaxWidth);
   const stacked = panelWidth - 2 * space.xxl < STACK_BELOW;
@@ -93,6 +90,7 @@ function DialogBody({
         }}
       />
       <View
+        testID="confirm-dialog"
         role="alertdialog"
         aria-modal
         aria-labelledby={TITLE_ID}
