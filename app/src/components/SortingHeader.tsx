@@ -4,9 +4,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCount } from '../format';
 import type { SortingStore } from '../sorting/store';
+import { useScreenTopPadding } from '../theme/screenTop';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
-import { BackButton, HEADER_TOP } from './BackButton';
+import { BackButton } from './BackButton';
 import { Icon } from './Icon';
 import { OverflowMenu } from './OverflowMenu';
 import { ProgressRing } from './ProgressRing';
@@ -70,6 +71,7 @@ export function SortingHeader({
 }: SortingHeaderProps) {
   const { space, size } = useTheme();
   const insets = useSafeAreaInsets();
+  const topPadding = useScreenTopPadding('header');
   const { width } = useWindowDimensions();
   return (
     <View
@@ -78,7 +80,7 @@ export function SortingHeader({
         alignItems: 'center',
         gap: space.s,
         paddingHorizontal: Math.max(space.screenX, insets.left, insets.right),
-        paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
+        paddingTop: topPadding,
         paddingBottom: space.xl,
       }}
     >

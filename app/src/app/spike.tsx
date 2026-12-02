@@ -2,8 +2,9 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../components/AppText';
-import { BackButton, HEADER_TOP } from '../components/BackButton';
+import { BackButton } from '../components/BackButton';
 import SpikeScreen from '../spike/SpikeScreen';
+import { useScreenTopPadding } from '../theme/screenTop';
 import { useTheme } from '../theme/ThemeProvider';
 import { layout } from '../theme/tokens';
 
@@ -14,6 +15,7 @@ const SPIKE_ENABLED = process.env.EXPO_PUBLIC_SPIKE === '1' || __DEV__;
 export default function SpikeRoute() {
   const { color, space } = useTheme();
   const insets = useSafeAreaInsets();
+  const topPadding = useScreenTopPadding('header');
   if (SPIKE_ENABLED) return <SpikeScreen />;
   return (
     <View
@@ -21,7 +23,7 @@ export default function SpikeRoute() {
         flex: 1,
         backgroundColor: color.bg,
         paddingHorizontal: space.screenX,
-        paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
+        paddingTop: topPadding,
         paddingBottom: insets.bottom,
       }}
     >

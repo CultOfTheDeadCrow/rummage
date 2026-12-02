@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { topClearance } from '../src/theme/tokens';
+import { addSetFromSearch } from './helpers';
 
 // G-05-3: in an installed iOS Home Screen web app, iOS 27 draws a darkened, blurred band that
 // reaches about 35 px below the top inset. Every screen's first row has to start below it, while a
@@ -83,12 +84,18 @@ export async function setMode(
  * Measures the same element's top in three modes: a browser tab with no inset (y0), a browser tab
  * with a 47 px inset, and the installed app with a 47 px inset. `floor` is the browser-tab floor of
  * the screen's kind (60 for a tab, 54 for a header).
+ *
+ * `browserReadsInset` is false for screens inside the root Stack (Add set, the set screen): there
+ * the web SafeAreaProvider hands out zero insets without measuring, so a browser tab (which has no
+ * real inset anyway) keeps the bare floor whatever the stub says. That is today's behaviour and
+ * must not change; only the installed app measures env(safe-area-inset-top) itself.
  */
 export async function checkScreen(
   page: Page,
   url: string,
   locate: (page: Page) => Locator,
   floor: number,
+  browserReadsInset = true,
 ): Promise<void> {
   // Visit the app origin first so localStorage belongs to it.
   await page.goto('/');
@@ -112,7 +119,7 @@ export async function checkScreen(
   // (b) Browser tab with a 47 px inset: today's formula, unchanged.
   await setMode(page, { standalone: false, insetTop: INSET });
   await page.goto(url);
-  const browserShift = Math.max(floor, INSET + BROWSER_GAP) - floor;
+  const browserShift = browserReadsInset ? Math.max(floor, INSET + BROWSER_GAP) - floor : 0;
   await expect
     .poll(async () => Math.abs((await locate(page).boundingBox())!.y - (y0 + browserShift)), {
       message: 'browser tab with an inset keeps max(floor, inset + 12)',
@@ -161,5 +168,54 @@ test('Settings: the title clears the status-bar band when installed; a browser t
     '/settings',
     (p) => p.getByText('Settings', { exact: true }).first(),
     BROWSER_TAB_FLOOR,
+  );
+});
+
+test('Add set: Cancel and the search field clear the band when installed; a browser tab keeps its layout', async ({
+  page,
+}) => {
+  await checkScreen(
+    page,
+    '/add',
+    (p) => p.getByRole('button', { name: 'Cancel' }),
+    BROWSER_HEADER_FLOOR,
+    false,
+  );
+  await checkScreen(page, '/add', (p) => p.getByLabel('Search sets'), BROWSER_HEADER_FLOOR, false);
+});
+
+test('A set not on this device: Back clears the band when installed; a browser tab keeps its layout', async ({
+  page,
+}) => {
+  await checkScreen(
+    page,
+    '/set/NOPE-9',
+    (p) => p.getByRole('button', { name: 'Back', exact: true }),
+    BROWSER_HEADER_FLOOR,
+    false,
+  );
+});
+
+test('Sorting header: Back to sets and the set name clear the band when installed; a browser tab keeps its layout', async ({
+  page,
+}) => {
+  // The set is stored in browser mode; the context (and its IndexedDB) survives the mode switches.
+  await page.goto('/');
+  await addSetFromSearch(page, 'leopard', /^Racing Leopard/);
+  // The set is stored once the modal closes on the Sets tab with its card showing.
+  await expect(page.getByText('1403-1 · 3 parts', { exact: true })).toBeVisible();
+  await checkScreen(
+    page,
+    '/set/1403-1',
+    (p) => p.getByRole('button', { name: 'Back to sets', exact: true }),
+    BROWSER_HEADER_FLOOR,
+    false,
+  );
+  await checkScreen(
+    page,
+    '/set/1403-1',
+    (p) => p.getByRole('heading', { level: 1, name: 'Racing Leopard' }),
+    BROWSER_HEADER_FLOOR,
+    false,
   );
 });
