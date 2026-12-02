@@ -24,7 +24,7 @@ const METRICS = {
 const T0 = '2026-11-29T10:00:00.000Z';
 const SET = 'H-1';
 const TITLE = 'Recent changes';
-const FOOTNOTE = 'Showing the last 10 changes for this set.';
+const FOOTNOTE = 'History stays on this device.';
 const FAILURE = "Couldn't save. Tap to retry.";
 
 function part(partNum: string, name: string, quantity: number): SetFilePart {
@@ -134,9 +134,9 @@ describe('RecentChangesSheet', () => {
       release = resolve;
     });
     const list = h.repos.progress.listChanges.bind(h.repos.progress);
-    h.repos.progress.listChanges = async (setNum) => {
+    h.repos.progress.listChanges = async (setNum, options) => {
       await gate;
-      return list(setNum);
+      return list(setNum, options);
     };
     await renderSheet(h);
     expect(screen.getByText(TITLE)).toBeTruthy();
@@ -145,7 +145,7 @@ describe('RecentChangesSheet', () => {
     expect(await screen.findByText('No changes yet.')).toBeTruthy();
   });
 
-  it('shows exactly 10 of 12 stored changes, newest first, with the footnote', async () => {
+  it('shows the first 10 of 12 stored changes, newest first, with the footnote', async () => {
     const h = await harness(async (repos) => {
       // Alternating parts so each row is told apart: the newest change is on Part B.
       for (let i = 0; i < 6; i++) {
@@ -159,6 +159,61 @@ describe('RecentChangesSheet', () => {
     expect(rows).toHaveLength(10);
     expect(rows[0].props.accessibilityLabel).toBe('Undo: +1 Part B · Red');
     expect(rows[1].props.accessibilityLabel).toBe('Undo: +1 Part A · Red');
+  });
+
+  it('offers Show older only when more entries exist, and names how many', async () => {
+    const few = await harness(async (repos) => step(repos, 'A', 1));
+    await renderSheet(few);
+    await screen.findByText(FOOTNOTE);
+    expect(screen.queryByRole('button', { name: /older change/ })).toBeNull();
+  });
+
+  it('reads `Show older changes` for one older entry and `Show 10 older changes` for ten', async () => {
+    const one = await harness(async (repos) => {
+      for (let i = 0; i < 6; i++) {
+        await step(repos, 'A', 1);
+        if (i < 5) await step(repos, 'B', 1);
+      }
+    }); // 11 entries: 10 shown, 1 older
+    const { unmount } = await renderSheet(one);
+    await screen.findByText(FOOTNOTE);
+    expect(undoButtons()).toHaveLength(10);
+    expect(screen.getByRole('button', { name: 'Show older changes' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show 10 older changes' })).toBeNull();
+    unmount();
+
+    const ten = await harness(async (repos) => {
+      for (let i = 0; i < 10; i++) {
+        await step(repos, 'A', 1);
+        await step(repos, 'B', 1);
+      }
+    }); // 20 entries: 10 shown, 10 older
+    await renderSheet(ten);
+    await screen.findByText(FOOTNOTE);
+    expect(screen.getByRole('button', { name: 'Show 10 older changes' })).toBeTruthy();
+  });
+
+  it('appends 10 more per Show older until every entry is listed, then the button goes', async () => {
+    const h = await harness(async (repos) => {
+      for (let i = 0; i < 12; i++) {
+        await step(repos, 'A', 1);
+        await step(repos, 'B', 1);
+      }
+    }); // 24 entries
+    await renderSheet(h);
+    await screen.findByText(FOOTNOTE);
+    expect(undoButtons()).toHaveLength(10);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Show 10 older changes' }));
+    await screen.findByRole('button', { name: 'Show older changes' });
+    expect(undoButtons()).toHaveLength(20);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Show older changes' }));
+    await act(async () => undefined);
+    expect(undoButtons()).toHaveLength(24);
+    expect(screen.queryByRole('button', { name: /older change/ })).toBeNull();
+    // The footnote stays under the list.
+    expect(screen.getByText(FOOTNOTE)).toBeTruthy();
   });
 
   it('shows one row with no divider, and the footnote after it', async () => {
@@ -189,7 +244,7 @@ describe('RecentChangesSheet', () => {
     expect(screen.getByText('Just now')).toBeTruthy();
   });
 
-  it('applies the opposite delta on Undo and records it as a new top entry', async () => {
+  it('applies the opposite delta on Undo and removes that step, adding none', async () => {
     const h = await harness(async (repos) => step(repos, 'A', 1));
     await renderSheet(h);
     const undo = await screen.findByRole('button', { name: 'Undo: +1 Part A · Red' });
@@ -198,11 +253,14 @@ describe('RecentChangesSheet', () => {
     await fireEvent.press(undo);
     expect(h.sorting.store.getFound(KEY_A)).toBe(0); // optimistic, same store as a tap
 
-    // The write lands, the list is read again: the undo is the new top row.
-    expect(await screen.findByText('−1 Part A · Red')).toBeTruthy();
-    expect(undoButtons()).toHaveLength(2);
-    expect(undoButtons()[0].props.accessibilityLabel).toBe('Undo: −1 Part A · Red');
-    expect((await h.repos.progress.listChanges(SET))[0].kind).toBe('undo');
+    // The row leaves the sheet at once and no new row takes the top.
+    expect(screen.queryAllByRole('button', { name: /^Undo: / })).toHaveLength(0);
+    expect(await screen.findByText('No changes yet.')).toBeTruthy();
+    await act(async () => h.sorting.queue.idle());
+    expect(await h.repos.progress.listChanges(SET)).toEqual([]);
+    expect(await h.repos.sets.loadParts(SET)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ partNum: 'A', found: 0 })]),
+    );
   });
 
   it('keeps later taps: undo is a delta, not the old value', async () => {
@@ -224,6 +282,43 @@ describe('RecentChangesSheet', () => {
     // The older +1 would need -1 at 0: nothing to undo. The newer -1 would add one back.
     expect(screen.getByRole('button', { name: 'Undo: +1 Part A · Red' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Undo: −1 Part A · Red' })).toBeEnabled();
+  });
+
+  it('puts the row back and shows the banner when the undo write fails', async () => {
+    let failing = true;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const h = await harness(
+      async (repos) => step(repos, 'A', 1),
+      async (change) => {
+        await gate; // the write is in flight while the row and the count are checked
+        if (failing) return null;
+        return h.repos.progress.applyChange(SET, 'A', 4, change, new Date().toISOString());
+      },
+    );
+    await renderSheet(h);
+    const undo = await screen.findByRole('button', { name: 'Undo: +1 Part A · Red' });
+    await fireEvent.press(undo);
+    // The row leaves at once, with the count, before the write answers.
+    expect(h.sorting.store.getFound(KEY_A)).toBe(0);
+    expect(screen.queryAllByRole('button', { name: /^Undo: / })).toHaveLength(0);
+    await act(async () => release());
+
+    // The write fails: the count reverts, the row is back in its place, the banner shows.
+    expect(await screen.findByRole('button', { name: FAILURE })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Undo: +1 Part A · Red' })).toBeTruthy();
+    expect(h.sorting.store.getFound(KEY_A)).toBe(1);
+    expect(screen.queryByText('No changes yet.')).toBeNull();
+
+    // One retry stores it: the banner and the row both go.
+    failing = false;
+    await fireEvent.press(screen.getByRole('button', { name: FAILURE }));
+    await act(async () => undefined);
+    expect(screen.queryByText(FAILURE)).toBeNull();
+    expect(h.sorting.store.getFound(KEY_A)).toBe(0);
+    expect(screen.queryAllByRole('button', { name: /^Undo: / })).toHaveLength(0);
   });
 
   it('shows the failure banner above the list, keeps the sheet open, and retries on press', async () => {

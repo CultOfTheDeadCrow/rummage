@@ -1,4 +1,4 @@
-import { assertChange, nextCount, toEntryWithoutId } from '../changes';
+import { assertChange, isEntryOfPart, nextCount, toEntryWithoutId } from '../changes';
 import {
   imageUrlsOf,
   pileTotals,
@@ -7,7 +7,7 @@ import {
   toTombstone,
   unusedUrls,
 } from '../fromSetFile';
-import { HISTORY_LIMIT, type Repositories } from '../repositories';
+import { HISTORY_KEEP, HISTORY_PAGE, type Repositories } from '../repositories';
 import type { Catalog, ChangeEntry, SetPartRecord, SetRecord, SyncState } from '../types';
 
 // In-memory implementation of all three repositories. It backs the app until the user picks a
@@ -145,8 +145,22 @@ export function createMemoryRepositories(): Repositories {
         const row = parts.get(setNum)?.find((p) => p.partNum === partNum && p.colorId === colorId);
         if (!set || !row) return null;
 
+        // An undo deletes the entry it undoes together with the count change (D-16). An entry that is
+        // gone, or that belongs to another part, changes nothing: no step is undone twice.
+        const log = changes.get(setNum) ?? [];
+        let undoneAt = -1;
+        if (change.kind === 'undo') {
+          undoneAt = log.findIndex((e) => e.id === change.entryId);
+          if (!isEntryOfPart(log[undoneAt], setNum, partNum, colorId)) {
+            return { found: row.found, entry: null };
+          }
+        }
+
         const to = nextCount(change, row.found, row.required);
-        if (to === row.found) return { found: to, entry: null };
+        if (to === row.found) {
+          if (undoneAt >= 0) log.splice(undoneAt, 1);
+          return { found: to, entry: null };
+        }
 
         const from = row.found;
         const delta = to - from;
@@ -157,21 +171,29 @@ export function createMemoryRepositories(): Repositories {
         if (pile) pile.found += delta;
         else set.piles = pileTotals(parts.get(setNum) ?? []);
 
+        if (undoneAt >= 0) {
+          log.splice(undoneAt, 1);
+          return { found: to, entry: null };
+        }
+
         const entry: ChangeEntry = {
           ...toEntryWithoutId(row, from, to, change.kind, nowIso),
           id: nextEntryId++,
         };
-        const log = changes.get(setNum) ?? [];
         log.push(entry);
-        if (log.length > HISTORY_LIMIT) log.splice(0, log.length - HISTORY_LIMIT);
+        if (log.length > HISTORY_KEEP) log.splice(0, log.length - HISTORY_KEEP);
         changes.set(setNum, log);
         return { found: to, entry: { ...entry } };
       },
 
-      async listChanges(setNum) {
+      // Newest first by id; legacy undo rows are skipped (D-16).
+      async listChanges(setNum, options) {
+        const limit = options?.limit ?? HISTORY_PAGE;
+        const beforeId = options?.beforeId;
         return [...(changes.get(setNum) ?? [])]
           .reverse()
-          .slice(0, HISTORY_LIMIT)
+          .filter((e) => e.kind !== 'undo' && (beforeId === undefined || e.id < beforeId))
+          .slice(0, limit)
           .map((e) => ({ ...e }));
       },
     },

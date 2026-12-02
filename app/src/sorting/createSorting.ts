@@ -7,7 +7,8 @@ import { createWriteQueue, type WriteQueue } from './writeQueue';
 export interface SortingActions {
   step(key: string, delta: 1 | -1): void;
   fill(key: string): void;
-  undo(key: string, delta: number): void;
+  /** False when nothing was undone (writes are frozen, or the count would not change). */
+  undo(key: string, delta: number, entryId: number): boolean;
 }
 
 export interface Sorting {
@@ -35,7 +36,7 @@ export function createSorting(
       case 'fill':
         return store.fill(key);
       case 'undo':
-        return store.undo(key, change.delta);
+        return store.undo(key, change.delta, change.entryId);
     }
   }
 
@@ -59,10 +60,12 @@ export function createSorting(
       const change = store.fill(key);
       if (change) queue.enqueue(key, change);
     },
-    undo(key, delta) {
-      if (writesFrozen()) return;
-      const change = store.undo(key, delta);
-      if (change) queue.enqueue(key, change);
+    undo(key, delta, entryId) {
+      if (writesFrozen()) return false;
+      const change = store.undo(key, delta, entryId);
+      if (!change) return false;
+      queue.enqueue(key, change);
+      return true;
     },
   };
 

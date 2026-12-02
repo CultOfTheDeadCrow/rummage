@@ -82,6 +82,25 @@ describe('SortingStore', () => {
     expect(store.getFound(B)).toBe(0);
   });
 
+  it('undo returns a change carrying the entry id, and null when it changes nothing (D-16)', () => {
+    const store = createSortingStore([part('A', 12, 'reds', 3), part('B', 5)]);
+    expect(store.undo(A, -1, 41)).toEqual({ kind: 'undo', delta: -1, entryId: 41 });
+    expect(store.getFound(A)).toBe(2);
+    expect(store.undo(B, -1, 42)).toBeNull(); // clamped at 0: nothing to undo
+    expect(store.getFound(B)).toBe(0);
+  });
+
+  it('actions.undo queues the entry id to storage (D-16)', async () => {
+    const { actions, calls } = setup();
+    actions.step(A, 1);
+    actions.undo(A, -1, 7);
+    await flush();
+    expect(calls.map((c) => c.change)).toEqual([
+      { kind: 'step', delta: 1 },
+      { kind: 'undo', delta: -1, entryId: 7 },
+    ]);
+  });
+
   it('fills to required and never resets', () => {
     const store = createSortingStore([part('A', 12, 'reds', 3)]);
     expect(store.fill(A)).toEqual({ kind: 'fill' });
