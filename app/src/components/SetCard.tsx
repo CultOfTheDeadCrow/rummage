@@ -142,3 +142,49 @@ export function SetCard({ set, onPress, lookup = null }: SetCardProps) {
     </View>
   );
 }
+
+export interface RestoringSetCardProps {
+  setNum: string;
+  /** The set's name when it is known before the data arrives; the set number is the title otherwise. */
+  name?: string | null;
+  /** TRACER: only 'restoring' has its own line so far. */
+  state: 'restoring' | 'waiting' | 'failed';
+  onRetry: () => void;
+}
+
+// A set that is on the server but not yet on this device (UI-SPEC Y8, D-12): the card layout with the
+// set number as the title, an empty ring (never 0%) and a state line. It cannot be opened, because
+// the set is not here yet.
+export function RestoringSetCard({ setNum, name = null }: RestoringSetCardProps) {
+  const title = name ?? setNum;
+  const { color, radius, space, size } = useTheme();
+  return (
+    <View style={{ borderRadius: radius.card, overflow: 'hidden', backgroundColor: color.surface }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, restoring from sync`}
+        accessibilityState={{ disabled: true }}
+        disabled
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.xl,
+          minHeight: size.touch,
+          padding: space.xxl,
+          borderRadius: radius.card,
+          backgroundColor: color.surface,
+        }}
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <AppText variant="cardTitle" numberOfLines={2}>
+            {title}
+          </AppText>
+          <AppText variant="meta" color="textSoft" style={{ marginTop: space.xs }}>
+            Restoring your counts…
+          </AppText>
+        </View>
+        <ProgressRing found={0} required={0} size={64} pending />
+      </Pressable>
+    </View>
+  );
+}

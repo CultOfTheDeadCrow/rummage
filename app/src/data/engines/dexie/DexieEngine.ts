@@ -9,10 +9,11 @@ import {
   toTombstone,
   unusedUrls,
 } from '../../fromSetFile';
-import { clampTimestamps, foundTriples, planRemote } from '../../remoteApply';
+import { clampTimestamps, foundTriples, planRemote, restoredRows } from '../../remoteApply';
 import {
   HISTORY_KEEP,
   HISTORY_PAGE,
+  type ApplyRemoteResult,
   type RemovedSet,
   type Repositories,
   type SyncSetRow,
@@ -24,6 +25,7 @@ import type {
   SetFile,
   SetPartRecord,
   SetRecord,
+  SyncSetEntry,
   SyncState,
 } from '../../types';
 import type { SpikeEngine } from '../types';
@@ -156,6 +158,33 @@ export function createDexieEngine(name: string): DexieEngine {
     const unusedImageUrls = unusedUrls(removed, used);
     await db.image_gone.bulkDelete(unusedImageUrls);
     return { setNum, unusedImageUrls };
+  }
+
+  // The decision and write of one remote entry, run inside a transaction over REMOVE_TABLES and
+  // shared by applyRemoteSet and restoreSet (D-14).
+  async function applyRemoteInTx(setNum: string, remote: SyncSetEntry): Promise<ApplyRemoteResult> {
+    const row = await db.sets.get(setNum);
+    const parts =
+      row && row.deletedAt === null
+        ? await db.set_parts.where('setNum').equals(setNum).toArray()
+        : [];
+    const plan = planRemote(row, parts, remote);
+    if (plan.kind === 'remove') {
+      const removed = await tombstoneInTx(row as SetRecord, plan.tombstone);
+      return { kind: 'removed', unusedImageUrls: removed.unusedImageUrls };
+    }
+    if (plan.kind !== 'apply') return { kind: plan.kind };
+    const before = row?.partsFound ?? 0;
+    for (const c of plan.changed) {
+      await db.set_parts.update([setNum, c.partNum, c.colorId], { found: c.found });
+    }
+    await db.sets.put(plan.next);
+    return {
+      kind: 'applied',
+      changed: plan.changed,
+      partsFoundBefore: before,
+      partsFoundAfter: plan.next.partsFound,
+    };
   }
 
   return {
@@ -397,29 +426,20 @@ export function createDexieEngine(name: string): DexieEngine {
       // is stored now, not against anything read before the network call (D-14).
       applyRemoteSet: (setNum, remote) =>
         guarded(() =>
+          db.transaction('rw', ...REMOVE_TABLES, () => applyRemoteInTx(setNum, remote)),
+        ),
+
+      // TRACER: only the "no live row" case is written; a live row is not decided here yet.
+      restoreSet: (file, remote, nowIso) =>
+        guarded(() =>
           db.transaction('rw', ...REMOVE_TABLES, async () => {
-            const row = await db.sets.get(setNum);
-            const parts =
-              row && row.deletedAt === null
-                ? await db.set_parts.where('setNum').equals(setNum).toArray()
-                : [];
-            const plan = planRemote(row, parts, remote);
-            if (plan.kind === 'remove') {
-              const removed = await tombstoneInTx(row as SetRecord, plan.tombstone);
-              return { kind: 'removed' as const, unusedImageUrls: removed.unusedImageUrls };
-            }
-            if (plan.kind !== 'apply') return { kind: plan.kind };
-            const before = row?.partsFound ?? 0;
-            for (const c of plan.changed) {
-              await db.set_parts.update([setNum, c.partNum, c.colorId], { found: c.found });
-            }
-            await db.sets.put(plan.next);
-            return {
-              kind: 'applied' as const,
-              changed: plan.changed,
-              partsFoundBefore: before,
-              partsFoundAfter: plan.next.partsFound,
-            };
+            const row = await db.sets.get(file.setNum);
+            if (row && row.deletedAt === null) return { kind: 'unchanged' as const };
+            const { set, parts } = restoredRows(file, remote, nowIso);
+            await db.set_parts.where('setNum').equals(file.setNum).delete();
+            await db.sets.put(set);
+            await db.set_parts.bulkAdd(parts);
+            return 'restored' as const;
           }),
         ),
     },

@@ -1,9 +1,14 @@
 import { useEffect } from 'react';
 
+import { fetchSetFile } from '../catalog/fetchSetFile';
 import { useRepositories } from '../data/RepositoriesProvider';
+import { getOfflineDownloads } from '../offline/offlineDownloads';
 import { subscribeLocalChanges } from './changeNotifier';
+import { createRestorer, registerAppRestorer } from './restore';
+import { restoreStore } from './restoreStore';
 import { createSyncScheduler } from './scheduler';
 import { attachSyncRepositories, getSyncEngine } from './syncEngine';
+import { syncStore } from './syncStore';
 import { subscribeSyncTriggers } from './triggers';
 
 /** The first screen loads before sync starts (Claude's discretion, 06-05). */
@@ -29,6 +34,18 @@ export function SyncStartup(): null {
       void getSyncEngine().start();
     }, SYNC_START_DELAY_MS);
 
+    // Sets the server has and this device does not are restored as the sync brings them (D-12).
+    const restorer = createRestorer({
+      repositories,
+      fetchSetFile,
+      downloads: getOfflineDownloads(),
+      store: restoreStore,
+      publishRevision: () => syncStore.publish({ revision: syncStore.get().revision + 1 }),
+      now: () => new Date().toISOString(),
+    });
+    registerAppRestorer(restorer);
+    const unsubscribeResults = getSyncEngine().subscribeResults(restorer.handle);
+
     const scheduler = createSyncScheduler({
       run: (reason) => {
         void getSyncEngine().sync(reason);
@@ -46,6 +63,8 @@ export function SyncStartup(): null {
 
     return () => {
       clearTimeout(timer);
+      unsubscribeResults();
+      registerAppRestorer(null);
       unsubscribeChanges();
       unsubscribeTriggers();
       scheduler.cancel();

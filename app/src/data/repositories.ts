@@ -189,6 +189,23 @@ export interface SyncRepository {
    * `nowIso` is not used by the apply yet; it is kept for the history entry of plan 06-14.
    */
   applyRemoteSet(setNum: string, remote: SyncSetEntry, nowIso: string): Promise<ApplyRemoteResult>;
+
+  /**
+   * Restores a set the device does not have (SYNC-07, D-12) in ONE transaction, so a half-restored
+   * set (a row with zero counts that a sync could push) never exists. With no live row (none, or a
+   * tombstone) it writes the set row from `toSetRecord(file, nowIso)` and the part rows from
+   * `toPartRecords(file)` with each found = min(remote count for that (partNum, colorId), required)
+   * (absent = 0, remote parts the file does not know are ignored); partsFound and piles come from
+   * those part rows; updatedAt = remote.updatedAt; onShoppingList and currentPile come from the
+   * remote; addedAt = nowIso; dataVersion = file.dataVersion. It replaces a tombstone the way addSet
+   * does and gives 'restored'. When a live row is already there it runs the applyRemoteSet decision
+   * inside the same transaction and gives that result, writing the file's rows nowhere.
+   */
+  restoreSet(
+    file: SetFile,
+    remote: SyncSetEntry,
+    nowIso: string,
+  ): Promise<'restored' | ApplyRemoteResult>;
 }
 
 export interface CatalogRepository {
