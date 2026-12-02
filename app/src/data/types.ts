@@ -116,6 +116,29 @@ export interface SyncState {
   syncKey: string | null;
   lastSyncedAt: string | null;
   lastError: string | null;
+  /** The Sync switch (D-11). A stored row without the field means true. */
+  syncEnabled: boolean;
+}
+
+// The sync document (SYNC-05, SYNC-06): exactly the JSON the sync service stores, one entry per set.
+// Timestamps are the fixed 24-character UTC form `YYYY-MM-DDTHH:MM:SS.mmmZ`, so plain string
+// comparison is the merge. History, piles and ui state are never part of it.
+/** One found count: [partNum, colorId, count], count > 0. */
+export type FoundTriple = [string, number, number];
+
+export interface SyncSetEntry {
+  updatedAt: string;
+  deletedAt: string | null;
+  dataVersion: string;
+  onShoppingList: boolean;
+  currentPile: string | null;
+  /** Sorted by (partNum, colorId) in plain code-unit order; a tombstone's list is []. */
+  found: FoundTriple[];
+}
+
+export interface SyncDocument {
+  schemaVersion: 1;
+  sets: Record<string, SyncSetEntry>;
 }
 
 // The colour-family and part-category lists, fetched once and cached locally so sorting works

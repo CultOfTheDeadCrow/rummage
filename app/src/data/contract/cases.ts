@@ -840,11 +840,11 @@ export const fullCases: ContractCase<Repositories>[] = [
     },
   },
   {
-    name: 'syncState.get on an empty store is all null',
+    name: 'syncState.get on an empty store is all null with sync on',
     async run({ syncState }) {
       checkEqual(
         await syncState.get(),
-        { syncKey: null, lastSyncedAt: null, lastError: null },
+        { syncKey: null, lastSyncedAt: null, lastError: null, syncEnabled: true },
         'empty sync state',
       );
     },
@@ -853,7 +853,7 @@ export const fullCases: ContractCase<Repositories>[] = [
     name: 'syncState.update returns and stores the merged state',
     async run({ syncState }) {
       const returned = await syncState.update({ lastError: 'x' });
-      const expected = { syncKey: null, lastSyncedAt: null, lastError: 'x' };
+      const expected = { syncKey: null, lastSyncedAt: null, lastError: 'x', syncEnabled: true };
       checkEqual(returned, expected, 'update result');
       checkEqual(await syncState.get(), expected, 'get after update');
     },

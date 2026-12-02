@@ -7,6 +7,7 @@ import {
   toTombstone,
   unusedUrls,
 } from '../fromSetFile';
+import { foundTriples, planRemote } from '../remoteApply';
 import { HISTORY_KEEP, HISTORY_PAGE, type Repositories } from '../repositories';
 import type { Catalog, ChangeEntry, SetPartRecord, SetRecord, SyncState } from '../types';
 
@@ -39,7 +40,12 @@ function copyCatalog(catalog: Catalog): Catalog {
 export function createMemoryRepositories(): Repositories {
   const sets = new Map<string, SetRecord>();
   const parts = new Map<string, SetPartRecord[]>(); // kept sorted by (partNum, colorId)
-  let syncState: SyncState = { syncKey: null, lastSyncedAt: null, lastError: null };
+  let syncState: SyncState = {
+    syncKey: null,
+    lastSyncedAt: null,
+    lastError: null,
+    syncEnabled: true,
+  };
   let catalog: Catalog | null = null;
   const hideFound = new Map<string, boolean>();
   const gone = new Map<string, string>(); // url -> when it was marked "no image"
@@ -240,6 +246,45 @@ export function createMemoryRepositories(): Repositories {
       async update(patch) {
         syncState = { ...syncState, ...patch };
         return { ...syncState };
+      },
+
+      // Check and set with no await in between, so two calls at once store one key.
+      async ensureSyncKey(candidate) {
+        if (syncState.syncKey) return syncState.syncKey;
+        syncState = { ...syncState, syncKey: candidate };
+        return candidate;
+      },
+    },
+
+    sync: {
+      async readForSync() {
+        return [...sets.values()]
+          .sort((a, b) => compare(a.setNum, b.setNum))
+          .map((set) => ({
+            set: copySet(set),
+            found: set.deletedAt === null ? foundTriples(parts.get(set.setNum) ?? []) : [],
+          }));
+      },
+
+      // Synchronous from the read to the write: nothing can change the row in between (D-14).
+      async applyRemoteSet(setNum, remote) {
+        const row = sets.get(setNum);
+        const rows = row && row.deletedAt === null ? (parts.get(setNum) ?? []) : [];
+        const plan = planRemote(row, rows, remote);
+        if (plan.kind === 'remove') return { kind: 'kept-local' };
+        if (plan.kind !== 'apply') return { kind: plan.kind };
+        const before = row?.partsFound ?? 0;
+        for (const c of plan.changed) {
+          const part = rows.find((p) => p.partNum === c.partNum && p.colorId === c.colorId);
+          if (part) part.found = c.found;
+        }
+        sets.set(setNum, copySet(plan.next));
+        return {
+          kind: 'applied',
+          changed: plan.changed,
+          partsFoundBefore: before,
+          partsFoundAfter: plan.next.partsFound,
+        };
       },
     },
   };

@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { WebGlobalStyles } from '../components/WebGlobalStyles';
 import { RepositoriesProvider } from '../data/RepositoriesProvider';
 import { OfflineStartup } from '../offline/OfflineStartup';
+import { SyncStartup } from '../sync/SyncStartup';
 import { useAppFonts } from '../theme/fonts';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
 
@@ -45,6 +46,7 @@ export default function RootLayout() {
       <WebGlobalStyles />
       <RepositoriesProvider>
         <OfflineStartup />
+        <SyncStartup />
         <RootStack />
       </RepositoriesProvider>
     </ThemeProvider>

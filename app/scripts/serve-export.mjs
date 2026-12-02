@@ -95,6 +95,14 @@ const server = http.createServer((req, res) => {
     res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
   }
 
+  // The local server has no sync service. A connection closed with no answer is what the app sees
+  // when it cannot reach the network, so specs without the sync fake see the app as offline, never
+  // as failing (a 404 or 405 would be read as a server error).
+  if ((req.url || '').startsWith('/api/')) {
+    req.socket.destroy();
+    return;
+  }
+
   data(req, res, () => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.statusCode = 405;

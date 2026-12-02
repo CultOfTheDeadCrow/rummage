@@ -1,9 +1,10 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
 import { AppText } from '../../components/AppText';
 import { Icon } from '../../components/Icon';
+import { SyncCard } from '../../components/SyncCard';
 import { readInstallEnvironment } from '../../offline/installState';
 import { readStorageProtection } from '../../offline/persistence';
 import { storageRowCopy, type StorageProtection } from '../../offline/storageStatus';
@@ -73,23 +74,28 @@ export default function SettingsScreen() {
     justifyContent: 'space-between',
     paddingVertical: space.xl,
   } as const;
+  // A ScrollView: the Sync & backup card grows (plan 06-09), so the footnote must stay reachable
+  // above the tab bar on a small screen.
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: color.bg,
+    <ScrollView
+      style={{ flex: 1, backgroundColor: color.bg }}
+      contentContainerStyle={{
         paddingHorizontal: space.screenX,
         paddingTop: topPadding,
+        paddingBottom: space.xxl,
       }}
     >
       <AppText variant="screenTitle">Settings</AppText>
+      <View style={{ marginTop: space.section }}>
+        <SyncCard />
+      </View>
       <View
         testID="settings-card"
         style={{
           backgroundColor: color.surface,
           borderRadius: radius.card,
           paddingHorizontal: space.xxl,
-          marginTop: space.section,
+          marginTop: space.xxl,
         }}
       >
         <View style={rowStyle}>
@@ -127,6 +133,6 @@ export default function SettingsScreen() {
         Set and part data from Rebrickable. Rummage isn’t affiliated with or endorsed by any brick
         manufacturer.
       </AppText>
-    </View>
+    </ScrollView>
   );
 }
