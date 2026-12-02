@@ -429,12 +429,19 @@ export function createDexieEngine(name: string): DexieEngine {
           db.transaction('rw', ...REMOVE_TABLES, () => applyRemoteInTx(setNum, remote)),
         ),
 
-      // TRACER: only the "no live row" case is written; a live row is not decided here yet.
+      // One transaction over the set row and its parts: the row and its counts land together or not
+      // at all, so no sync can push a half-restored set (SYNC-07). A live row runs the applyRemoteSet
+      // decision instead.
       restoreSet: (file, remote, nowIso) =>
         guarded(() =>
           db.transaction('rw', ...REMOVE_TABLES, async () => {
             const row = await db.sets.get(file.setNum);
-            if (row && row.deletedAt === null) return { kind: 'unchanged' as const };
+            if (row && row.deletedAt === null) return applyRemoteInTx(file.setNum, remote);
+            // No live row: only a remote that is not beaten by a local tombstone restores the set.
+            const plan = planRemote(row, [], remote);
+            if (plan.kind === 'kept-local' || plan.kind === 'unchanged') {
+              return { kind: plan.kind } as ApplyRemoteResult;
+            }
             const { set, parts } = restoredRows(file, remote, nowIso);
             await db.set_parts.where('setNum').equals(file.setNum).delete();
             await db.sets.put(set);

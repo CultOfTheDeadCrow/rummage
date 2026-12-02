@@ -325,9 +325,13 @@ export function createMemoryRepositories(): Repositories {
         return applyRemote(setNum, remote);
       },
 
-      // TRACER: only the "no live row" case is written; a live row is not decided here yet.
+      // Synchronous from the read to the write, so the set row and its counts land together (SYNC-07).
       async restoreSet(file, remote, nowIso) {
-        if (sets.get(file.setNum)?.deletedAt === null) return { kind: 'unchanged' };
+        const row = sets.get(file.setNum);
+        if (row?.deletedAt === null) return applyRemote(file.setNum, remote);
+        // No live row: only a remote that is not beaten by a local tombstone restores the set.
+        const plan = planRemote(row, [], remote);
+        if (plan.kind === 'kept-local' || plan.kind === 'unchanged') return { kind: plan.kind };
         const { set, parts: rows } = restoredRows(file, remote, nowIso);
         sets.set(file.setNum, set);
         parts.set(file.setNum, rows.sort(byPartThenColor));
