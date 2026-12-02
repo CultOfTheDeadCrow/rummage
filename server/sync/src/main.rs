@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use rummage_sync::api::{AppState, router};
 use rummage_sync::config::Config;
+use rummage_sync::limits::spawn_housekeeping;
 use rummage_sync::store::Store;
 use tracing_subscriber::EnvFilter;
 
@@ -34,7 +35,9 @@ async fn run() -> Result<(), String> {
     }
     let conn = Store::open(&cfg.db_path).map_err(|e| format!("cannot open the database: {e}"))?;
     let bind = cfg.bind;
-    let app = router(AppState::new(conn, cfg));
+    let state = AppState::new(conn, cfg);
+    spawn_housekeeping(state.limiters.clone());
+    let app = router(state);
 
     let listener = tokio::net::TcpListener::bind(bind)
         .await

@@ -4,17 +4,18 @@
 //! in a response, an error or a log line. There is no DELETE route: an old key's
 //! document stays until the 18-month cleanup (D-10).
 
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::rejection::BytesRejection;
-use axum::extract::{DefaultBodyLimit, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, RETRY_AFTER, X_CONTENT_TYPE_OPTIONS};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::middleware::map_response;
+use axum::middleware::{Next, from_fn_with_state, map_response};
 use axum::response::Response;
 use axum::routing::get;
+use axum::{Extension, Router};
 use rusqlite::{Connection, TransactionBehavior};
 use serde_json::json;
 use time::OffsetDateTime;
@@ -23,6 +24,7 @@ use crate::config::Config;
 use crate::doc::{Document, ValidationError, format_iso, validate};
 use crate::error::{ApiError, StoreError};
 use crate::keyauth::key_hash;
+use crate::limits::{ClientIp, Limiters, Refused, client_ip};
 use crate::merge::{MergeError, merge_documents};
 use crate::store::Store;
 
@@ -34,6 +36,8 @@ pub struct AppState {
     pub db: Arc<Mutex<Connection>>,
     pub cfg: Arc<Config>,
     pub clock: Clock,
+    /// The per-IP limiters, built from `cfg.rate_limits`. `main` starts their cleanup.
+    pub limiters: Arc<Limiters>,
 }
 
 impl AppState {
@@ -43,10 +47,12 @@ impl AppState {
     }
 
     pub fn with_clock(conn: Connection, cfg: Config, clock: Clock) -> AppState {
+        let limiters = Arc::new(Limiters::new(&cfg.rate_limits));
         AppState {
             db: Arc::new(Mutex::new(conn)),
             cfg: Arc::new(cfg),
             clock,
+            limiters,
         }
     }
 }
@@ -57,8 +63,31 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/health", get(health))
         .route("/api/v1/progress", get(get_progress).put(put_progress))
         .layer(DefaultBodyLimit::max(body_limit))
+        .layer(from_fn_with_state(state.clone(), general_limit))
         .layer(map_response(api_headers))
         .with_state(state)
+}
+
+/// The all-routes limiter. It runs before routing's handlers, so a flood of anything,
+/// unknown paths and health checks included, is refused with 429, and it hands the
+/// client address to the handlers.
+async fn general_limit(State(app): State<AppState>, mut req: Request, next: Next) -> Response {
+    let peer = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|info| info.0);
+    let ip = client_ip(req.headers(), peer);
+    if let Err(refused) = app.limiters.check_general(ip) {
+        return error_response(&rate_limited(refused));
+    }
+    req.extensions_mut().insert(ClientIp(ip));
+    next.run(req).await
+}
+
+fn rate_limited(refused: Refused) -> ApiError {
+    ApiError::RateLimited {
+        retry_after_secs: refused.retry_after_secs,
+    }
 }
 
 /// Every response, errors and unknown routes included, is uncacheable and not sniffable.
@@ -84,7 +113,13 @@ fn error_response(err: &ApiError) -> Response {
         }
         _ => json!({ "error": err.code() }),
     };
-    json_response(err.status(), body.to_string())
+    let mut res = json_response(err.status(), body.to_string());
+    // 429 carries `Retry-After` in whole seconds, from governor's not-until time.
+    if let ApiError::RateLimited { retry_after_secs } = err {
+        res.headers_mut()
+            .insert(RETRY_AFTER, HeaderValue::from(*retry_after_secs));
+    }
+    res
 }
 
 fn document_response(doc: &Document) -> Response {
@@ -112,12 +147,16 @@ async fn health() -> Response {
     json_response(StatusCode::OK, json!({ "status": "ok" }).to_string())
 }
 
-async fn get_progress(State(app): State<AppState>, headers: HeaderMap) -> Response {
+async fn get_progress(
+    State(app): State<AppState>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
+    headers: HeaderMap,
+) -> Response {
     let Some(hash) = key_hash(&headers) else {
         return error_response(&ApiError::BadKey);
     };
     let now = (app.clock)();
-    let result = tokio::task::spawn_blocking(move || get_blocking(&app, &hash, now)).await;
+    let result = tokio::task::spawn_blocking(move || get_blocking(&app, &hash, now, ip)).await;
     match result {
         Ok(Ok(doc)) => document_response(&doc),
         Ok(Err(err)) => error_response(&err),
@@ -125,17 +164,27 @@ async fn get_progress(State(app): State<AppState>, headers: HeaderMap) -> Respon
     }
 }
 
-fn get_blocking(app: &AppState, hash: &str, now: OffsetDateTime) -> Result<Document, ApiError> {
+fn get_blocking(
+    app: &AppState,
+    hash: &str,
+    now: OffsetDateTime,
+    ip: IpAddr,
+) -> Result<Document, ApiError> {
     let conn = lock(&app.db);
-    let doc = Store::get(&conn, hash)
-        .map_err(|e| internal(&e))?
-        .ok_or(ApiError::UnknownKey)?;
+    let Some(doc) = Store::get(&conn, hash).map_err(|e| internal(&e))? else {
+        // Only a miss spends the failed-lookup budget: a family's own syncs never do.
+        return Err(match app.limiters.check_failed_get(ip) {
+            Ok(()) => ApiError::UnknownKey,
+            Err(refused) => rate_limited(refused),
+        });
+    };
     Store::touch(&conn, hash, &format_iso(now)).map_err(|e| internal(&e))?;
     Ok(doc)
 }
 
 async fn put_progress(
     State(app): State<AppState>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
@@ -163,7 +212,7 @@ async fn put_progress(
     }
     let now = (app.clock)();
     let result =
-        tokio::task::spawn_blocking(move || put_blocking(&app, &hash, &incoming, now)).await;
+        tokio::task::spawn_blocking(move || put_blocking(&app, &hash, &incoming, now, ip)).await;
     match result {
         Ok(Ok(merged)) => document_response(&merged),
         Ok(Err(err)) => error_response(&err),
@@ -174,25 +223,33 @@ async fn put_progress(
 /// Read, merge and write in one `BEGIN IMMEDIATE` transaction under the connection
 /// mutex, so two devices' concurrent PUTs cannot overwrite each other's merge. A merge
 /// error drops the transaction, which rolls back: nothing is stored.
+///
+/// The new-key budget is spent here, only when no row exists yet and only once the
+/// merge has succeeded, right before the insert. A refusal drops the transaction too,
+/// so a rate-limited PUT creates no row.
 fn put_blocking(
     app: &AppState,
     hash: &str,
     incoming: &Document,
     now: OffsetDateTime,
+    ip: IpAddr,
 ) -> Result<Document, ApiError> {
     let mut conn = lock(&app.db);
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|e| internal(&StoreError::from(e)))?;
-    let stored = Store::get(&tx, hash)
-        .map_err(|e| internal(&e))?
-        .unwrap_or_default();
-    let merged = merge_documents(&stored, incoming, now).map_err(|e| match e {
-        MergeError::InvalidTimestamp => ApiError::InvalidDocument,
-        MergeError::ClockAhead => ApiError::ClockAhead {
-            server_time: format_iso(now),
-        },
-    })?;
+    let stored = Store::get(&tx, hash).map_err(|e| internal(&e))?;
+    let is_new_key = stored.is_none();
+    let merged =
+        merge_documents(&stored.unwrap_or_default(), incoming, now).map_err(|e| match e {
+            MergeError::InvalidTimestamp => ApiError::InvalidDocument,
+            MergeError::ClockAhead => ApiError::ClockAhead {
+                server_time: format_iso(now),
+            },
+        })?;
+    if is_new_key {
+        app.limiters.check_new_key(ip).map_err(rate_limited)?;
+    }
     Store::put(&tx, hash, &merged, &format_iso(now)).map_err(|e| internal(&e))?;
     tx.commit().map_err(|e| internal(&StoreError::from(e)))?;
     Ok(merged)
