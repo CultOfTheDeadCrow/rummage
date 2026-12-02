@@ -20,6 +20,7 @@ import {
 import type {
   Catalog,
   ChangeEntry,
+  PileSort,
   SetFile,
   SetPartRecord,
   SetRecord,
@@ -46,7 +47,7 @@ const EMPTY_SYNC: SyncState = {
 export class RummageDexie extends Dexie {
   sets!: Table<SetRecord, string>;
   set_parts!: Table<SetPartRecord, PartKey>;
-  ui_state!: Table<{ setNum: string; hideFound: boolean }, string>;
+  ui_state!: Table<{ setNum: string; hideFound?: boolean; pileSort?: PileSort }, string>;
   sync_state!: Table<SyncRow, number>;
   catalog!: Table<{ key: string } & Catalog, string>;
   change_log!: EntityTable<ChangeEntry, 'id'>;
@@ -442,10 +443,26 @@ export function createDexieEngine(name: string): DexieEngine {
       getHideFound: (setNum) =>
         guarded(async () => (await db.ui_state.get(setNum))?.hideFound ?? false),
 
+      // Read, merge, write in one transaction: the row holds two independent view settings and a
+      // whole-row put of one would erase the other (RESEARCH Pitfall 10).
       setHideFound: (setNum, hide) =>
-        guarded(async () => {
-          await db.ui_state.put({ setNum, hideFound: hide });
-        }),
+        guarded(() =>
+          db.transaction('rw', db.ui_state, async () => {
+            const row = await db.ui_state.get(setNum);
+            await db.ui_state.put({ ...row, setNum, hideFound: hide });
+          }),
+        ),
+
+      getPileSort: (setNum) =>
+        guarded(async () => (await db.ui_state.get(setNum))?.pileSort ?? 'catalog'),
+
+      setPileSort: (setNum, sort) =>
+        guarded(() =>
+          db.transaction('rw', db.ui_state, async () => {
+            const row = await db.ui_state.get(setNum);
+            await db.ui_state.put({ ...row, setNum, pileSort: sort });
+          }),
+        ),
     },
 
     images: {

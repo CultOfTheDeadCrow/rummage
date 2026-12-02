@@ -1,4 +1,4 @@
-import type { PileTotal, SetRecord } from '../data/types';
+import type { PileSort, PileTotal, SetRecord } from '../data/types';
 import type { CatalogLookup } from './catalogLookup';
 
 // Pile rules for the Sets card and the sorting screen. Pure and framework-free, with plain
@@ -13,18 +13,39 @@ function compare<T extends string | number>(a: T, b: T): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** The pile orders in the order the sort menu lists them (D-18). */
+export const PILE_SORTS: readonly PileSort[] = ['most-left', 'fewest-left', 'catalog', 'a-z'];
+
+export const PILE_SORT_LABELS: Record<PileSort, string> = {
+  'most-left': 'Most left first',
+  'fewest-left': 'Fewest left first',
+  catalog: 'Catalog order',
+  'a-z': 'A to Z',
+};
+
 /**
- * The rail order: families with pieces left by `orderOf` (then familyId), followed by finished
- * families in the same order.
+ * The rail order (D-18): families with pieces left by the chosen `sort`, followed by finished
+ * families in the same order. Every order breaks ties by `orderOf`, then familyId. 'a-z' needs
+ * `nameOf` and compares names by code units (never localeCompare, so every device orders alike);
+ * without it, or for a stored value this app does not know, the order is the catalog's.
  */
 export function railOrder(
   piles: readonly PileTotal[],
   orderOf: (familyId: string) => number,
+  sort: PileSort = 'catalog',
+  nameOf?: (familyId: string) => string,
 ): string[] {
-  const byOrder = (a: PileTotal, b: PileTotal) =>
+  const byCatalog = (a: PileTotal, b: PileTotal) =>
     compare(orderOf(a.familyId), orderOf(b.familyId)) || compare(a.familyId, b.familyId);
-  const open = piles.filter((p) => piecesLeft(p) > 0).sort(byOrder);
-  const done = piles.filter((p) => piecesLeft(p) === 0).sort(byOrder);
+  let primary: (a: PileTotal, b: PileTotal) => number = () => 0;
+  if (sort === 'most-left') primary = (a, b) => compare(piecesLeft(b), piecesLeft(a));
+  else if (sort === 'fewest-left') primary = (a, b) => compare(piecesLeft(a), piecesLeft(b));
+  else if (sort === 'a-z' && nameOf) {
+    primary = (a, b) => compare(nameOf(a.familyId), nameOf(b.familyId));
+  }
+  const byMode = (a: PileTotal, b: PileTotal) => primary(a, b) || byCatalog(a, b);
+  const open = piles.filter((p) => piecesLeft(p) > 0).sort(byMode);
+  const done = piles.filter((p) => piecesLeft(p) === 0).sort(byMode);
   return [...open, ...done].map((p) => p.familyId);
 }
 

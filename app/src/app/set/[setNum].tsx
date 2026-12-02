@@ -11,7 +11,7 @@ import {
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { SetRecord } from '../../data/types';
+import type { PileSort, SetRecord } from '../../data/types';
 import { isValidSetNum } from '../../catalog/setNum';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import { AppText } from '../../components/AppText';
@@ -169,7 +169,7 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
 
   const [nav, setNav] = useState(() => ({
     pile: initialPile(set.piles, set.currentPile, lookup.familyOrder),
-    order: railOrder(store.pileTotals(), lookup.familyOrder),
+    order: railOrder(store.pileTotals(), lookup.familyOrder, ready.pileSort, lookup.familyName),
   }));
   const { pile, order } = nav;
 
@@ -194,6 +194,8 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
 
   const hideFound = ready.hideFound;
   const setHideFound = ready.setHideFound;
+  const pileSort = ready.pileSort;
+  const setPileSort = ready.setPileSort;
 
   // Under reduced motion a completed part moves without the fade (D-09).
   const reducedMotion = useReducedMotion();
@@ -226,9 +228,25 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
       if (familyId === nav.pile) return;
       // Leaving a pile applies its waiting moves first, then the rail order is frozen anew.
       store.setActivePile(familyId);
-      setNav({ pile: familyId, order: railOrder(store.pileTotals(), lookup.familyOrder) });
+      setNav({
+        pile: familyId,
+        order: railOrder(store.pileTotals(), lookup.familyOrder, pileSort, lookup.familyName),
+      });
     },
-    [nav.pile, store, lookup],
+    [nav.pile, store, lookup, pileSort],
+  );
+
+  // Choosing an order is an explicit action, so it applies at once: the rail re-sorts and the
+  // selected pile stays (D-18, UI-SPEC Y10). The choice is stored by the hook.
+  const onPileSort = useCallback(
+    (sort: PileSort) => {
+      setPileSort(sort);
+      setNav((prev) => ({
+        pile: prev.pile,
+        order: railOrder(store.pileTotals(), lookup.familyOrder, sort, lookup.familyName),
+      }));
+    },
+    [setPileSort, store, lookup],
   );
 
   // The rows are recomputed only when something moved (structure version), the column count, the
@@ -340,6 +358,8 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
           remove.open(found, required);
         }}
         moreButtonRef={remove.moreButton}
+        pileSort={pileSort}
+        onPileSort={onPileSort}
       />
 
       {/* One tree for both layouts, so a rotation moves the rail without remounting the grid. */}

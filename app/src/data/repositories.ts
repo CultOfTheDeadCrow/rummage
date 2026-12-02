@@ -4,6 +4,7 @@ import type {
   Change,
   ChangeEntry,
   FoundTriple,
+  PileSort,
   SetFile,
   SetPartRecord,
   SetRecord,
@@ -207,6 +208,15 @@ export interface UiStateRepository {
    * included, stays as it is, because a display preference is not progress.
    */
   setHideFound(setNum: string, hide: boolean): Promise<void>;
+
+  /** The stored pile order of a set; 'catalog' when nothing is stored for it (D-18). */
+  getPileSort(setNum: string): Promise<PileSort>;
+
+  /**
+   * Stores the pile order of a set. Changes nothing else: the set row, its updatedAt included,
+   * and the "Hide found" flag stay as they are. Local view state, never synced.
+   */
+  setPileSort(setNum: string, sort: PileSort): Promise<void>;
 }
 
 export interface ImagesRepository {

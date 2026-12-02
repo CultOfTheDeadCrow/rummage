@@ -55,6 +55,12 @@ export interface SetRecord {
   piles: PileTotal[];
 }
 
+/**
+ * How the pile rail is ordered (D-18): most pieces left first, fewest left first, the catalog's
+ * family order (the default) or by family name. Stored per set on this device only.
+ */
+export type PileSort = 'most-left' | 'fewest-left' | 'catalog' | 'a-z';
+
 /** One colour pile of a set: how many pieces it needs and how many are found. */
 export interface PileTotal {
   familyId: string;

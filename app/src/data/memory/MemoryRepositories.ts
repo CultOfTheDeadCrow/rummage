@@ -9,7 +9,7 @@ import {
 } from '../fromSetFile';
 import { clampTimestamps, foundTriples, planRemote } from '../remoteApply';
 import { HISTORY_KEEP, HISTORY_PAGE, type RemovedSet, type Repositories } from '../repositories';
-import type { Catalog, ChangeEntry, SetPartRecord, SetRecord, SyncState } from '../types';
+import type { Catalog, ChangeEntry, PileSort, SetPartRecord, SetRecord, SyncState } from '../types';
 
 // In-memory implementation of all three repositories. It backs the app until the user picks a
 // storage engine (plan 02-07), and it backs UI tests. Rows are returned as copies, so callers can
@@ -47,7 +47,8 @@ export function createMemoryRepositories(): Repositories {
     syncEnabled: true,
   };
   let catalog: Catalog | null = null;
-  const hideFound = new Map<string, boolean>();
+  // The per-set view settings, one row per set like the ui_state store.
+  const uiRows = new Map<string, { hideFound?: boolean; pileSort?: PileSort }>();
   const gone = new Map<string, string>(); // url -> when it was marked "no image"
   const changes = new Map<string, ChangeEntry[]>(); // per set, oldest first
   let nextEntryId = 1; // one counter for the whole store, like an auto-increment key
@@ -66,7 +67,7 @@ export function createMemoryRepositories(): Repositories {
     sets.set(setNum, tombstone);
     parts.delete(setNum);
     changes.delete(setNum);
-    hideFound.delete(setNum);
+    uiRows.delete(setNum);
     const unusedImageUrls = unusedUrls(removed, used);
     for (const url of unusedImageUrls) gone.delete(url);
     return { setNum, unusedImageUrls };
@@ -222,11 +223,19 @@ export function createMemoryRepositories(): Repositories {
 
     ui: {
       async getHideFound(setNum) {
-        return hideFound.get(setNum) ?? false;
+        return uiRows.get(setNum)?.hideFound ?? false;
       },
 
       async setHideFound(setNum, hide) {
-        hideFound.set(setNum, hide);
+        uiRows.set(setNum, { ...uiRows.get(setNum), hideFound: hide });
+      },
+
+      async getPileSort(setNum) {
+        return uiRows.get(setNum)?.pileSort ?? 'catalog';
+      },
+
+      async setPileSort(setNum, sort) {
+        uiRows.set(setNum, { ...uiRows.get(setNum), pileSort: sort });
       },
     },
 

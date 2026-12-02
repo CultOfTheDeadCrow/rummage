@@ -6,7 +6,7 @@ import {
   type ComponentRef,
   type Ref,
 } from 'react';
-import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, useWindowDimensions, View, type Role } from 'react-native';
 
 import { fontFamily } from '../theme/fonts';
 import { offline } from '../theme/tokens';
@@ -15,7 +15,9 @@ import { AppText } from './AppText';
 import { focusNode, focusNodeWhenReady } from './focusNode';
 import { Icon, type IconName } from './Icon';
 
-export interface OverflowMenuItem {
+/** An action row: an icon, a label and what happens on choosing it. */
+export interface OverflowMenuActionItem {
+  kind?: 'item';
   key: string;
   label: string;
   icon: IconName;
@@ -24,6 +26,17 @@ export interface OverflowMenuItem {
   onSelect: () => void;
 }
 
+/** One option of a single-choice group: an 18 px slot holding a check when it is the chosen one. */
+export interface OverflowMenuRadioItem {
+  kind: 'radio';
+  key: string;
+  label: string;
+  checked: boolean;
+  onSelect: () => void;
+}
+
+export type OverflowMenuItem = OverflowMenuActionItem | OverflowMenuRadioItem;
+
 export interface OverflowMenuProps {
   /** The trigger's accessible name ("More actions"). */
   label: string;
@@ -31,6 +44,9 @@ export interface OverflowMenuProps {
   /** The trigger, so focus can return to it when the menu or a dialog it opened closes. */
   triggerRef?: Ref<ComponentRef<typeof Pressable>>;
 }
+
+// React Native's Role type has no menuitemradio; react-native-web writes the value to the DOM as is.
+const RADIO_ROLE = 'menuitemradio' as unknown as Role;
 
 interface Anchor {
   /** Distance from the window's right edge to the trigger's right edge. */
@@ -132,13 +148,16 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
               }}
             >
               {items.map((item, index) => {
-                const textColor = item.danger ? 'danger' : 'text';
+                const radio = item.kind === 'radio';
+                const textColor = !radio && item.danger ? 'danger' : 'text';
                 return (
                   <Pressable
                     key={item.key}
                     ref={index === 0 ? firstItem : undefined}
-                    role="menuitem"
-                    accessibilityRole="menuitem"
+                    role={radio ? RADIO_ROLE : 'menuitem'}
+                    accessibilityRole={radio ? 'radio' : 'menuitem'}
+                    aria-checked={radio ? item.checked : undefined}
+                    accessibilityState={radio ? { checked: item.checked } : undefined}
                     accessibilityLabel={item.label}
                     onPress={() => {
                       setOpen(false);
@@ -153,7 +172,13 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
                       backgroundColor: pressed ? color.border : 'transparent',
                     })}
                   >
-                    <Icon name={item.icon} size={18} color={textColor} />
+                    {item.kind === 'radio' ? (
+                      <View style={{ width: 18, height: 18 }}>
+                        {item.checked ? <Icon name="check" size={18} color="text" /> : null}
+                      </View>
+                    ) : (
+                      <Icon name={item.icon} size={18} color={textColor} />
+                    )}
                     <AppText
                       variant="body"
                       color={textColor}

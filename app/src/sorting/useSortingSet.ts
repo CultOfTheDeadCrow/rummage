@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { loadCatalog } from '../catalog/loadCatalog';
 import { useRepositories } from '../data/RepositoriesProvider';
-import type { Catalog, SetPartRecord, SetRecord } from '../data/types';
+import type { Catalog, PileSort, SetPartRecord, SetRecord } from '../data/types';
 import { catalogLookup, type CatalogLookup } from './catalogLookup';
 import { createSorting, type Sorting, type SortingActions } from './createSorting';
 import { registerQueue } from './queueRegistry';
@@ -24,6 +24,10 @@ export type SortingSetState =
       hideFound: boolean;
       /** Shows the new value at once and stores it in the background. */
       setHideFound(value: boolean): void;
+      /** The stored pile order of this set, read with the set; 'catalog' when none is stored (D-18). */
+      pileSort: PileSort;
+      /** Shows the new order at once and stores it in the background. */
+      setPileSort(sort: PileSort): void;
     };
 
 interface Loaded {
@@ -32,6 +36,7 @@ interface Loaded {
   parts: SetPartRecord[];
   catalog: Catalog | null;
   hideFound: boolean;
+  pileSort: PileSort;
   /** Built once, here in the load effect: present when the set exists and has parts. */
   sorting: Sorting | null;
   error?: boolean;
@@ -50,6 +55,7 @@ export function useSortingSet(setNum: string | null): SortingSetState {
   // The value the user last chose on this screen; it wins over the stored one for the session, also
   // when storing it fails (UI-SPEC S5).
   const [chosen, setChosen] = useState<{ setNum: string; value: boolean } | null>(null);
+  const [chosenSort, setChosenSort] = useState<{ setNum: string; value: PileSort } | null>(null);
 
   useEffect(() => {
     if (setNum === null) return;
@@ -60,10 +66,21 @@ export function useSortingSet(setNum: string | null): SortingSetState {
       console.warn('Could not read Hide found:', e);
       return false;
     });
+    // The same for the pile order: a failed read starts at the catalog order.
+    const readPileSort = ui.getPileSort(setNum).catch((e: unknown): PileSort => {
+      console.warn('Could not read the pile order:', e);
+      return 'catalog';
+    });
     // The failure handler comes last, so that a rejected read and a throw while building the
     // sorting both end in the failed state instead of a permanent 'loading' (WR-02).
-    Promise.all([sets.getSet(setNum), sets.loadParts(setNum), loadCatalog(catalog), readHideFound])
-      .then(([set, parts, cached, hideFound]) => {
+    Promise.all([
+      sets.getSet(setNum),
+      sets.loadParts(setNum),
+      loadCatalog(catalog),
+      readHideFound,
+      readPileSort,
+    ])
+      .then(([set, parts, cached, hideFound, pileSort]) => {
         if (cancelled) return;
         // Built here and only here (WR-04): an effect runs once per load, a render or a memo may run
         // twice (StrictMode), and every extra build would own a second store and write queue.
@@ -79,7 +96,7 @@ export function useSortingSet(setNum: string | null): SortingSetState {
                 ),
               )
             : null;
-        setLoaded({ setNum, set, parts, catalog: cached, hideFound, sorting: built });
+        setLoaded({ setNum, set, parts, catalog: cached, hideFound, pileSort, sorting: built });
       })
       .catch((e: unknown) => {
         console.warn('Could not load the set:', e);
@@ -91,6 +108,7 @@ export function useSortingSet(setNum: string | null): SortingSetState {
             parts: [],
             catalog: null,
             hideFound: false,
+            pileSort: 'catalog',
             sorting: null,
             error: true,
           });
@@ -131,6 +149,22 @@ export function useSortingSet(setNum: string | null): SortingSetState {
     [ui, setNum],
   );
 
+  const pileSort =
+    chosenSort !== null && chosenSort.setNum === setNum
+      ? chosenSort.value
+      : (answered?.pileSort ?? 'catalog');
+
+  const setPileSort = useCallback(
+    (value: PileSort) => {
+      if (setNum === null) return;
+      setChosenSort({ setNum, value });
+      ui.setPileSort(setNum, value).catch((e: unknown) => {
+        console.warn('Could not store the pile order:', e);
+      });
+    },
+    [ui, setNum],
+  );
+
   // A pure mapping of the loaded record; the switch below is layered on top so toggling it never
   // rebuilds anything.
   const base = useMemo<SortingSetState>(() => {
@@ -154,11 +188,14 @@ export function useSortingSet(setNum: string | null): SortingSetState {
       lookup,
       hideFound: false,
       setHideFound: () => undefined,
+      pileSort: 'catalog',
+      setPileSort: () => undefined,
     };
   }, [answered, setNum]);
 
   return useMemo<SortingSetState>(
-    () => (base.status === 'ready' ? { ...base, hideFound, setHideFound } : base),
-    [base, hideFound, setHideFound],
+    () =>
+      base.status === 'ready' ? { ...base, hideFound, setHideFound, pileSort, setPileSort } : base,
+    [base, hideFound, setHideFound, pileSort, setPileSort],
   );
 }
