@@ -20,7 +20,7 @@ async function openSettings(page: Page): Promise<string> {
   await page.goto('/settings');
   const key = page.getByTestId('sync-key');
   await expect(key).toHaveText(KEY_TEXT);
-  return (await key.innerText()).replaceAll('-', '');
+  return ((await key.textContent()) ?? '').replaceAll('-', '');
 }
 
 test('a fresh app creates one sync key and backs up a tap', async ({ page, context }) => {
@@ -52,7 +52,63 @@ test('a fresh app creates one sync key and backs up a tap', async ({ page, conte
   // Another start keeps the same key.
   await page.reload();
   await expect(page.getByTestId('sync-key')).toHaveText(KEY_TEXT);
-  expect((await page.getByTestId('sync-key').innerText()).replaceAll('-', '')).toBe(key);
+  expect(((await page.getByTestId('sync-key').textContent()) ?? '').replaceAll('-', '')).toBe(key);
+});
+
+// Plan 06-09: Settings' Sync & backup card tells the sync state in words and lets the switch turn
+// sync off and on (D-11, D-13, SYNC-08).
+
+const DESC_ON = 'Saves your counts under your sync key and shares them with your other devices.';
+const DESC_OFF = 'Your counts stay on this device until you turn sync on.';
+const CLOCK_AHEAD =
+  "Your device's clock is more than 5 minutes ahead, so the server refused your changes. Fix the date and time on this device, then tap Sync now.";
+
+function progressRequests(server: ReturnType<typeof createFakeSyncServer>, method: string) {
+  return server.requests.filter((r) => r.path === '/api/v1/progress' && r.method === method);
+}
+
+test('the sync switch, status and Sync now', async ({ page, context }) => {
+  const server = createFakeSyncServer();
+  await installSyncFake(context, server);
+  await page.goto('/settings');
+
+  const status = page.getByTestId('sync-status');
+  await expect(status).toHaveText('Synced just now');
+  await expect(page.getByText(DESC_ON)).toBeVisible();
+
+  // Off: the description and status change, the key stays, and nothing more is sent.
+  const toggle = page.getByRole('switch', { name: 'Sync' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByText(DESC_OFF)).toBeVisible();
+  await expect(status).toHaveText('Last synced just now');
+  await expect(page.getByRole('button', { name: 'Sync now' })).toHaveCount(0);
+  await expect(page.getByTestId('sync-key')).toHaveText(KEY_TEXT);
+
+  await page.reload();
+  await expect(page.getByRole('switch', { name: 'Sync' })).toHaveAttribute('aria-checked', 'false');
+  await expect(status).toHaveText('Last synced just now');
+  const before = server.requests.length;
+  await page.waitForTimeout(3000);
+  expect(server.requests.length).toBe(before);
+
+  // On: a sync starts at once.
+  const putsBefore = progressRequests(server, 'PUT').length;
+  await page.getByRole('switch', { name: 'Sync' }).click();
+  await expect.poll(() => progressRequests(server, 'PUT').length).toBeGreaterThan(putsBefore);
+  await expect(page.getByText(DESC_ON)).toBeVisible();
+  await expect(status).toHaveText('Synced just now');
+
+  // An error says what to do and keeps the last sync time under it; Sync now clears it once fixed.
+  server.failNext(422, { error: 'clock_ahead', serverTime: new Date().toISOString() });
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(status).toHaveText(CLOCK_AHEAD);
+  await expect(page.getByTestId('sync-status-sub')).toHaveText('Last synced just now.');
+
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(status).toHaveText('Synced just now');
+  await expect(page.getByTestId('sync-status-sub')).toHaveCount(0);
 });
 
 test('newer server counts are applied, clamped and unknown parts ignored', async ({

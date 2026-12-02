@@ -10,6 +10,7 @@ import { readStorageProtection } from '../../offline/persistence';
 import { storageRowCopy, type StorageProtection } from '../../offline/storageStatus';
 import { useScreenTopPadding } from '../../theme/screenTop';
 import { useTheme } from '../../theme/ThemeProvider';
+import { layout } from '../../theme/tokens';
 
 // Inlined at export time. Shows which build is running, so a new deploy is visible on the
 // device (CONTEXT D-07).
@@ -82,57 +83,64 @@ export default function SettingsScreen() {
       contentContainerStyle={{
         paddingHorizontal: space.screenX,
         paddingTop: topPadding,
-        paddingBottom: space.xxl,
+        paddingBottom: 24,
       }}
     >
-      <AppText variant="screenTitle">Settings</AppText>
-      <View style={{ marginTop: space.section }}>
-        <SyncCard />
-      </View>
-      <View
-        testID="settings-card"
-        style={{
-          backgroundColor: color.surface,
-          borderRadius: radius.card,
-          paddingHorizontal: space.xxl,
-          marginTop: space.xxl,
-        }}
-      >
-        <View style={rowStyle}>
-          <AppText variant="body">Build</AppText>
-          <AppText variant="body" color="textMuted">
-            {BUILD_ID}
-          </AppText>
+      {/* On an iPad the content is a centred column; the background still spans the screen. */}
+      <View style={{ width: '100%', maxWidth: layout.contentMax, alignSelf: 'center' }}>
+        <AppText variant="screenTitle">Settings</AppText>
+        <View style={{ marginTop: space.section }}>
+          <SyncCard />
         </View>
-        <View style={{ height: 1, backgroundColor: color.border }} />
-        <StorageRow />
-        <View style={{ height: 1, backgroundColor: color.border }} />
-        <View style={rowStyle}>
-          <AppText variant="body">Set data</AppText>
-          <AppText variant="body" color="textMuted">
-            Rebrickable
-          </AppText>
+        <View
+          testID="settings-card"
+          style={{
+            backgroundColor: color.surface,
+            borderRadius: radius.card,
+            paddingHorizontal: space.xxl,
+            marginTop: space.xxl,
+          }}
+        >
+          <View style={rowStyle}>
+            <AppText variant="body">Build</AppText>
+            <AppText variant="body" color="textMuted">
+              {BUILD_ID}
+            </AppText>
+          </View>
+          <View style={{ height: 1, backgroundColor: color.border }} />
+          <StorageRow />
+          <View style={{ height: 1, backgroundColor: color.border }} />
+          <View style={rowStyle}>
+            <AppText variant="body">Set data</AppText>
+            <AppText variant="body" color="textMuted">
+              Rebrickable
+            </AppText>
+          </View>
+          {SPIKE_ENABLED ? (
+            <>
+              <View style={{ height: 1, backgroundColor: color.border }} />
+              {/* An installed home-screen app has no address bar, so the spike needs a way in. */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Storage spike"
+                onPress={() => router.push('/spike')}
+                style={[rowStyle, { minHeight: size.touch, alignItems: 'center' }]}
+              >
+                <AppText variant="body">Storage spike</AppText>
+                <Icon name="chevronRight" size={20} color="textMuted" />
+              </Pressable>
+            </>
+          ) : null}
         </View>
-        {SPIKE_ENABLED ? (
-          <>
-            <View style={{ height: 1, backgroundColor: color.border }} />
-            {/* An installed home-screen app has no address bar, so the spike needs a way in. */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Storage spike"
-              onPress={() => router.push('/spike')}
-              style={[rowStyle, { minHeight: size.touch, alignItems: 'center' }]}
-            >
-              <AppText variant="body">Storage spike</AppText>
-              <Icon name="chevronRight" size={20} color="textMuted" />
-            </Pressable>
-          </>
-        ) : null}
+        <AppText
+          variant="caption"
+          color="textMuted"
+          style={{ marginTop: space.xl, lineHeight: 18 }}
+        >
+          Set and part data from Rebrickable. Rummage isn’t affiliated with or endorsed by any brick
+          manufacturer.
+        </AppText>
       </View>
-      <AppText variant="caption" color="textMuted" style={{ marginTop: space.xl, lineHeight: 18 }}>
-        Set and part data from Rebrickable. Rummage isn’t affiliated with or endorsed by any brick
-        manufacturer.
-      </AppText>
     </ScrollView>
   );
 }

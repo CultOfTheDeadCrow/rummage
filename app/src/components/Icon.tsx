@@ -4,6 +4,7 @@ import ArrowRight from 'lucide-react-native/icons/arrow-right';
 import Check from 'lucide-react-native/icons/check';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
 import Ellipsis from 'lucide-react-native/icons/ellipsis';
 import History from 'lucide-react-native/icons/history';
 import Minus from 'lucide-react-native/icons/minus';
@@ -15,6 +16,7 @@ import Share from 'lucide-react-native/icons/share';
 import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import ToyBrick from 'lucide-react-native/icons/toy-brick';
 import Trash2 from 'lucide-react-native/icons/trash-2';
+import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
 import X from 'lucide-react-native/icons/x';
 
 import { useTheme } from '../theme/ThemeProvider';
@@ -38,6 +40,9 @@ const ICONS = {
   ellipsis: Ellipsis,
   trash: Trash2,
   refresh: RefreshCw,
+  // Phase 6: sync errors and the Sets notice, and "Sync is off".
+  alert: TriangleAlert,
+  cloudOff: CloudOff,
 } as const;
 
 export type IconName = keyof typeof ICONS;

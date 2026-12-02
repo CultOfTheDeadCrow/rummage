@@ -123,6 +123,8 @@ export const sync = {
   detailMaxWidth: 480,
   detailImageHeight: 220,
   detailImageMinHeight: 120,
+  syncingDelayMs: 400,
+  copiedMs: 2000,
 } as const;
 
 // How far below the top a screen's first row starts (gap G-05-3, WebKit bug 301994). Kept out of

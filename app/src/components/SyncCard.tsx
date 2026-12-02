@@ -1,25 +1,50 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 
-import { relativeTime } from '../sorting/history';
 import { formatKey } from '../sync/key';
+import { getSyncEngine } from '../sync/syncEngine';
 import { useSyncState } from '../sync/syncStore';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
+import { PrimaryButton } from './PrimaryButton';
+import { SwitchRow } from './SwitchRow';
+import { SyncStatusLine } from './SyncStatusLine';
 
-/** "Synced just now", "Synced 2 min ago": the time with its first letter lower-cased (UI-SPEC Y1). */
-export function syncedText(atIso: string, now: Date): string {
-  const time = relativeTime(atIso, now);
-  return `Synced ${time.charAt(0).toLowerCase()}${time.slice(1)}`;
-}
+const DESCRIPTION_ON =
+  'Saves your counts under your sync key and shares them with your other devices.';
+const DESCRIPTION_OFF = 'Your counts stay on this device until you turn sync on.';
 
 /**
- * The "Sync & backup" card of Settings, minimal for now: the sync key (always visible, D-03) and the
- * last sync status in words. Plan 06-09 adds the switch, Copy, the QR code and the key rows.
+ * The "Sync & backup" card of Settings (UI-SPEC Y1): the Sync switch, the status line with Sync now,
+ * and the sync key block. Plan 06-13 adds the QR code and the two key rows.
  */
 export function SyncCard() {
   const { color, space, radius } = useTheme();
   const sync = useSyncState();
-  const synced = sync.lastSyncedAt !== null;
+  // What the switch shows. After a failed save the on-screen value stays for the session (Y4).
+  const [shown, setShown] = useState<boolean | null>(null);
+
+  // The stored switch value loads with the sync state, so it is never shown in a guessed state.
+  if (!sync.loaded) return null;
+  const enabled = shown ?? sync.enabled;
+
+  const onChange = (value: boolean) => {
+    setShown(value);
+    getSyncEngine()
+      .setEnabled(value)
+      .then(
+        () => setShown(null),
+        (e: unknown) => {
+          console.warn('Could not store the Sync switch:', e instanceof Error ? e.name : 'error');
+        },
+      );
+  };
+
+  const divider = {
+    height: 1,
+    backgroundColor: color.border,
+    marginHorizontal: -space.xxl,
+  } as const;
 
   return (
     <View
@@ -34,6 +59,28 @@ export function SyncCard() {
       <AppText variant="cardTitle" accessibilityRole="header">
         Sync & backup
       </AppText>
+      <SwitchRow
+        label="Sync"
+        labelVariant="body"
+        description={enabled ? DESCRIPTION_ON : DESCRIPTION_OFF}
+        value={enabled}
+        onChange={onChange}
+      />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.l }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180, minWidth: 0 }}>
+          <SyncStatusLine enabled={enabled} />
+        </View>
+        {enabled ? (
+          <PrimaryButton
+            label="Sync now"
+            variant="secondary"
+            disabled={sync.running}
+            busy={sync.running}
+            onPress={() => void getSyncEngine().sync('manual')}
+          />
+        ) : null}
+      </View>
+      <View style={divider} />
       <View style={{ gap: space.tight }}>
         <AppText variant="meta" color="textMuted">
           Your sync key
@@ -48,14 +95,6 @@ export function SyncCard() {
           </AppText>
         )}
       </View>
-      <AppText
-        variant="body"
-        color={synced ? 'success' : 'textMuted'}
-        testID="sync-status"
-        accessibilityLiveRegion="polite"
-      >
-        {synced ? syncedText(sync.lastSyncedAt as string, new Date()) : 'Not synced yet'}
-      </AppText>
     </View>
   );
 }
