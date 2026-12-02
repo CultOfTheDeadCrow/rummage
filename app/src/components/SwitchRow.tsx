@@ -17,12 +17,22 @@ export interface SwitchRowProps {
   label: string;
   value: boolean;
   onChange: (value: boolean) => void;
+  /** A `meta` `textMuted` line under the label; it is also the accessibility hint. */
+  description?: string;
+  /** `meta` (default, Hide found) or `body` (the Sync switch). */
+  labelVariant?: 'meta' | 'body';
 }
 
 // A labelled on/off switch (UI-SPEC "Pile view"): one pressable row at least 44 high with role
 // switch and aria-checked, so the state is announced and never only a colour. The label wraps under
 // large text scaling; the track keeps its size.
-export function SwitchRow({ label, value, onChange }: SwitchRowProps) {
+export function SwitchRow({
+  label,
+  value,
+  onChange,
+  description,
+  labelVariant = 'meta',
+}: SwitchRowProps) {
   const { color, size, space } = useTheme();
   const knobTravel = sorting.switchTrackWidth - sorting.switchKnob - 2 * INSET;
   const reducedMotion = useReducedMotion();
@@ -50,6 +60,7 @@ export function SwitchRow({ label, value, onChange }: SwitchRowProps) {
       accessibilityState={{ checked: value }}
       aria-label={label}
       accessibilityLabel={label}
+      accessibilityHint={description}
       onPress={() => onChange(!value)}
       style={{
         ...WEB_TOUCH,
@@ -59,9 +70,29 @@ export function SwitchRow({ label, value, onChange }: SwitchRowProps) {
         gap: space.m,
       }}
     >
-      <AppText variant="meta" color="textSoft" style={{ flexShrink: 1 }}>
-        {label}
-      </AppText>
+      <View
+        style={{
+          // With a description the text fills the row and the track sits at the end; without one the
+          // track stays next to the label, as in Hide found.
+          ...(description ? { flex: 1 } : { flexShrink: 1 }),
+          minWidth: 0,
+          gap: space.tight,
+          paddingVertical: description ? space.s : 0,
+        }}
+      >
+        <AppText
+          variant={labelVariant}
+          color={labelVariant === 'body' ? 'text' : 'textSoft'}
+          style={{ flexShrink: 1 }}
+        >
+          {label}
+        </AppText>
+        {description ? (
+          <AppText variant="meta" color="textMuted">
+            {description}
+          </AppText>
+        ) : null}
+      </View>
       <View
         style={{
           flexShrink: 0,

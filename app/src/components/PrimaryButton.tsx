@@ -11,6 +11,8 @@ export interface PrimaryButtonProps {
   icon?: IconName;
   onPress: () => void;
   disabled?: boolean;
+  /** Work is running for this button: exposes aria-busy (use with `disabled`). */
+  busy?: boolean;
   /**
    * `secondary` is outlined with no accent anywhere (UI-SPEC Component Inventory). `destructive` is
    * outlined in the danger colour with a danger label: the words always say what it does, the colour
@@ -31,6 +33,7 @@ export function PrimaryButton({
   icon,
   onPress,
   disabled = false,
+  busy = false,
   variant = 'primary',
   accessibilityLabel,
   buttonRef,
@@ -51,7 +54,7 @@ export function PrimaryButton({
       ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, busy }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({

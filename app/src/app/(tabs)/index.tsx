@@ -7,9 +7,11 @@ import { AppText } from '../../components/AppText';
 import { InstallBanner } from '../../components/InstallBanner';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SetsList } from '../../components/SetsList';
+import { SyncNotice } from '../../components/SyncNotice';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import type { Catalog, SetRecord } from '../../data/types';
 import { catalogLookup } from '../../sorting/catalogLookup';
+import { useSyncState } from '../../sync/syncStore';
 import { useScreenTopPadding } from '../../theme/screenTop';
 import { useTheme } from '../../theme/ThemeProvider';
 import { layout } from '../../theme/tokens';
@@ -28,6 +30,11 @@ export default function SetsScreen() {
   // Null until the first catalog result arrives, so a card never shows a guessed state line.
   const [catalogData, setCatalogData] = useState<Catalog | null>(null);
   const lookup = useMemo(() => (catalogData ? catalogLookup(catalogData) : null), [catalogData]);
+
+  // Counts up after a sync that changed or removed sets (06-05): reloading on it updates the cards
+  // in place. `stored` stays on screen while the read runs, so there is no loading state and no
+  // scroll reset (UI-SPEC Y7).
+  const { revision } = useSyncState();
 
   // Reload on focus so a set added in the modal shows without a manual refresh.
   useFocusEffect(
@@ -53,7 +60,9 @@ export default function SetsScreen() {
       return () => {
         cancelled = true;
       };
-    }, [sets, catalog, attempt]),
+      // `revision` is a trigger only: it is not read, it re-runs the read after a sync.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sets, catalog, attempt, revision]),
   );
 
   return (
@@ -77,6 +86,8 @@ export default function SetsScreen() {
         <AppText variant="screenTitle">Rummage</AppText>
         {/* The install tip: Safari tabs on touch devices only, and only on this tab (OFFL-05). */}
         <InstallBanner />
+        {/* Only a clock error or a rejected key, only while Sync is on (D-13). */}
+        <SyncNotice />
         <View
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
         >

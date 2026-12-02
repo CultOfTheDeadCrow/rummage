@@ -1,25 +1,89 @@
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { relativeTime } from '../sorting/history';
+import { copyText } from '../sync/clipboard';
 import { formatKey } from '../sync/key';
+import { getSyncEngine } from '../sync/syncEngine';
 import { useSyncState } from '../sync/syncStore';
 import { useTheme } from '../theme/ThemeProvider';
+import { sync as syncTokens } from '../theme/tokens';
 import { AppText } from './AppText';
+import { PrimaryButton } from './PrimaryButton';
+import { SwitchRow } from './SwitchRow';
+import { SyncKeyBox } from './SyncKeyBox';
+import { SyncStatusLine } from './SyncStatusLine';
 
-/** "Synced just now", "Synced 2 min ago": the time with its first letter lower-cased (UI-SPEC Y1). */
-export function syncedText(atIso: string, now: Date): string {
-  const time = relativeTime(atIso, now);
-  return `Synced ${time.charAt(0).toLowerCase()}${time.slice(1)}`;
-}
+// Visually hidden but present for assistive tech (the "Key copied" announcement).
+const HIDDEN = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  opacity: 0,
+} as const;
+
+const DESCRIPTION_ON =
+  'Saves your counts under your sync key and shares them with your other devices.';
+const DESCRIPTION_OFF = 'Your counts stay on this device until you turn sync on.';
 
 /**
- * The "Sync & backup" card of Settings, minimal for now: the sync key (always visible, D-03) and the
- * last sync status in words. Plan 06-09 adds the switch, Copy, the QR code and the key rows.
+ * The "Sync & backup" card of Settings (UI-SPEC Y1): the Sync switch, the status line with Sync now,
+ * and the sync key block. Plan 06-13 adds the QR code and the two key rows.
  */
 export function SyncCard() {
   const { color, space, radius } = useTheme();
   const sync = useSyncState();
-  const synced = sync.lastSyncedAt !== null;
+  // What the switch shows. After a failed save the on-screen value stays for the session (Y4).
+  const [shown, setShown] = useState<boolean | null>(null);
+  // Copy key: `Copied` for sync.copiedMs, or the copy-by-hand line after a failure.
+  const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    [],
+  );
+
+  // The stored switch value loads with the sync state, so it is never shown in a guessed state.
+  if (!sync.loaded) return null;
+  const enabled = shown ?? sync.enabled;
+
+  const onChange = (value: boolean) => {
+    setShown(value);
+    getSyncEngine()
+      .setEnabled(value)
+      .then(
+        () => setShown(null),
+        (e: unknown) => {
+          console.warn('Could not store the Sync switch:', e instanceof Error ? e.name : 'error');
+        },
+      );
+  };
+
+  // Called straight from the press, so the clipboard fallback still runs inside the gesture.
+  const onCopy = () => {
+    if (!sync.key) return;
+    copyText(formatKey(sync.key)).then(
+      () => {
+        setCopyFailed(false);
+        setCopied(true);
+        if (copiedTimer.current) clearTimeout(copiedTimer.current);
+        copiedTimer.current = setTimeout(() => setCopied(false), syncTokens.copiedMs);
+      },
+      () => {
+        setCopied(false);
+        setCopyFailed(true);
+      },
+    );
+  };
+
+  const divider = {
+    height: 1,
+    backgroundColor: color.border,
+    marginHorizontal: -space.xxl,
+  } as const;
 
   return (
     <View
@@ -34,28 +98,68 @@ export function SyncCard() {
       <AppText variant="cardTitle" accessibilityRole="header">
         Sync & backup
       </AppText>
-      <View style={{ gap: space.tight }}>
-        <AppText variant="meta" color="textMuted">
-          Your sync key
-        </AppText>
-        {sync.key ? (
-          <AppText variant="body" selectable testID="sync-key">
-            {formatKey(sync.key)}
-          </AppText>
-        ) : (
-          <AppText variant="body" color="textMuted">
-            Creating your sync key…
-          </AppText>
-        )}
+      <SwitchRow
+        label="Sync"
+        labelVariant="body"
+        description={enabled ? DESCRIPTION_ON : DESCRIPTION_OFF}
+        value={enabled}
+        onChange={onChange}
+      />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.l }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180, minWidth: 0 }}>
+          <SyncStatusLine enabled={enabled} />
+        </View>
+        {enabled ? (
+          <PrimaryButton
+            label="Sync now"
+            variant="secondary"
+            disabled={sync.running}
+            busy={sync.running}
+            onPress={() => void getSyncEngine().sync('manual')}
+          />
+        ) : null}
       </View>
-      <AppText
-        variant="body"
-        color={synced ? 'success' : 'textMuted'}
-        testID="sync-status"
-        accessibilityLiveRegion="polite"
-      >
-        {synced ? syncedText(sync.lastSyncedAt as string, new Date()) : 'Not synced yet'}
-      </AppText>
+      <View style={divider} />
+      <View style={{ gap: space.l }}>
+        <View style={{ gap: space.xs }}>
+          <AppText variant="meta" color="textMuted">
+            Your sync key
+          </AppText>
+          {sync.key ? (
+            <SyncKeyBox keyText={sync.key} />
+          ) : (
+            <AppText variant="body" color="textMuted">
+              {sync.keyFailed
+                ? "Couldn't create a sync key on this device. Sync stays off until one exists."
+                : 'Creating your sync key…'}
+            </AppText>
+          )}
+        </View>
+        {/* Two equal buttons wrap under each other at large text; plan 06-13 adds Show QR code. */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 140 }}>
+            <PrimaryButton
+              label={copied ? 'Copied' : 'Copy key'}
+              accessibilityLabel="Copy key"
+              disabled={!sync.key}
+              onPress={onCopy}
+            />
+          </View>
+        </View>
+        <AppText accessibilityLiveRegion="polite" style={HIDDEN}>
+          {copied ? 'Key copied' : ''}
+        </AppText>
+        {copyFailed ? (
+          <AppText variant="meta" color="danger" role="alert" accessibilityLiveRegion="assertive">
+            {"Couldn't copy the key. Select the text above and copy it by hand."}
+          </AppText>
+        ) : null}
+        <AppText variant="meta" color="textMuted">
+          {
+            "Anyone with this key can see and change your progress. Save it in your password manager: without it, your progress can't be restored."
+          }
+        </AppText>
+      </View>
     </View>
   );
 }
