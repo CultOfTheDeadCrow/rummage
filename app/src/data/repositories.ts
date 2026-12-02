@@ -9,8 +9,11 @@ import type {
   SyncState,
 } from './types';
 
-/** How many history entries are kept per set (D-05). */
-export const HISTORY_LIMIT = 10;
+/** How many history entries are kept per set (D-17). Older ones are pruned as new ones are stored. */
+export const HISTORY_KEEP = 200;
+
+/** How many history entries one page of the Recent changes sheet shows (D-17). */
+export const HISTORY_PAGE = 10;
 
 /** What removeSet reports: the removed set and the cached images no other live set still uses (D-09). */
 export interface RemovedSet {
@@ -78,12 +81,19 @@ export interface ProgressRepository {
 
   /**
    * One counting step of the sorting screen. The new count is clamped to 0..required (step: found
-   * plus or minus 1; fill: required; undo: found plus delta). When it differs from the stored count,
-   * the part row, the set's partsFound, its `piles` entry, its updatedAt and a new ChangeEntry
-   * (partName and colorName copied from the part row, `at` = nowIso) are written, and the set's
-   * entries are pruned to the newest HISTORY_LIMIT, all in one write. An unchanged count writes
-   * nothing and returns `{ found, entry: null }`. An unknown set or part returns null. A step delta
-   * other than 1 or -1, or an undo delta that is not a finite integer, rejects with a RangeError
+   * plus or minus 1; fill: required; undo: found plus delta). For a step or a fill, when the count
+   * differs from the stored one, the part row, the set's partsFound, its `piles` entry, its
+   * updatedAt and a new ChangeEntry (partName and colorName copied from the part row, `at` = nowIso)
+   * are written, and the set's entries are pruned to the newest HISTORY_KEEP, all in one write. An
+   * unchanged count writes nothing and returns `{ found, entry: null }`.
+   *
+   * An undo applies the clamped delta and deletes the entry `entryId` (only when it belongs to the
+   * same set, part and colour) in the same write, and writes no entry of its own (D-16). When that
+   * entry no longer exists, or belongs to another part, nothing changes and the result is
+   * `{ found: <stored count>, entry: null }`, so a step can never be undone twice.
+   *
+   * An unknown set or part returns null. A step delta other than 1 or -1, an undo delta that is not
+   * a finite integer, or an undo entryId that is not a positive integer rejects with a RangeError
    * before anything is stored.
    */
   applyChange(
@@ -94,7 +104,7 @@ export interface ProgressRepository {
     nowIso: string,
   ): Promise<ApplyResult | null>;
 
-  /** The set's history, newest first, at most HISTORY_LIMIT entries; [] for an unknown set. */
+  /** The set's history, newest first, at most HISTORY_PAGE entries; [] for an unknown set. */
   listChanges(setNum: string): Promise<ChangeEntry[]>;
 }
 

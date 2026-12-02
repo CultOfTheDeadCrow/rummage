@@ -419,17 +419,21 @@ export const subsetCases: ContractCase<SubsetTarget>[] = [
       checkEqual(fill?.entry?.to, 3, 'fill to');
       checkEqual(fill?.entry?.kind, 'fill', 'fill kind');
 
-      const undo = await progress.applyChange('CHG-1', '3001', 1, { kind: 'undo', delta: -5 }, T3);
+      const undo = await progress.applyChange(
+        'CHG-1',
+        '3001',
+        1,
+        { kind: 'undo', delta: -5, entryId: fill!.entry!.id },
+        T3,
+      );
       checkEqual(undo?.found, 0, 'found after an undo clamped at 0');
-      checkEqual(undo?.entry?.kind, 'undo', 'undo kind');
-      checkEqual(undo?.entry?.from, 3, 'undo from');
-      checkEqual(undo?.entry?.to, 0, 'undo to');
+      checkEqual(undo?.entry, null, 'an undo writes no entry');
 
       const before = await sets.getSet('CHG-1');
       const logged = (await progress.listChanges('CHG-1')).length;
       const bad = [
-        { kind: 'undo', delta: 2.5 },
-        { kind: 'undo', delta: NaN },
+        { kind: 'undo', delta: 2.5, entryId: 1 },
+        { kind: 'undo', delta: NaN, entryId: 1 },
         { kind: 'step', delta: 2 },
       ] as const;
       for (const change of bad) {

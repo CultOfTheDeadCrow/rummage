@@ -68,11 +68,13 @@ function ChangeRow({
   first,
   store,
   actions,
+  onUndone,
 }: {
   entry: ChangeEntry;
   first: boolean;
   store: SortingStore;
   actions: SortingActions;
+  onUndone: (entryId: number) => void;
 }) {
   const { color, space } = useTheme();
   const { key, required } = requiredOf(store, entry);
@@ -104,7 +106,10 @@ function ChangeRow({
           label="Undo"
           accessibilityLabel={`Undo: ${text}`}
           disabled={disabled}
-          onPress={() => actions.undo(key, delta)}
+          onPress={() => {
+            actions.undo(key, delta, entry.id);
+            onUndone(entry.id);
+          }}
         />
       </View>
     </View>
@@ -267,6 +272,9 @@ function SheetBody({
                       first={index === 0}
                       store={store}
                       actions={actions}
+                      onUndone={(id) =>
+                        setEntries((list) => list && list.filter((e) => e.id !== id))
+                      }
                     />
                   ))}
                 </ScrollView>

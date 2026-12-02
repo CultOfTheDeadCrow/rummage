@@ -189,7 +189,7 @@ describe('RecentChangesSheet', () => {
     expect(screen.getByText('Just now')).toBeTruthy();
   });
 
-  it('applies the opposite delta on Undo and records it as a new top entry', async () => {
+  it('applies the opposite delta on Undo and removes that step, adding none', async () => {
     const h = await harness(async (repos) => step(repos, 'A', 1));
     await renderSheet(h);
     const undo = await screen.findByRole('button', { name: 'Undo: +1 Part A · Red' });
@@ -198,11 +198,14 @@ describe('RecentChangesSheet', () => {
     await fireEvent.press(undo);
     expect(h.sorting.store.getFound(KEY_A)).toBe(0); // optimistic, same store as a tap
 
-    // The write lands, the list is read again: the undo is the new top row.
-    expect(await screen.findByText('−1 Part A · Red')).toBeTruthy();
-    expect(undoButtons()).toHaveLength(2);
-    expect(undoButtons()[0].props.accessibilityLabel).toBe('Undo: −1 Part A · Red');
-    expect((await h.repos.progress.listChanges(SET))[0].kind).toBe('undo');
+    // The row leaves the sheet at once and no new row takes the top.
+    expect(screen.queryAllByRole('button', { name: /^Undo: / })).toHaveLength(0);
+    expect(await screen.findByText('No changes yet.')).toBeTruthy();
+    await act(async () => h.sorting.queue.idle());
+    expect(await h.repos.progress.listChanges(SET)).toEqual([]);
+    expect(await h.repos.sets.loadParts(SET)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ partNum: 'A', found: 0 })]),
+    );
   });
 
   it('keeps later taps: undo is a delta, not the old value', async () => {

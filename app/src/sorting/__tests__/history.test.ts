@@ -1,4 +1,4 @@
-import { HISTORY_LIMIT } from '../../data/repositories';
+import { HISTORY_KEEP, HISTORY_PAGE } from '../../data/repositories';
 import type { ChangeEntry } from '../../data/types';
 import { sorting } from '../../theme/tokens';
 import { entryText, relativeTime, undoChange } from '../history';
@@ -123,7 +123,8 @@ describe('undoChange', () => {
 
 describe('history limit', () => {
   it('is the one value of the sorting tokens', () => {
-    expect(HISTORY_LIMIT).toBe(sorting.historyLimit);
-    expect(HISTORY_LIMIT).toBe(10);
+    expect(HISTORY_PAGE).toBe(sorting.historyLimit);
+    expect(HISTORY_PAGE).toBe(10);
+    expect(HISTORY_KEEP).toBe(200);
   });
 });

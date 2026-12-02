@@ -1,6 +1,6 @@
 import { Dexie, type EntityTable, type Table } from 'dexie';
 
-import { assertChange, nextCount, toEntryWithoutId } from '../../changes';
+import { assertChange, isEntryOfPart, nextCount, toEntryWithoutId } from '../../changes';
 import {
   imageUrlsOf,
   pileTotals,
@@ -9,7 +9,7 @@ import {
   toTombstone,
   unusedUrls,
 } from '../../fromSetFile';
-import { HISTORY_LIMIT, type Repositories } from '../../repositories';
+import { HISTORY_KEEP, HISTORY_PAGE, type Repositories } from '../../repositories';
 import type {
   Catalog,
   ChangeEntry,
@@ -249,8 +249,23 @@ export function createDexieEngine(name: string): DexieEngine {
             if (!part) return null;
             const set = await db.sets.get(setNum);
             if (!set) return null;
+
+            // An undo deletes the entry it undoes in this same transaction (D-16). An entry that is
+            // gone, or that belongs to another part, changes nothing: no step is undone twice.
+            let undone: number | null = null;
+            if (change.kind === 'undo') {
+              const original = await db.change_log.get(change.entryId);
+              if (!isEntryOfPart(original, setNum, partNum, colorId)) {
+                return { found: part.found, entry: null };
+              }
+              undone = original.id;
+            }
+
             const to = nextCount(change, part.found, part.required);
-            if (to === part.found) return { found: to, entry: null };
+            if (to === part.found) {
+              if (undone !== null) await db.change_log.delete(undone);
+              return { found: to, entry: null };
+            }
 
             await db.set_parts.update([setNum, partNum, colorId], { found: to });
             const delta = to - part.found;
@@ -265,21 +280,35 @@ export function createDexieEngine(name: string): DexieEngine {
               piles,
             });
 
+            if (undone !== null) {
+              await db.change_log.delete(undone);
+              return { found: to, entry: null };
+            }
+
             const fields = toEntryWithoutId(part, part.found, to, change.kind, nowIso);
             const id = await db.change_log.add(fields as ChangeEntry);
-            // Prune to the newest HISTORY_LIMIT: primary keys of the set's entries ascend by id.
-            const keys = await db.change_log.where('setNum').equals(setNum).primaryKeys();
-            if (keys.length > HISTORY_LIMIT) {
-              await db.change_log.bulkDelete(keys.slice(0, keys.length - HISTORY_LIMIT));
+            // Prune to the newest HISTORY_KEEP: primary keys of the set's entries ascend by id. The
+            // count is a cheap index read; the keys are fetched only when something must go.
+            const kept = await db.change_log.where('setNum').equals(setNum).count();
+            if (kept > HISTORY_KEEP) {
+              const keys = await db.change_log.where('setNum').equals(setNum).primaryKeys();
+              await db.change_log.bulkDelete(keys.slice(0, keys.length - HISTORY_KEEP));
             }
             return { found: to, entry: { ...fields, id } };
           }),
         );
       },
 
+      // Newest first; rows written as kind 'undo' before D-16 are never listed (D-16).
       listChanges: (setNum) =>
         guarded(() =>
-          db.change_log.where('setNum').equals(setNum).reverse().limit(HISTORY_LIMIT).toArray(),
+          db.change_log
+            .where('setNum')
+            .equals(setNum)
+            .reverse()
+            .filter((e) => e.kind !== 'undo')
+            .limit(HISTORY_PAGE)
+            .toArray(),
         ),
     },
 

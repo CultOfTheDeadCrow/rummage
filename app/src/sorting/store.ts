@@ -37,7 +37,8 @@ export interface SortingStore {
   /** Each of these shows the new count at once and returns the Change to write, or null. */
   step(key: string, delta: 1 | -1): Change | null;
   fill(key: string): Change | null;
-  undo(key: string, delta: number): Change | null;
+  /** `entryId` is the history entry being undone; storage deletes it with the count change. */
+  undo(key: string, delta: number, entryId: number): Change | null;
   /** A write succeeded: `stored` is the truth; shown follows it when nothing else is queued. */
   settle(key: string, stored: number, idle: boolean): void;
   /** A write failed: show the stored value again (D-02). */
@@ -308,13 +309,13 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
       return { kind: 'fill' };
     },
 
-    undo(key, delta) {
+    undo(key, delta, entryId) {
       const e = entry(key);
       const next = clamp(e, e.shown + delta);
       if (next === e.shown) return null;
       show(key, e, next);
       if (e.part.familyId === activePile) restartMoveTimer();
-      return { kind: 'undo', delta };
+      return { kind: 'undo', delta, entryId };
     },
 
     settle(key, stored, idle) {

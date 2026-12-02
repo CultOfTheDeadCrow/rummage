@@ -16,6 +16,11 @@ export function assertChange(change: Change): void {
         `applyChange: an undo delta must be a finite whole number, got ${String(change.delta)}`,
       );
     }
+    if (!Number.isInteger(change.entryId) || change.entryId < 1) {
+      throw new RangeError(
+        `applyChange: an undo entryId must be a positive whole number, got ${String(change.entryId)}`,
+      );
+    }
   }
 }
 
@@ -44,4 +49,19 @@ export function toEntryWithoutId(
     kind,
     at: nowIso,
   };
+}
+
+/** True when `entry` is a history row of the given part: the only kind of row an undo may delete. */
+export function isEntryOfPart(
+  entry: ChangeEntry | undefined,
+  setNum: string,
+  partNum: string,
+  colorId: number,
+): entry is ChangeEntry {
+  return (
+    entry !== undefined &&
+    entry.setNum === setNum &&
+    entry.partNum === partNum &&
+    entry.colorId === colorId
+  );
 }

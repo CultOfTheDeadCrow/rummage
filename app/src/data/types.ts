@@ -81,11 +81,15 @@ export interface SetPartRecord {
 }
 
 // One counting step, as the sorting screen asks for it. `undo` carries the opposite delta of the
-// history entry being undone (it is applied clamped, never restored as an absolute value).
+// history entry being undone (applied clamped, never restored as an absolute value) and that
+// entry's id: storage deletes the entry in the same write and records no entry of its own (D-16).
+// ChangeKind keeps 'undo' because rows of that kind written before D-16 still exist on devices.
 export type ChangeKind = 'step' | 'fill' | 'undo';
 
 export type Change =
-  { kind: 'step'; delta: 1 | -1 } | { kind: 'fill' } | { kind: 'undo'; delta: number };
+  | { kind: 'step'; delta: 1 | -1 }
+  | { kind: 'fill' }
+  | { kind: 'undo'; delta: number; entryId: number };
 
 // One row of the per-set history (D-05, D-06). partName and colourName are copied from the part row
 // so the history needs no join. Local only, never part of the Phase 6 sync document.
