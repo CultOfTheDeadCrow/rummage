@@ -151,10 +151,10 @@ test('a set with no changes says so', async ({ page }) => {
   await historyButton(page).click();
   await expect(sheetTitle(page)).toBeVisible();
   await expect(page.getByText('No changes yet.', { exact: true })).toBeVisible();
-  await expect(page.getByText('Showing the last 10 changes for this set.')).toHaveCount(0);
+  await expect(page.getByText('History stays on this device.')).toHaveCount(0);
 });
 
-test('twelve taps show the newest ten rows and the footnote', async ({ page }) => {
+test('twelve taps show the newest ten rows, Show older and the footnote', async ({ page }) => {
   await openExpress(page);
 
   const plus = page.getByRole('button', { name: 'Found one more Brick 1 x 2, Black', exact: true });
@@ -163,8 +163,52 @@ test('twelve taps show the newest ten rows and the footnote', async ({ page }) =
   await expect.poll(() => readStoredCount(page, '4535-1', '3004', 0)).toBe(12);
 
   await historyButton(page).click();
-  await expect(page.getByText('Showing the last 10 changes for this set.')).toBeVisible();
+  await expect(page.getByText('History stays on this device.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Undo: / })).toHaveCount(10);
+  await expect(page.getByRole('button', { name: 'Show older changes', exact: true })).toBeVisible();
+});
+
+test('every step is reachable with Show older', async ({ page }) => {
+  await openBionicle(page);
+
+  // 25 steps across three parts of the Dark Bluish Gray pile, none of them completing a part (a
+  // finished tile would move into the Found section). Entry 1 is the first + on 32174.
+  const connector = page.getByTestId('part-tile-32174|72');
+  const limb = page.getByTestId('part-tile-47300|72');
+  const head = page.getByTestId('part-tile-32553|72');
+  await expect(connector).toBeVisible();
+  const tap = async (tile: typeof connector, label: RegExp, times: number) => {
+    const button = tile.getByRole('button', { name: label });
+    for (let i = 0; i < times; i++) await button.click({ noWaitAfter: true });
+  };
+  await tap(connector, /^Found one more /, 11);
+  await tap(limb, /^Found one more /, 7);
+  await tap(head, /^Found one more /, 1);
+  await tap(connector, /^One fewer /, 3);
+  await tap(connector, /^Found one more /, 3);
+  await expect.poll(() => readStoredCount(page, '65415-1', '32174', 72)).toBe(11);
+  await expect.poll(() => readStoredCount(page, '65415-1', '47300', 72)).toBe(7);
+
+  await historyButton(page).click();
+  const undoRows = page.getByRole('button', { name: /^Undo: / });
+  await expect(undoRows).toHaveCount(10);
+  const older = page.getByRole('button', { name: /^Show (10 )?older changes$/ });
+  await expect(older).toHaveAccessibleName('Show 10 older changes');
+
+  await older.click();
+  await expect(undoRows).toHaveCount(20);
+  await expect(older).toHaveAccessibleName('Show older changes'); // 5 left, fewer than 10
+  await expect(older).toBeFocused(); // focus stays on the button
+
+  await older.click();
+  await expect(undoRows).toHaveCount(25);
+  await expect(older).toHaveCount(0);
+  await expect(page.getByText('History stays on this device.')).toBeVisible();
+
+  // Undo the oldest step (the first + on 32174): its row goes and the stored count drops by 1.
+  await undoRows.last().click();
+  await expect(undoRows).toHaveCount(24);
+  await expect.poll(() => readStoredCount(page, '65415-1', '32174', 72)).toBe(10);
 });
 
 test('focus moves to the sheet title on open and back to the history button on close', async ({
