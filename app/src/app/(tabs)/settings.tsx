@@ -1,13 +1,13 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../../components/AppText';
 import { Icon } from '../../components/Icon';
 import { readInstallEnvironment } from '../../offline/installState';
 import { readStorageProtection } from '../../offline/persistence';
 import { storageRowCopy, type StorageProtection } from '../../offline/storageStatus';
+import { useScreenTopPadding } from '../../theme/screenTop';
 import { useTheme } from '../../theme/ThemeProvider';
 
 // Inlined at export time. Shows which build is running, so a new deploy is visible on the
@@ -67,7 +67,7 @@ function StorageRow() {
 
 export default function SettingsScreen() {
   const { color, space, radius, size } = useTheme();
-  const insets = useSafeAreaInsets();
+  const topPadding = useScreenTopPadding('tab');
   const rowStyle = {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -79,7 +79,7 @@ export default function SettingsScreen() {
         flex: 1,
         backgroundColor: color.bg,
         paddingHorizontal: space.screenX,
-        paddingTop: Math.max(space.screenTop, insets.top + space.l),
+        paddingTop: topPadding,
       }}
     >
       <AppText variant="screenTitle">Settings</AppText>

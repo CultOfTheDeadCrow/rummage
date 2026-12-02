@@ -1,19 +1,19 @@
 import { View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../../components/AppText';
+import { useScreenTopPadding } from '../../theme/screenTop';
 import { useTheme } from '../../theme/ThemeProvider';
 
 export default function ShoppingScreen() {
   const { color, space } = useTheme();
-  const insets = useSafeAreaInsets();
+  const topPadding = useScreenTopPadding('tab');
   return (
     <View
       style={{
         flex: 1,
         backgroundColor: color.bg,
         paddingHorizontal: space.screenX,
-        paddingTop: Math.max(space.screenTop, insets.top + space.l),
+        paddingTop: topPadding,
       }}
     >
       <AppText variant="screenTitle">Shopping list</AppText>

@@ -141,3 +141,25 @@ test('Sets: the title clears the status-bar band when installed; a browser tab k
     BROWSER_TAB_FLOOR,
   );
 });
+
+test('Shopping list: the title clears the status-bar band when installed; a browser tab keeps its layout', async ({
+  page,
+}) => {
+  await checkScreen(
+    page,
+    '/shopping',
+    (p) => p.getByText('Shopping list', { exact: true }).first(),
+    BROWSER_TAB_FLOOR,
+  );
+});
+
+test('Settings: the title clears the status-bar band when installed; a browser tab keeps its layout', async ({
+  page,
+}) => {
+  await checkScreen(
+    page,
+    '/settings',
+    (p) => p.getByText('Settings', { exact: true }).first(),
+    BROWSER_TAB_FLOOR,
+  );
+});
