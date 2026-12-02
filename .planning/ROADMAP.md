@@ -231,7 +231,7 @@ Plans:
   4. The sync service answers `GET` and `PUT /api/v1/progress` and `GET /api/v1/health` as specified (key only in `Authorization: Bearer`, unknown key 404 on `GET` and created on `PUT`), rejects oversized bodies, unknown fields and bad set numbers, rate-limits new-key PUTs and failed GETs per IP, and its integration tests cover create, merge, unknown key, oversized body, unknown fields and rate limit
   5. The key and `Authorization` header never appear in any log (service, Traefik or nginx; only the first 8 characters of the key hash are logged), only the SHA-256 key hash is stored, the service is reachable only through the proxy on the internal network, documents unused for 18 months are deleted daily, and a nightly `VACUUM INTO` backup keeps 14 days and is picked up by the existing restic backup to Cloudflare R2
 **Notes**: The merge function is pure and exists on both server and client, tested against the same JSON fixtures. Restore must work by typing the key inside the installed app, never through links (links open in Safari, which has separate storage). Ask before adding large dependencies, such as a QR-code library. Server side: the sync container goes through the same image-based flow as Phase 4 (this completes DEPL-07), `/api` gets its own higher-priority Traefik router, an Uptime Kuma monitor watches `/api/v1/health`, and the backup path follows `docs/ONBOARDING-NEW-APP.md` step 11 (a native backup procedure documented in the infra repo's `docs/BACKUPS.md`, or a mount added to `compose/backup.yml`); run one manual backup and confirm it lands in R2. Add backup restore to `/docs/operations.md` (this completes DEPL-08). Traefik's access log is on in the shared edge stack: confirm it drops the `Authorization` header (`accessLog.fields.headers`), and ask before changing the shared edge. Whether native builds ever get sync stays open (v2, NATV-03). Verification on real devices: restore on a freshly installed app, and iPhone to iPad.
-**Plans**: 5/15 plans executed
+**Plans**: 9/15 plans executed
 **UI hint**: yes
 
 Plans:
@@ -245,10 +245,10 @@ Plans:
 - [x] 06-05-PLAN.md — First client sync: key on first start, push on start, transaction-safe apply (no lost taps), TS merge on the shared fixtures, sync fake for e2e
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 06-06-PLAN.md — Pile sort options per set: most left, fewest left, catalog, A to Z (D-18)
-- [ ] 06-07-PLAN.md — Sync container image, smoke and live checks, 18-month cleanup and nightly VACUUM INTO backup
-- [ ] 06-08-PLAN.md — Sync triggers: 5 s debounce with 30 s ceiling, background keepalive push, resume pull, online (D-21)
-- [ ] 06-09-PLAN.md — Settings Sync & backup card (switch, status, Sync now, key box, Copy), Sets-screen notice, live list
+- [x] 06-06-PLAN.md — Pile sort options per set: most left, fewest left, catalog, A to Z (D-18)
+- [x] 06-07-PLAN.md — Sync container image, smoke and live checks, 18-month cleanup and nightly VACUUM INTO backup
+- [x] 06-08-PLAN.md — Sync triggers: 5 s debounce with 30 s ceiling, background keepalive push, resume pull, online (D-21)
+- [x] 06-09-PLAN.md — Settings Sync & backup card (switch, status, Sync now, key box, Copy), Sets-screen notice, live list
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 06-10-PLAN.md — Restore sets not on the device (atomic restoreSet, restoring cards, Retry) and removals from other devices (D-12)
@@ -301,7 +301,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 3. Sorting Screen | 10/10 | Complete    | 2026-11-30 |
 | 4. Staging Deployment | 7/7 | Complete    | 2026-11-30 |
 | 5. PWA and Offline | 9/9 | Complete    | 2026-12-02 |
-| 6. Sync | 5/15 | In Progress | - |
+| 6. Sync | 9/15 | In Progress | - |
 | 7. Shopping List | 0/TBD | Not started | - |
 | 8. Data Refresh | 0/TBD | Not started | - |
 
