@@ -85,6 +85,17 @@ triggers and the server's security; this file only records what the spec leaves 
   part number, colour name in text, category, found/required, and **the stepper**, using the same instant write
   path. Stepper taps on the tile never open the modal. The modal has an accessible label and focus handling.
 
+### Post-research decisions (2026-12-02, after 06-RESEARCH.md)
+- **D-20 (SETT-01 rows):** Settings adds two rows inside the existing card: **Storage used** (from
+  `navigator.storage.estimate()`) and **Data version** (the `meta.json` `dataVersion`).
+- **D-21 (sync extensions):** Beyond the spec triggers, the client also **pulls when the app becomes visible**
+  (`visibilitychange` → visible), the 5 s debounce has a **30 s max wait**, and uploads **clamp future-dated
+  `updatedAt` values to now** so a once-fast clock never wedges sync.
+- **D-22 (Rust dependencies):** Approved for `server/sync`: axum, tokio, rusqlite (`bundled`), governor, sha2, time,
+  tracing (versions per RESEARCH). The CI MSRV job narrows to `cargo +1.85 check -p rummage-pipeline --all-targets --locked`.
+- **D-23 (limits and key):** Request body limit is **1 MB** (not 512 KB). The key is **exactly 128 random bits**
+  encoded as Crockford base32.
+
 ### Claude's Discretion
 - Server internals within the spec: `sqlx` vs `rusqlite`, crate layout (`server/sync` as a new workspace member),
   rate-limit numbers, the limits on sets per document and parts per set, and the exact 5-minute-skew error body.
