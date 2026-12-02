@@ -106,6 +106,44 @@ describe('dexie reopen on a lost connection', () => {
   });
 });
 
+describe('dexie history written before D-16', () => {
+  it('never lists stored undo rows and does not count them toward a page', async () => {
+    const engine = await make();
+    try {
+      const T = '2026-11-28T10:00:00.000Z';
+      const parts = [{ ...FILE.parts[0], partNum: '3002', colorId: 1, quantity: 12 }];
+      await engine.sets.addSet({ ...FILE, setNum: 'LEGACY-1', parts }, T);
+      const entry = (kind: 'step' | 'undo', from: number, to: number) => ({
+        setNum: 'LEGACY-1',
+        partNum: '3002',
+        colorId: 1,
+        partName: 'Brick',
+        colorName: 'Blue',
+        from,
+        to,
+        kind,
+        at: T,
+      });
+
+      // Rows exactly as an older build stored them: 3 real steps, then 12 undo rows on top.
+      const ids: number[] = [];
+      for (let i = 0; i < 3; i++)
+        ids.push(await engine.db.change_log.add(entry('step', i, i + 1) as never));
+      for (let i = 0; i < 12; i++) await engine.db.change_log.add(entry('undo', 3, 2) as never);
+
+      const listed = await engine.progress.listChanges('LEGACY-1');
+      expect(listed.map((e) => e.id)).toEqual([...ids].reverse());
+      expect(listed.every((e) => e.kind !== 'undo')).toBe(true);
+
+      // Paging skips them too: a page of 2 before the newest real step holds the two older ones.
+      const older = await engine.progress.listChanges('LEGACY-1', { beforeId: ids[2], limit: 2 });
+      expect(older.map((e) => e.id)).toEqual([ids[1], ids[0]]);
+    } finally {
+      await engine.destroy();
+    }
+  });
+});
+
 describe('dexie migrations (T-02-13)', () => {
   it('keeps a stored set intact when a later version adds a store', async () => {
     const name = `migrate-${counter++}`;

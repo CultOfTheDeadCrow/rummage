@@ -449,7 +449,7 @@ export const subsetCases: ContractCase<SubsetTarget>[] = [
     },
   },
   {
-    name: 'applyChange on an unknown set or part is null; listChanges is newest first, at most 10',
+    name: 'applyChange on an unknown set or part is null; listChanges of an unknown set is []',
     async run({ sets, progress }) {
       checkEqual(
         await progress.applyChange('NOPE-1', '3001', 1, { kind: 'step', delta: 1 }, T2),
@@ -464,21 +464,222 @@ export const subsetCases: ContractCase<SubsetTarget>[] = [
         null,
         'unknown part',
       );
-
-      for (let i = 0; i < 12; i++) {
-        await progress.applyChange('CHG-1', '3002', 1, { kind: 'step', delta: 1 }, T2);
-      }
-      const log = await progress.listChanges('CHG-1');
-      checkEqual(log.length, 10, 'history is cut to 10 entries');
       checkEqual(
-        log.map((e) => e.to),
-        [12, 11, 10, 9, 8, 7, 6, 5, 4, 3],
-        'newest first',
+        await progress.applyChange('CHG-1', '9999', 1, { kind: 'undo', delta: -1, entryId: 1 }, T2),
+        null,
+        'undo of an unknown part',
       );
+    },
+  },
+  {
+    name: 'listChanges pages newest first by id: 10, then the next 10 before an id, limit honoured',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      // 25 entries on 3002 (12 needed): up, down, up, ... so every step changes the count.
+      for (let i = 0; i < 25; i++) {
+        const delta = i % 2 === 0 ? 1 : -1;
+        await progress.applyChange('CHG-1', '3002', 1, { kind: 'step', delta }, T2);
+      }
+      const first = await progress.listChanges('CHG-1');
+      checkEqual(first.length, 10, 'the first page holds 10 entries');
       check(
-        log.every((e, i) => i === 0 || e.id < log[i - 1].id),
+        first.every((e, i) => i === 0 || e.id < first[i - 1].id),
         'ids fall from the newest entry down',
       );
+
+      const second = await progress.listChanges('CHG-1', { beforeId: first[9].id });
+      checkEqual(second.length, 10, 'the second page holds the next 10');
+      check(second[0].id < first[9].id, 'the second page is older than the first');
+      const third = await progress.listChanges('CHG-1', { beforeId: second[9].id });
+      checkEqual(third.length, 5, 'the last page holds what is left');
+      const fourth = await progress.listChanges('CHG-1', { beforeId: third[4].id });
+      checkEqual(fourth, [], 'nothing is older than the oldest entry');
+
+      const ids = [...first, ...second, ...third].map((e) => e.id);
+      checkEqual(new Set(ids).size, 25, 'no entry appears on two pages');
+      checkEqual(
+        (await progress.listChanges('CHG-1', { limit: 3 })).map((e) => e.id),
+        ids.slice(0, 3),
+        'limit 3',
+      );
+      checkEqual(
+        (await progress.listChanges('CHG-1', { limit: 4, beforeId: first[9].id })).map((e) => e.id),
+        ids.slice(10, 14),
+        'limit with beforeId',
+      );
+    },
+  },
+  {
+    name: 'a set keeps exactly its newest 200 entries after 205 steps',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      await sets.addSet(burst(), T1);
+      await progress.applyChange('BURST-1', 'P00', 1, { kind: 'step', delta: 1 }, T2);
+      const newest: number[] = [];
+      for (let i = 0; i < 205; i++) {
+        const delta = i % 2 === 0 ? 1 : -1;
+        const result = await progress.applyChange('CHG-1', '3002', 1, { kind: 'step', delta }, T2);
+        newest.push(result!.entry!.id);
+      }
+      const kept = await progress.listChanges('CHG-1', { limit: 1000 });
+      checkEqual(kept.length, 200, 'entries kept');
+      checkEqual(
+        kept.map((e) => e.id),
+        newest.slice(5).reverse(),
+        'the newest 200 are the ones kept',
+      );
+      checkEqual((await progress.listChanges('BURST-1')).length, 1, 'another set is untouched');
+    },
+  },
+  {
+    name: 'undo deletes the entry it undoes, moves the count back and writes no entry',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      const one = await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      const two = await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      const other = await progress.applyChange('CHG-1', '3002', 1, { kind: 'step', delta: 1 }, T2);
+
+      const undone = await progress.applyChange(
+        'CHG-1',
+        '3001',
+        1,
+        { kind: 'undo', delta: -1, entryId: two!.entry!.id },
+        T3,
+      );
+      checkEqual(undone?.found, 1, 'found after the undo');
+      checkEqual(undone?.entry, null, 'an undo writes no entry');
+      checkEqual(
+        (await progress.listChanges('CHG-1')).map((e) => e.id),
+        [other!.entry!.id, one!.entry!.id],
+        'only the undone entry is gone',
+      );
+      const set = await sets.getSet('CHG-1');
+      checkEqual(set!.partsFound, 2, 'partsFound');
+      checkEqual(set!.updatedAt, T3, 'updatedAt');
+      checkEqual(
+        set!.piles.find((p) => p.familyId === 'reds'),
+        { familyId: 'reds', required: 15, found: 2 },
+        'reds pile',
+      );
+      const row = (await sets.loadParts('CHG-1')).find((r) => r.partNum === '3001');
+      checkEqual(row!.found, 1, 'stored part count');
+    },
+  },
+  {
+    name: 'undo clamps to 0..required and still deletes the entry',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      const up = await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      const fill = await progress.applyChange('CHG-1', '3001', 1, { kind: 'fill' }, T2);
+      checkEqual(fill?.found, 3, 'filled');
+
+      // +5 would pass required (3): the count stays at 3, the entry is still deleted.
+      const above = await progress.applyChange(
+        'CHG-1',
+        '3001',
+        1,
+        { kind: 'undo', delta: 5, entryId: up!.entry!.id },
+        T3,
+      );
+      checkEqual(above?.found, 3, 'clamped at required');
+      check(
+        !(await progress.listChanges('CHG-1')).some((e) => e.id === up!.entry!.id),
+        'the undone entry is deleted although the count did not move',
+      );
+
+      // -9 would pass 0: the count goes to 0 and the entry is deleted.
+      const below = await progress.applyChange(
+        'CHG-1',
+        '3001',
+        1,
+        { kind: 'undo', delta: -9, entryId: fill!.entry!.id },
+        T3,
+      );
+      checkEqual(below?.found, 0, 'clamped at 0');
+      checkEqual(await progress.listChanges('CHG-1'), [], 'both entries are gone');
+    },
+  },
+  {
+    name: 'undo of an entry that is gone or belongs to another part changes nothing',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      const mine = await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      const theirs = await progress.applyChange('CHG-1', '3002', 1, { kind: 'step', delta: 1 }, T2);
+      const setBefore = await sets.getSet('CHG-1');
+      const logBefore = await progress.listChanges('CHG-1');
+
+      const missing = await progress.applyChange(
+        'CHG-1',
+        '3001',
+        1,
+        { kind: 'undo', delta: -1, entryId: 9999 },
+        T3,
+      );
+      checkEqual(missing, { found: 1, entry: null }, 'an entry that does not exist');
+      const wrongPart = await progress.applyChange(
+        'CHG-1',
+        '3001',
+        1,
+        { kind: 'undo', delta: -1, entryId: theirs!.entry!.id },
+        T3,
+      );
+      checkEqual(wrongPart, { found: 1, entry: null }, 'an entry of another part');
+
+      checkEqual(await sets.getSet('CHG-1'), setBefore, 'set row (count, updatedAt) unchanged');
+      checkEqual(await progress.listChanges('CHG-1'), logBefore, 'entries unchanged');
+      check(
+        logBefore.some((e) => e.id === mine!.entry!.id),
+        'the real entry is still there',
+      );
+    },
+  },
+  {
+    name: 'a second undo of the same entry changes nothing',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      const two = await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      const undo = { kind: 'undo', delta: -1, entryId: two!.entry!.id } as const;
+
+      const first = await progress.applyChange('CHG-1', '3001', 1, undo, T3);
+      checkEqual(first?.found, 1, 'first undo');
+      const setAfterFirst = await sets.getSet('CHG-1');
+      const logAfterFirst = await progress.listChanges('CHG-1');
+
+      const again = await progress.applyChange('CHG-1', '3001', 1, undo, T3);
+      checkEqual(again, { found: 1, entry: null }, 'second undo');
+      checkEqual(await sets.getSet('CHG-1'), setAfterFirst, 'set row after the second undo');
+      checkEqual(await progress.listChanges('CHG-1'), logAfterFirst, 'entries after the second');
+    },
+  },
+  {
+    name: 'an undo with a bad delta or an entryId that is not a positive integer rejects',
+    async run({ sets, progress }) {
+      await sets.addSet(changesSet(), T1);
+      const step = await progress.applyChange('CHG-1', '3001', 1, { kind: 'step', delta: 1 }, T2);
+      const id = step!.entry!.id;
+      const before = await sets.getSet('CHG-1');
+      const logBefore = await progress.listChanges('CHG-1');
+
+      const bad = [
+        { kind: 'undo', delta: -1, entryId: 0 },
+        { kind: 'undo', delta: -1, entryId: -3 },
+        { kind: 'undo', delta: -1, entryId: 1.5 },
+        { kind: 'undo', delta: -1, entryId: NaN },
+        { kind: 'undo', delta: -1, entryId: Infinity },
+        { kind: 'undo', delta: -1 },
+        { kind: 'undo', delta: 0.5, entryId: id },
+      ];
+      for (const change of bad) {
+        check(
+          await rejects(() =>
+            progress.applyChange('CHG-1', '3001', 1, change as unknown as Change, T3),
+          ),
+          `applyChange resolved for ${JSON.stringify(change)}`,
+        );
+      }
+      checkEqual(await sets.getSet('CHG-1'), before, 'set row after the rejected undos');
+      checkEqual(await progress.listChanges('CHG-1'), logBefore, 'entries after the rejections');
     },
   },
   {
