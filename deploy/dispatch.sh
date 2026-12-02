@@ -2,7 +2,7 @@
 # Dispatch a deploy of one Rummage service to the hetzner-deployment repo.
 #
 # Usage: dispatch.sh {service} {tag}
-#   service  rummage-(web|data)-(staging|production)
+#   service  rummage-(web|data|sync)-(staging|production)
 #   tag      an image tag: ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$
 # Env:
 #   INFRA_DISPATCH_TOKEN  required unless DISPATCH_DRY_RUN=1
@@ -26,8 +26,8 @@ service=$1
 tag=$2
 
 # Bash's =~ anchors match the whole string, so a value with an embedded newline fails.
-if ! [[ $service =~ ^rummage-(web|data)-(staging|production)$ ]]; then
-  echo "dispatch: invalid service (allowed: rummage-(web|data)-(staging|production))" >&2
+if ! [[ $service =~ ^rummage-(web|data|sync)-(staging|production)$ ]]; then
+  echo "dispatch: invalid service (allowed: rummage-(web|data|sync)-(staging|production))" >&2
   exit 1
 fi
 if ! [[ $tag =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then

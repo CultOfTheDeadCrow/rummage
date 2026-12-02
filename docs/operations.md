@@ -12,21 +12,32 @@ the server only ever receives an image from GHCR plus a dispatch to `hetzner-dep
 | `rummage.infinite-sidequests.dev` | production, changes only through Promote |
 
 Both hosts sit behind the existing Traefik (certificates from the `letsencrypt` resolver, HTTP-01,
-so DNS must exist first). The four services are defined in `compose/rummage.yml` in
+so DNS must exist first). The six services are defined in `compose/rummage.yml` in
 `hetzner-deployment`:
 
 | Service | Serves |
 |---|---|
 | `rummage-web-staging`, `rummage-web-production` | the web export (nginx), the `/img/` caching proxy to the Rebrickable CDN, `/build.txt` |
 | `rummage-data-staging`, `rummage-data-production` | the catalogue data under `/data/` (nginx), `/data/build.txt` |
+| `rummage-sync-staging`, `rummage-sync-production` | the sync service under `/api/` (Rust, one SQLite file on the named volume `rummage_sync_<env>` at `/data`), `/api/v1/health` |
 
 Routing per host: the web router has priority 1 and takes everything; the data router has priority
-100 and takes `PathPrefix(/data/)`. The trailing slash matters, so `/data` alone is not stolen from
-the app. Each container owns its own headers middleware (Traefik labels), which adds
-`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`,
-`X-Content-Type-Options: nosniff` and `X-Robots-Tag: noindex` on both hosts, on pages, data files
-and 404s alike. The web image and the data image are identical on both hosts (D-02); the headers
-that differ by environment are runtime configuration, never part of the image.
+100 and takes `PathPrefix(/data/)`; the sync router has priority 100 and takes `PathPrefix(/api/)`
+(to `rummage-sync-<env>:8080`; the container publishes no host port, so it is reachable only
+through the proxy). The trailing slashes matter, so `/data` and `/api` alone are not stolen from
+the app. Each container owns its own headers middleware (Traefik labels). The web and data
+containers add `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy:
+require-corp`, `X-Content-Type-Options: nosniff` and `X-Robots-Tag: noindex` on both hosts, on
+pages, data files and 404s alike; the sync container adds `X-Content-Type-Options: nosniff` and
+`X-Robots-Tag: noindex`. The web, data and sync images are identical on both hosts (D-02); the
+headers that differ by environment are runtime configuration, never part of the image.
+
+If the sync router is ever missing, the web container's nginx answers `/api/` with a JSON 404
+(`Cache-Control: no-store`), never the app document, and the service worker's navigation fallback
+skips `/api/` as well. `deploy/check.sh` asserts the nginx half as `web api guard` when it runs
+against a container directly (`smoke.sh`, CI). It does not run with `--live`: on the live hosts
+Traefik routes `/api/` to the sync service, which answers `/api/v1/health` with 200, and the sync
+checks cover that answer.
 
 Staging has no basic auth (D-03): it is meant to be opened on a phone, and `noindex` keeps it out of
 search engines. Nothing on it is secret.
@@ -36,6 +47,7 @@ search engines. Nothing on it is secret.
 | Image | Tags |
 |---|---|
 | `ghcr.io/cultofthedeadcrow/rummage-web` | `sha-{short}` and `latest`, built by the infra repo's reusable workflow; `BUILD_ID` is the full commit sha and is served at `/build.txt` |
+| `ghcr.io/cultofthedeadcrow/rummage-sync` | `sha-{short}` and `latest`, built from `deploy/sync/Dockerfile` by the same reusable workflow; `BUILD_ID` is the full commit sha and is reported as `build` in `GET /api/v1/health` |
 | `ghcr.io/cultofthedeadcrow/rummage-data` | `{DATA_VERSION}-{hash12}` (for example `2026-11-30-6682561042f3`), `latest`, and the aliases `staging`, `production`, `production-next` and `production-prev` |
 
 The aliases are second tags on the same digest. They exist so retention can see which data version
@@ -56,14 +68,14 @@ builds nothing.
 Do this once, in this order. A new private GHCR package cannot be pulled by the VPS until it grants
 access, so the first deploy of each package fails at the pull on purpose.
 
-1. Push main. Actions runs Deploy: CI, then the web image is built, pushed and dispatched. The
-   `hetzner-deployment` Deploy run then fails at the pull with `unauthorized`.
+1. Push main. Actions runs Deploy: CI, then the web and sync images are built, pushed and
+   dispatched. The `hetzner-deployment` Deploy runs then fail at the pull with `unauthorized`.
 2. Actions, Nightly data, Run workflow on main with `force` ticked. It builds and pushes
    `rummage-data`, dispatches it, and its "Staging serves it" step fails after 15 minutes.
-3. For each of `rummage-web` and `rummage-data`: github.com/CultOfTheDeadCrow, Packages, the
+3. For each of `rummage-web`, `rummage-sync` and `rummage-data`: github.com/CultOfTheDeadCrow, Packages, the
    package, Package settings, Manage Actions access, Add repository `hetzner-deployment` with Read.
    On `rummage-data` also give `CultOfTheDeadCrow/rummage` the Admin role (retention needs it).
-   Keep both packages private.
+   Keep all packages private.
 4. Re-run the Deploy run ("Re-run all jobs"), then run Nightly data again without force.
 5. Run Nightly data a third time without force. It must end early with a notice that staging
    already serves the tag.
@@ -73,11 +85,14 @@ access, so the first deploy of each package fails at the pull on purpose.
 ## Deploy to staging
 
 A push to main runs `.github/workflows/deploy.yml`: the full CI workflow, then the infra repo's
-reusable build-and-deploy workflow builds the web image, pushes it to GHCR and dispatches
-`rummage-web-staging`. The dispatch only queues the deploy, so the last job, verify-staging, waits
-(up to 15 minutes) until staging serves this commit at `/build.txt` and passes the live checks
-(headers, cache rules, deep-link fallback, a real `/img/` fetch, the POST and `.html` rejections).
-A green Deploy run therefore means staging serves this commit.
+reusable build-and-deploy workflow builds the web image and the sync image (the `staging-web` and
+`staging-sync` jobs, side by side), pushes them to GHCR and dispatches `rummage-web-staging` and
+`rummage-sync-staging`. The dispatch only queues the deploy, so the last job, verify-staging, waits
+(up to 15 minutes) until staging serves this commit at `/build.txt` and reports it in
+`/api/v1/health`, and passes the live checks (headers, cache rules, deep-link fallback, a real
+`/img/` fetch, the POST and `.html` rejections, the sync health, 401, 422 and 404 answers; a live
+run never creates a sync document). A green Deploy run therefore means staging serves this commit,
+web and sync.
 
 "Run workflow" on Deploy rebuilds the same commit on a fresh nginx base. Use it when the infra
 repo's twice-daily Trivy scan flags a CRITICAL in the base image.
@@ -125,7 +140,8 @@ a manual choice after the check. Do the steps in order and write down what you s
    pile, scrolled to the top, and Settings shows the new build id.
 10. Steps 3, 6 and 7 on the iPad.
 
-Data added in Safari does not appear in the installed app (separate storage); sync is Phase 6.
+Data added in Safari does not appear in the installed app (separate storage); the sync key brings
+it over, see "Sync device check".
 
 ## Nightly data
 
@@ -162,15 +178,19 @@ Actions, Promote, Run workflow (`.github/workflows/promote.yml`). Inputs:
 
 - `web_tag`: the `sha-{short}` tag staging serves, read from the staging `/build.txt` (first 7 or
   more characters of the full sha, prefixed with `sha-`).
+- `sync_tag`: the `sha-{short}` tag staging's `/api/v1/health` reports as `build` (`sha-` plus the
+  first 7 or more characters of the full commit sha). Validated as `sha-{7 to 40 hex}`.
 - `data_tag`: the tag shown at `https://rummage-staging.infinite-sidequests.dev/data/build.txt`.
 
-Either input may be left blank to leave that half of production alone. The guard re-checks that
-staging serves exactly these tags right now; if it does not, Promote stops before touching
-anything. It then sets `rummage-data:production-next` to the data tag, deploys data first and
-waits until production serves it, and only then moves the `production` alias onto it (the old
-production version becomes `production-prev`) and deploys web. Both deploys wait up to 15
-minutes, which tolerates the production certificate being issued on first use. The run summary
-names the previous production data tag, which is the rollback target.
+Each input may be left blank to leave that part of production alone; at least one is required.
+The guard re-checks that staging serves exactly these tags right now; if it does not, Promote
+stops before touching anything. It then sets `rummage-data:production-next` to the data tag,
+deploys data first and waits until production serves it, then moves the `production` alias onto it
+(the old production version becomes `production-prev`), deploys sync and waits until production's
+`/api/v1/health` reports its build, and only then deploys web. All deploys wait up to 15 minutes,
+which tolerates the production certificate being issued on first use. The run summary names the
+previous production data tag, which is the rollback target. The inputs reach the shell only
+through environment variables and are validated before use.
 
 Deploy and Promote only run from `main`; a "Run workflow" on another branch is skipped, so a
 branch can neither ship to staging nor reach the production credentials.
@@ -187,8 +207,8 @@ a rollback never depends on what the nightly has published since. The guards are
   production served before the last successful Promote. The previous tag is in the summary of that
   Promote run and in the GHCR package page (the version tagged `production-prev` also carries its
   `{date}-{hash12}` tag). Anything else is refused.
-- `web_tag` must exist as an image in GHCR (only the Deploy workflow on `main` pushes `sha-` tags).
-  Pick the previous commit from the earlier Promote summary.
+- `web_tag` and `sync_tag` must exist as images in GHCR (only the Deploy workflow on `main` pushes
+  `sha-` tags). Pick the previous commit from the earlier Promote summary.
 
 A rollback runs the normal Promote steps, so the production alias moves only once production
 serves the rolled-back tag, and `production` and `production-prev` swap: the version you rolled
@@ -196,7 +216,7 @@ back from is the new rollback target and can be rolled forward again the same wa
 back is protected from retention beyond the 2 newest versions; to go further back than
 `production-prev` you need a tag that retention has not yet deleted, and Promote will refuse it.
 
-Break-glass: `hetzner-deployment`, Actions, Deploy, Run workflow with one of the four services and
+Break-glass: `hetzner-deployment`, Actions, Deploy, Run workflow with one of the six services and
 an older tag still works (the pull of a private image needs the workflow's job token, so do not
 deploy by hand on the box). It bypasses the aliases: afterwards run a Promote with `rollback` for
 the same tag to bring the aliases back in step, or retention will protect the wrong version.
@@ -232,7 +252,8 @@ serves). That is a follow-up, not a blocker.
 
 ## Log rotation
 
-Both nginx containers log to stdout and stderr, so rotation belongs to the container engine. The
+The nginx containers and the sync container log to stdout and stderr, so rotation belongs to the
+container engine. The
 infra repo sets no `logging:` options. Check what the VPS actually does:
 
 ```sh
@@ -245,20 +266,25 @@ Podman's default is `journald`, which is capped by `SystemMaxUse`. Add compose `
 (`max-size`, `max-file`) only if the driver is `k8s-file` without a size limit. The observed values
 are recorded below.
 
-The `Authorization` header must never reach a log, because the Phase 6 sync endpoint will carry its
-key there. The nginx log format does not include it (a CI canary proves it), and Traefik drops
-request headers from its access log by default. To prove the Traefik half once on the live system:
+The `Authorization` header must never reach a log, because the sync endpoint carries its key there.
+The nginx log format does not include it and neither does the sync service's access log (a canary
+proves both: `deploy/check.sh` sends a bearer canary to the container and asserts it is absent from
+the log while the request line is present), and Traefik drops request headers from its access log
+by default. To prove the Traefik half once on the live system, including the `/api/` route:
 
 ```sh
-# from anywhere: one request with a canary token
+# from anywhere: one request with a canary token to the web route and one to the /api route
 curl -s -o /dev/null -H 'Authorization: Bearer CANARY-0123456789' https://rummage-staging.infinite-sidequests.dev/
+curl -s -o /dev/null -H 'Authorization: Bearer CANARY-0123456789' https://rummage-staging.infinite-sidequests.dev/api/v1/progress
 
 # on the VPS: the canary must appear 0 times, while the request itself must appear
 podman logs --since 10m traefik 2>&1 | grep -c CANARY
 podman logs --since 10m traefik 2>&1 | grep -c 'rummage-staging'
 ```
 
-The first count must be 0 and the second at least 1.
+The first count must be 0 and the second at least 1. Also check the sync container itself:
+`podman logs --since 10m rummage-sync-staging 2>&1 | grep -c CANARY` must print 0 while the same log
+holds the `/api/v1/progress` request line.
 
 ### Observed on the VPS (2026-11-30)
 
@@ -293,25 +319,118 @@ The `off` mode is not needed, because GitHub allowed the package listing for `GI
 
 - `INFRA_DISPATCH_TOKEN`: a fine-grained token with Contents read/write on `hetzner-deployment`
   only, stored as an Actions secret in this repo. It was created for the storage spike and is a
-  production dependency now (D-14). Do not remove it. `deploy/dispatch.sh` only accepts the four
-  Rummage services, so this token can only ever deploy Rummage.
+  production dependency now (D-14). Do not remove it. `deploy/dispatch.sh` only accepts the six
+  Rummage services (`rummage-(web|data|sync)-(staging|production)`), so this token can only ever
+  deploy Rummage.
 - The `hetzner-deployment` Settings, Actions, Access grant that lets this repo use its reusable
   workflows is likewise a production dependency.
 - The spike teardown kept `INFRA_DISPATCH_TOKEN` and that access grant on purpose, because Deploy,
   Nightly data and Promote all use them (D-14). Only the spike's own files and stack were removed;
   its DNS record (`rummage-spike`) is still to be deleted (it answers 404 since the teardown).
-- GHCR package grants: `hetzner-deployment` has Read on `rummage-web` and `rummage-data`; both
-  packages stay private.
+- GHCR package grants: `hetzner-deployment` has Read on `rummage-web`, `rummage-sync` and
+  `rummage-data`; all packages stay private.
 - `CultOfTheDeadCrow/rummage` has the Admin role on `rummage-data`, which retention needs.
 - Infra commits are signed; changes in `hetzner-deployment` are committed and pushed by hand, never
   from this repo.
 
+## Sync
+
+The sync service (`rummage-sync-<env>`, `server/sync` in this repo) stores one progress document per
+sync key in one SQLite file, `/data/progress.sqlite`, on the named volume `rummage_sync_<env>`. It
+holds no secret: the key arrives only in a request's `Authorization` header and only its hash is
+stored. Things worth knowing when operating it:
+
+- Staging and production have separate databases (separate volumes, separate hosts). A key made in
+  an app installed from the staging URL does not exist on production, and the reverse. Test with
+  staging keys only; never type a real family key into a staging build.
+- A device that was offline for more than 90 days can bring back a set that another device removed:
+  tombstones older than 90 days are dropped by the merge, so the stale device's live copy wins
+  (RESEARCH Pitfall 11). This is accepted and the window is not to be shortened.
+- Documents not accessed for 18 months are deleted by the cleanup, which runs when the service starts
+  and every 24 hours (`rummage-sync cleanup` does the same by hand). A lost key is therefore not
+  recoverable, and an abandoned one disappears.
+- The service rate-limits and size-limits requests itself; the Traefik route only forwards.
+- Deploys: Deploy puts the sync image on staging with the web image, Promote puts it on production
+  (`sync_tag`). The first start of a new environment creates an empty database on the fresh volume.
+- Monitoring: add an Uptime Kuma HTTPS keyword monitor on `https://<host>/api/v1/health` (keyword
+  `"status":"ok"`) for each environment, in the infra repo's monitoring setup.
+
 ## Backup and restore
 
-In Phase 4 nothing on the server holds user state. Both images are rebuildable from git and GHCR,
-the `/img/` cache volumes are disposable and refill on demand, and the users' counts live on their
-devices. The sync database and its backup and restore procedure arrive with the sync service in
-Phase 6, which completes DEPL-08.
+What holds state: the sync database on the production volume `rummage_sync_production` is the only
+user state on the server. Both other images (web, data) are rebuildable from git and GHCR, the
+`/img/` cache volumes are disposable, and every device also keeps its own full copy of its counts,
+so the database is the recovery path for a wiped device, not the only copy. Staging's database is
+test data and is not backed up.
+
+How it is backed up, in two steps:
+
+1. Inside the sync service, every night at 01:00 UTC, `VACUUM INTO` writes a consistent snapshot to
+   `/data/backups/progress-YYYY-MM-DD.sqlite` on the same volume and keeps the newest 14 files.
+   Only that directory holds snapshots; the live database and its `-wal` and `-shm` files are never
+   copied raw.
+2. On the host, the infra repo's restic run (`scripts/restic-backup.sh`, cron 02:00 daily, to
+   Cloudflare R2, encrypted client-side) mounts `rummage_sync_production` read-only at
+   `/backup-source/rummage-sync` and backs up `/backup-source/rummage-sync/backups` only. It keeps
+   the newest 2 restic snapshots (`restic forget --keep-last 2 --prune`), each of which holds the
+   dated files present at that time. `deploy/check-infra.py` fails if the mount is missing or
+   writable, or if the bare `/backup-source/rummage-sync` directory is in the backup list.
+
+A backup by hand (before a risky change, or the first time, to confirm it lands in R2):
+
+```sh
+podman exec rummage-sync-production /usr/local/bin/rummage-sync backup
+./scripts/restic-backup.sh
+```
+
+The first command prints the path of the new dated file. It refuses to run when the database file
+does not exist, so it can never create and back up an empty one. After the second, list the
+snapshots with `restic snapshots` in the restic container (see `docs/BACKUPS.md`) and confirm the
+new snapshot holds the file (`restic ls latest | grep rummage-sync`).
+
+Restore the production database from a snapshot. The service is stopped for the copy, so a sync
+during the restore simply fails and retries later; devices keep working offline.
+
+```sh
+# 1. Restore the restic snapshot into a scratch directory (never straight into the live volume).
+#    The script runs `restic restore <snapshot> --target <dir>` in the restic container.
+./scripts/restic-restore.sh latest /tmp/rummage-restore      # or a snapshot id from `restic snapshots`
+ls /tmp/rummage-restore/backup-source/rummage-sync/backups/  # pick a day: progress-YYYY-MM-DD.sqlite
+
+# 2. Check the chosen file.
+sqlite3 /tmp/rummage-restore/backup-source/rummage-sync/backups/progress-YYYY-MM-DD.sqlite 'PRAGMA integrity_check;'   # must print ok
+
+# 3. Stop the service, replace the database, remove the old journal files, start it again.
+podman stop rummage-sync-production
+VOL=$(podman volume inspect --format '{{.Mountpoint}}' "$(podman volume ls --format '{{.Name}}' | grep rummage_sync_production)")
+sudo rm -f "$VOL/progress.sqlite-wal" "$VOL/progress.sqlite-shm"
+sudo cp /tmp/rummage-restore/backup-source/rummage-sync/backups/progress-YYYY-MM-DD.sqlite "$VOL/progress.sqlite"
+sudo chown 65532:65532 "$VOL/progress.sqlite"                 # the distroless nonroot user
+podman start rummage-sync-production
+
+# 4. Check it from outside, then delete the scratch copy.
+sh deploy/check.sh --live --sync https://rummage.infinite-sidequests.dev
+rm -rf /tmp/rummage-restore
+```
+
+The `-wal` and `-shm` files must be removed with the container stopped: a stale `-wal` next to a
+restored main file would be replayed over it and corrupt it. When only the database file is damaged
+and the volume is intact, skip step 1 and copy `$VOL/backups/progress-YYYY-MM-DD.sqlite` (the newest
+14 days are kept there) in step 3 instead.
+
+Restore drill: do it once after the first production backup, then after any change to this
+procedure; a backup nobody has restored from is a hope. Restore the latest snapshot as above, but
+stop and replace the volume of `rummage-sync-staging` (`rummage_sync_staging`, disposable data)
+instead of production, start it, and confirm that a real family key is known to it:
+
+```sh
+read -rs KEY; curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $KEY" https://rummage-staging.infinite-sidequests.dev/api/v1/progress; unset KEY
+```
+
+It must print `200` (a key the restored database does not hold prints `404`). Write the date and
+result of the drill here:
+
+- Not yet run (plan 06-15 takes the first production backup and the drill, after the infra repo change).
 
 ## Troubleshooting
 
@@ -334,13 +453,41 @@ Phase 6, which completes DEPL-08.
   compose prefixes network names, so the label never matched, Traefik fell back to a random network
   and routed `/data/` to a private network address (504). `deploy/check-infra.py` enforces both.
 
+## Sync device check
+
+The SYNC-12 check on real devices, against staging only (never type a real family key into a
+staging build). It builds on the offline device check above, which must already pass. Do the steps
+in order and write down what you see.
+
+0. Before: main is pushed, the Deploy run for that commit is green (so staging serves web and sync at
+   this commit), and
+   `sh deploy/check.sh --live --web https://rummage-staging.infinite-sidequests.dev --sync https://rummage-staging.infinite-sidequests.dev --build-id <sha> --sync-build-id <sha>`
+   ends with `rummage checks ok`.
+1. iPhone, installed app: Settings, Sync: turn sync on. The key is shown; copy it or note it. Add a
+   set and tap some counts. The Sync card shows when it last synced and no error.
+2. Fresh install restore: delete the Home Screen app and its website data, install it again from the
+   staging URL, open the installed app (not Safari) and in Settings, Sync enter the key by typing
+   it, and on a second run by pasting it. The set appears in the Sets list at once, its images
+   download, and its counts match step 1.
+3. iPhone to iPad live update: the same key on the iPad's installed app. With both apps open on the
+   same set, tap counts on the iPhone: within a minute the iPad shows "Counts updated from another
+   device." and the new counts, without losing its place on the screen.
+4. QR: on the iPhone show the QR code of the key; on the iPad open the camera, read it and follow
+   the link into the installed app. It accepts the key and restores the sets.
+5. Airplane mode on one device: tap counts, keep using the app. Sync shows nothing alarming and no
+   error line (offline is not an error). Airplane mode off: the counts sync within a minute and
+   appear on the other device.
+6. Remove a set on one device; the other device drops it after its next sync. Add it again: it
+   comes back at 0 found.
+7. Write down the Sync card text of every state you saw.
+
 ## Local checks
 
 ```sh
-sh deploy/smoke.sh                    # builds and runs both images from the golden fixture
+sh deploy/smoke.sh                    # builds and runs all three images (web, data, sync) from the golden fixture
 sh deploy/smoke.sh --data-dir out/v1  # the same with a real pipeline output
-python3 -I deploy/check-infra.py      # offline check of the infra repo's Rummage wiring
-sh deploy/check.sh --live --web URL --data URL [--build-id SHA] [--data-tag TAG] [--wait SECONDS]
+python3 -I deploy/check-infra.py      # offline check of the infra repo's Rummage wiring (web, data, sync, backup pickup)
+sh deploy/check.sh --live --web URL --data URL --sync URL [--build-id SHA] [--data-tag TAG] [--sync-build-id SHA] [--wait SECONDS]
 ```
 
 `smoke.sh` ends with `smoke ok`, `check-infra.py` with `infra ok`, `check.sh` with

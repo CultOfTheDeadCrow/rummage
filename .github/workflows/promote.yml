@@ -8,7 +8,8 @@
 # Order: validate the tags, check that staging really serves them, mark the data tag as
 # rummage-data:production-next (before the dispatch, so retention protects it), dispatch the data
 # service, wait until production serves it, and only then move the alias rummage-data:production
-# onto it (the old production version becomes production-prev) and dispatch the web service. The
+# onto it (the old production version becomes production-prev), dispatch the sync service and wait
+# until production's /api/v1/health reports its build, and finally dispatch the web service. The
 # production alias therefore never leaves the version production runs before the new one is
 # verified live, which is what image retention trusts (deploy/data-alias.sh). Promotes queue
 # behind each other, so this workflow never has two of its own deploys editing the server's .env
@@ -17,8 +18,8 @@
 # Rollback: run it with rollback ticked and the previous production tags. The staging guard is
 # replaced by a registry guard: a data tag must be the same image as rummage-data:production-prev
 # (what production served before the last successful Promote), a web tag must exist in GHCR
-# (only the Deploy workflow on main pushes sha-{short} tags). Production-prev and the web image
-# are the only rollback targets; nothing else can be promoted without staging serving it.
+# (only the Deploy workflow on main pushes sha-{short} tags), and so must a sync tag. Production-prev
+# and the web and sync images are the only rollback targets; nothing else can be promoted without staging serving it.
 name: Promote
 
 on:
@@ -28,12 +29,16 @@ on:
         description: The sha-{short} tag staging serves; leave blank to leave production's web alone
         type: string
         required: false
+      sync_tag:
+        description: The sha-{short} tag staging's /api/v1/health reports; leave blank to leave production's sync alone
+        type: string
+        required: false
       data_tag:
         description: The data tag shown at staging's /data/build.txt; leave blank to leave production's data alone
         type: string
         required: false
       rollback:
-        description: Roll production back to its previous version. data_tag must be the previous production data (production-prev), web_tag any sha tag already built; staging need not serve them
+        description: Roll production back to its previous version. data_tag must be the previous production data (production-prev), web_tag and sync_tag any sha tag already built; staging need not serve them
         type: boolean
         default: false
 
@@ -60,6 +65,7 @@ jobs:
     env:
       WEB_TAG: ${{ inputs.web_tag }}
       DATA_TAG: ${{ inputs.data_tag }}
+      SYNC_TAG: ${{ inputs.sync_tag }}
       ROLLBACK: ${{ inputs.rollback }}
     steps:
       # actions/checkout v7.0.1, pinned to the commit the v7 tag points at.
@@ -69,12 +75,16 @@ jobs:
 
       - name: Validate inputs
         run: |
-          if [ -z "$WEB_TAG" ] && [ -z "$DATA_TAG" ]; then
-            echo "Set web_tag, data_tag or both." >&2
+          if [ -z "$WEB_TAG" ] && [ -z "$DATA_TAG" ] && [ -z "$SYNC_TAG" ]; then
+            echo "Set at least one of web_tag, data_tag and sync_tag." >&2
             exit 1
           fi
           if [ -n "$WEB_TAG" ] && ! [[ "$WEB_TAG" =~ ^sha-[0-9a-f]{7,40}$ ]]; then
             echo "web_tag is not a sha-{short} tag." >&2
+            exit 1
+          fi
+          if [ -n "$SYNC_TAG" ] && ! [[ "$SYNC_TAG" =~ ^sha-[0-9a-f]{7,40}$ ]]; then
+            echo "sync_tag is not a sha-{short} tag." >&2
             exit 1
           fi
           if [ -n "$DATA_TAG" ] && ! [[ "$DATA_TAG" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{12}$ ]]; then
@@ -101,6 +111,10 @@ jobs:
         if: env.WEB_TAG != '' && env.ROLLBACK != 'true'
         run: sh deploy/check.sh --live --web https://rummage-staging.infinite-sidequests.dev --build-id "${WEB_TAG#sha-}"
 
+      - name: Staging serves this sync tag
+        if: env.SYNC_TAG != '' && env.ROLLBACK != 'true'
+        run: sh deploy/check.sh --live --sync https://rummage-staging.infinite-sidequests.dev --sync-build-id "${SYNC_TAG#sha-}"
+
       - name: Staging serves this data tag
         if: env.DATA_TAG != '' && env.ROLLBACK != 'true'
         run: sh deploy/check.sh --live --data https://rummage-staging.infinite-sidequests.dev --data-tag "$DATA_TAG"
@@ -114,6 +128,10 @@ jobs:
       - name: Rollback target web image exists
         if: env.WEB_TAG != '' && env.ROLLBACK == 'true'
         run: docker buildx imagetools inspect "ghcr.io/cultofthedeadcrow/rummage-web:$WEB_TAG" >/dev/null
+
+      - name: Rollback target sync image exists
+        if: env.SYNC_TAG != '' && env.ROLLBACK == 'true'
+        run: docker buildx imagetools inspect "ghcr.io/cultofthedeadcrow/rummage-sync:$SYNC_TAG" >/dev/null
 
       # What production serves right now, for the rollback hint in the summary. Best effort.
       - name: Note the current production data
@@ -148,7 +166,17 @@ jobs:
         if: env.DATA_TAG != ''
         run: bash deploy/data-alias.sh promote "$DATA_TAG"
 
-      # Web only after the data deploy has finished.
+      # The sync service after data and before web, so a new web client never meets an older sync
+      # service. The first start of rummage-sync-production creates its database on the volume.
+      - name: Deploy sync to production
+        if: env.SYNC_TAG != ''
+        env:
+          INFRA_DISPATCH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+        run: |
+          bash deploy/dispatch.sh rummage-sync-production "$SYNC_TAG"
+          sh deploy/check.sh --live --sync https://rummage.infinite-sidequests.dev --sync-build-id "${SYNC_TAG#sha-}" --wait 900
+
+      # Web only after the data and sync deploys have finished.
       - name: Deploy web to production
         if: env.WEB_TAG != ''
         env:
@@ -164,6 +192,7 @@ jobs:
           {
             if [ "$ROLLBACK" = true ]; then echo "### Rolled production back"; else echo "### Promoted to production"; fi
             [ -z "$WEB_TAG" ] || echo "- web: \`$WEB_TAG\`"
+            [ -z "$SYNC_TAG" ] || echo "- sync: \`$SYNC_TAG\`"
             [ -z "$DATA_TAG" ] || echo "- data: \`$DATA_TAG\`"
             if [ -n "$DATA_TAG" ] && [ -n "$DATA_BEFORE" ] && [ "$DATA_BEFORE" != "$DATA_TAG" ]; then
               echo "- rollback target for data (run Promote with rollback ticked): \`$DATA_BEFORE\`"

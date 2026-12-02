@@ -1,7 +1,20 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { expect, test } from '@playwright/test';
+
+import { PWA_DIST_DIR } from './pwaDist';
 
 // OFFL-02 / Pitfall 6: sw.js is generated after the export, names every file of the final dist/
 // and nothing that is deleted or rewritten later. Runs in the `pwa` project against its server.
+
+// Pitfall 6: the sync service owns /api/. A navigation to it must never be answered with the app
+// shell from the precache, so the navigation fallback denies it, and no runtime route caches it.
+test('sw.js keeps /api/ out of the navigation fallback and the runtime caches', async () => {
+  const body = fs.readFileSync(path.join(PWA_DIST_DIR, 'sw.js'), 'utf8');
+  expect(body).toContain('/^\\/api\\//');
+  expect(body).not.toMatch(/pathname\.startsWith\(["']\/api\//);
+});
 
 test('sw.js is served no-cache and its precache list matches the served export', async ({
   request,
