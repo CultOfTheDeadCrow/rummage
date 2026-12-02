@@ -299,17 +299,21 @@ export function createDexieEngine(name: string): DexieEngine {
         );
       },
 
-      // Newest first; rows written as kind 'undo' before D-16 are never listed (D-16).
-      listChanges: (setNum) =>
-        guarded(() =>
+      // Newest first by id. A reverse walk of the setNum index that skips legacy undo rows and rows
+      // at or after beforeId, and stops as soon as the page is full.
+      listChanges: (setNum, options) => {
+        const limit = options?.limit ?? HISTORY_PAGE;
+        const beforeId = options?.beforeId;
+        return guarded(() =>
           db.change_log
             .where('setNum')
             .equals(setNum)
             .reverse()
-            .filter((e) => e.kind !== 'undo')
-            .limit(HISTORY_PAGE)
+            .filter((e) => e.kind !== 'undo' && (beforeId === undefined || e.id < beforeId))
+            .limit(limit)
             .toArray(),
-        ),
+        );
+      },
     },
 
     syncState: {

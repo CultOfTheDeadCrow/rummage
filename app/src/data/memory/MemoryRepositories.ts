@@ -186,12 +186,14 @@ export function createMemoryRepositories(): Repositories {
         return { found: to, entry: { ...entry } };
       },
 
-      // Newest first; rows written as kind 'undo' before D-16 are never listed (D-16).
-      async listChanges(setNum) {
+      // Newest first by id; legacy undo rows are skipped (D-16).
+      async listChanges(setNum, options) {
+        const limit = options?.limit ?? HISTORY_PAGE;
+        const beforeId = options?.beforeId;
         return [...(changes.get(setNum) ?? [])]
           .reverse()
-          .filter((e) => e.kind !== 'undo')
-          .slice(0, HISTORY_PAGE)
+          .filter((e) => e.kind !== 'undo' && (beforeId === undefined || e.id < beforeId))
+          .slice(0, limit)
           .map((e) => ({ ...e }));
       },
     },

@@ -15,6 +15,14 @@ export const HISTORY_KEEP = 200;
 /** How many history entries one page of the Recent changes sheet shows (D-17). */
 export const HISTORY_PAGE = 10;
 
+/** Which page of a set's history listChanges reads. */
+export interface ChangePage {
+  /** At most this many entries; HISTORY_PAGE when omitted. */
+  limit?: number;
+  /** Only entries older than this id (the id of the last entry already shown). */
+  beforeId?: number;
+}
+
 /** What removeSet reports: the removed set and the cached images no other live set still uses (D-09). */
 export interface RemovedSet {
   setNum: string;
@@ -104,8 +112,13 @@ export interface ProgressRepository {
     nowIso: string,
   ): Promise<ApplyResult | null>;
 
-  /** The set's history, newest first, at most HISTORY_PAGE entries; [] for an unknown set. */
-  listChanges(setNum: string): Promise<ChangeEntry[]>;
+  /**
+   * The set's history, newest first by id: at most `limit` entries (default HISTORY_PAGE), and only
+   * entries with an id lower than `beforeId` when it is given, which is how the next page is read.
+   * Rows of kind 'undo' (written before D-16) are skipped and do not count toward the limit.
+   * [] for an unknown set.
+   */
+  listChanges(setNum: string, options?: ChangePage): Promise<ChangeEntry[]>;
 }
 
 export interface SyncStateRepository {
