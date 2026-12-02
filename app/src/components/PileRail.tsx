@@ -43,27 +43,47 @@ export function PileRail({
   const placed = useRef(false);
   const horizontal = orientation === 'horizontal';
 
+  // Where a chip starts along the scrolling axis in the current order: the content's leading
+  // padding plus the chips before it and their gaps. Worked out from the chips' sizes rather than
+  // read from their last measured position, because a re-ordered chip moves without resizing and
+  // the platform then reports no new layout. Falls back to the measured box when a size is unknown.
+  const startOf = useCallback(
+    (familyId: string): number | null => {
+      const box = boxes.current.get(familyId);
+      let at = horizontal ? space.screenX : space.l;
+      for (const id of order) {
+        if (id === familyId) return at;
+        const before = boxes.current.get(id);
+        if (!before) return box ? (horizontal ? box.x : box.y) : null;
+        at += (horizontal ? before.width : before.height) + space.s;
+      }
+      return null;
+    },
+    [horizontal, order, space],
+  );
+
   // Centres the chip in the rail along the scrolling axis (the scroller clamps to its content).
   const reveal = useCallback(
     (familyId: string, animated: boolean) => {
       const box = boxes.current.get(familyId);
-      if (!box || !scroller.current) return;
+      const start = startOf(familyId);
+      if (!box || start === null || !scroller.current) return;
       const view = viewport.current;
       if (horizontal) {
         if (view.width === 0) return;
         scroller.current.scrollTo({
-          x: Math.max(0, box.x - (view.width - box.width) / 2),
+          x: Math.max(0, start - (view.width - box.width) / 2),
           animated,
         });
       } else {
         if (view.height === 0) return;
         scroller.current.scrollTo({
-          y: Math.max(0, box.y - (view.height - box.height) / 2),
+          y: Math.max(0, start - (view.height - box.height) / 2),
           animated,
         });
       }
     },
-    [horizontal],
+    [horizontal, startOf],
   );
 
   // A different pile was selected: bring its chip into view.
@@ -73,6 +93,14 @@ export function PileRail({
     last.current = selected;
     reveal(selected, animateScroll);
   }, [selected, animateScroll, reveal]);
+
+  // The user picked another pile order: the selected chip moved, so bring it into view again.
+  const lastOrder = useRef(order);
+  useEffect(() => {
+    if (order === lastOrder.current) return;
+    lastOrder.current = order;
+    if (selected !== null) reveal(selected, animateScroll);
+  }, [order, selected, animateScroll, reveal]);
 
   // First placement: once the rail and the selected chip are measured, jump to it without animation.
   const settle = useCallback(() => {

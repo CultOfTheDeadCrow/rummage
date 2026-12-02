@@ -209,7 +209,7 @@ export interface UiStateRepository {
    */
   setHideFound(setNum: string, hide: boolean): Promise<void>;
 
-  /** The stored pile order of a set; 'catalog' when nothing is stored for it (D-18). */
+  /** The stored pile order of a set (`pileSort` of its ui_state row); 'catalog' when nothing is stored (D-18). */
   getPileSort(setNum: string): Promise<PileSort>;
 
   /**

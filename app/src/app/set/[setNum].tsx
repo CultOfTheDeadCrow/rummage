@@ -37,7 +37,7 @@ import {
 import { formatCount } from '../../format';
 import { getOfflineDownloads } from '../../offline/offlineDownloads';
 import { resetPartDetail } from '../../sorting/partDetail';
-import { initialPile, railOrder } from '../../sorting/piles';
+import { initialPile, PILE_SORT_LABELS, railOrder } from '../../sorting/piles';
 import { trackWrite } from '../../sorting/queueRegistry';
 import { partKey } from '../../sorting/store';
 import { useReducedMotion } from '../../sorting/useReducedMotion';
@@ -236,11 +236,16 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
     [nav.pile, store, lookup, pileSort],
   );
 
+  // What the screen reader hears after a choice of order; the live region below stays mounted so
+  // the change of its text is announced (UI-SPEC Y10).
+  const [announcement, setAnnouncement] = useState('');
+
   // Choosing an order is an explicit action, so it applies at once: the rail re-sorts and the
   // selected pile stays (D-18, UI-SPEC Y10). The choice is stored by the hook.
   const onPileSort = useCallback(
     (sort: PileSort) => {
       setPileSort(sort);
+      setAnnouncement(`Piles sorted: ${PILE_SORT_LABELS[sort]}`);
       setNav((prev) => ({
         pile: prev.pile,
         order: railOrder(store.pileTotals(), lookup.familyOrder, sort, lookup.familyName),
@@ -361,6 +366,16 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
         pileSort={pileSort}
         onPileSort={onPileSort}
       />
+
+      {/* Screen readers only: a 1 px clipped box, so nothing shows and nothing moves. */}
+      <View
+        aria-live="polite"
+        accessibilityLiveRegion="polite"
+        pointerEvents="none"
+        style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}
+      >
+        {announcement === '' ? null : <AppText variant="meta">{announcement}</AppText>}
+      </View>
 
       {/* One tree for both layouts, so a rotation moves the rail without remounting the grid. */}
       <View style={{ flex: 1, flexDirection: railOnSide ? 'row' : 'column' }}>

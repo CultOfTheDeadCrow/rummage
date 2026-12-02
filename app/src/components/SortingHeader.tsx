@@ -43,15 +43,19 @@ export function subLineText(setNum: string, left: number): string {
   return `${setNum} · ${text}`;
 }
 
-/** The four pile orders as radio rows (D-18). */
+/** The "Sort piles" heading, the four orders as radio rows and a divider below them (D-18). */
 function sortItems(current: PileSort, onChoose: (sort: PileSort) => void): OverflowMenuItem[] {
-  return PILE_SORTS.map((sort) => ({
-    kind: 'radio' as const,
-    key: `sort-${sort}`,
-    label: PILE_SORT_LABELS[sort],
-    checked: sort === current,
-    onSelect: () => onChoose(sort),
-  }));
+  return [
+    { kind: 'heading', key: 'sort-heading', label: 'Sort piles' },
+    ...PILE_SORTS.map((sort) => ({
+      kind: 'radio' as const,
+      key: `sort-${sort}`,
+      label: PILE_SORT_LABELS[sort],
+      checked: sort === current,
+      onSelect: () => onChoose(sort),
+    })),
+    { kind: 'divider', key: 'sort-divider' },
+  ];
 }
 
 // The two parts of the header that change with every tap read the live totals, so they move in the
