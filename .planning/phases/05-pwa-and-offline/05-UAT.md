@@ -3,7 +3,7 @@ status: diagnosed
 phase: 05-pwa-and-offline
 source: [05-VERIFICATION.md]
 started: 2026-12-01T13:38:34Z
-updated: 2026-12-01T17:10:58.427Z
+updated: 2026-12-02T08:59:31Z
 ---
 
 ## Current Test
@@ -52,12 +52,20 @@ result: pass
 expected: 'A new version is ready - Reload' appears within a minute; Reload lands on the same set and pile at the top; Settings shows the new build id
 result: pass
 
+### 10. UAT test 3 re-check, on the iPhone 14 (iOS 27.2.1) and the iPad (iPadOS 26.2): push main, wait for a green Deploy, bring the installed app to the foreground online and let the update banner reload it (or remove and re-add the icon). Open Sets, Shopping list, Settings, Add set, a set (including a missing set such as a removed one) and look at the very top
+expected: Titles, Back, Cancel, the search field and the set name sit below the darkened band and are sharp; the dark background still reaches behind the clock; nothing else moved. Runbook: docs/operations.md step 3
+result: [pending]
+
+### 11. Judgment-tier prohibition review (05-02 and 05-04: never status by colour alone)
+expected: Read the update banner, the remove menu and dialog, and the offline status line with colour vision in mind; every state is also in text
+result: [pending]
+
 ## Summary
 
-total: 9
+total: 11
 passed: 8
 issues: 1
-pending: 0
+pending: 2
 skipped: 0
 blocked: 0
 
