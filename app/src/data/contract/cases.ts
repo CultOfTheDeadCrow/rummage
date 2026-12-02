@@ -3,7 +3,7 @@
 // browser page can run them too.
 
 import type { ProgressRepository, Repositories, SetsRepository } from '../repositories';
-import type { Change, SetFile, SetFilePart } from '../types';
+import type { Change, SetFile, SetFilePart, SyncSetEntry } from '../types';
 
 /** The part of Repositories the first group of cases needs: add a set, load a set, write a tap. */
 export type SubsetTarget = {
@@ -27,6 +27,29 @@ function checkEqual(actual: unknown, expected: unknown, label: string): void {
   const a = JSON.stringify(actual);
   const e = JSON.stringify(expected);
   if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+}
+
+const KEY_A = '0A0A0A0A0A0A0A0A0A0A0A0A0A';
+const KEY_B = '7B7B7B7B7B7B7B7B7B7B7B7B7B';
+
+function foundOf(
+  parts: readonly { partNum: string; colorId: number; found: number }[],
+  partNum: string,
+  colorId: number,
+): number | undefined {
+  return parts.find((p) => p.partNum === partNum && p.colorId === colorId)?.found;
+}
+
+function remoteEntry(over: Partial<SyncSetEntry> = {}): SyncSetEntry {
+  return {
+    updatedAt: T3,
+    deletedAt: null,
+    dataVersion: '2026-11-28',
+    onShoppingList: false,
+    currentPile: null,
+    found: [],
+    ...over,
+  };
 }
 
 function part(
@@ -70,6 +93,15 @@ function test1(): SetFile {
     [part('9', 1, 1), part('3001', 5, 2), part('10', 1, 3), part('3001', 1, 1)],
     [part('3022', 0, 1)],
   );
+}
+
+// Three families: dark-grays (12), blacks (2), reds (3); one part carries an image.
+function syncSet(): SetFile {
+  return file('SYNC-1', 'Sync Set', [
+    part('32174', 72, 12, 'dark-grays', '/img/a.jpg'),
+    part('32062', 0, 2, 'blacks'),
+    part('3001', 1, 3, 'reds'),
+  ]);
 }
 
 function test2(): SetFile {
@@ -840,11 +872,11 @@ export const fullCases: ContractCase<Repositories>[] = [
     },
   },
   {
-    name: 'syncState.get on an empty store is all null',
+    name: 'syncState.get on an empty store is all null with sync on',
     async run({ syncState }) {
       checkEqual(
         await syncState.get(),
-        { syncKey: null, lastSyncedAt: null, lastError: null },
+        { syncKey: null, lastSyncedAt: null, lastError: null, syncEnabled: true },
         'empty sync state',
       );
     },
@@ -853,7 +885,7 @@ export const fullCases: ContractCase<Repositories>[] = [
     name: 'syncState.update returns and stores the merged state',
     async run({ syncState }) {
       const returned = await syncState.update({ lastError: 'x' });
-      const expected = { syncKey: null, lastSyncedAt: null, lastError: 'x' };
+      const expected = { syncKey: null, lastSyncedAt: null, lastError: 'x', syncEnabled: true };
       checkEqual(returned, expected, 'update result');
       checkEqual(await syncState.get(), expected, 'get after update');
     },
@@ -1060,6 +1092,264 @@ export const fullCases: ContractCase<Repositories>[] = [
         await images.listGone(['/img/a.jpg', '/img/shared.jpg']),
         ['/img/shared.jpg'],
         'the shared mark stays, the unused one is forgotten',
+      );
+    },
+  },
+  {
+    name: 'syncState keeps a stored syncEnabled false through later updates',
+    async run({ syncState }) {
+      await syncState.update({ syncEnabled: false });
+      await syncState.update({ lastError: 'server' });
+      checkEqual((await syncState.get()).syncEnabled, false, 'syncEnabled after a later update');
+      await syncState.update({ lastSyncedAt: T1 });
+      checkEqual((await syncState.get()).syncEnabled, false, 'syncEnabled after another update');
+    },
+  },
+  {
+    name: 'ensureSyncKey stores the candidate on an empty store and keeps a stored key',
+    async run({ syncState }) {
+      const first = await syncState.ensureSyncKey(KEY_A);
+      checkEqual(first, KEY_A, 'first call');
+      checkEqual((await syncState.get()).syncKey, KEY_A, 'stored');
+      checkEqual(await syncState.ensureSyncKey(KEY_B), KEY_A, 'second call keeps the stored key');
+      checkEqual((await syncState.get()).syncKey, KEY_A, 'still stored');
+    },
+  },
+  {
+    name: 'ensureSyncKey called twice at once resolves both to the one stored key',
+    async run({ syncState }) {
+      const [a, b] = await Promise.all([
+        syncState.ensureSyncKey(KEY_A),
+        syncState.ensureSyncKey(KEY_B),
+      ]);
+      const stored = (await syncState.get()).syncKey;
+      check(stored === KEY_A || stored === KEY_B, 'a candidate was stored');
+      checkEqual([a, b], [stored, stored], 'both calls return the stored key');
+    },
+  },
+  {
+    name: 'ensureSyncKey keeps the other sync fields',
+    async run({ syncState }) {
+      await syncState.update({ syncEnabled: false, lastSyncedAt: T1 });
+      await syncState.ensureSyncKey(KEY_A);
+      checkEqual(
+        await syncState.get(),
+        { syncKey: KEY_A, lastSyncedAt: T1, lastError: null, syncEnabled: false },
+        'state after ensureSyncKey',
+      );
+    },
+  },
+  {
+    name: 'readForSync returns live sets and tombstones, found triples above 0 in code-unit order',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(test1(), T1);
+      await sets.addSet(test2(), T1);
+      await progress.setFound('TEST1-1', '9', 1, 1, T2);
+      await progress.setFound('TEST1-1', '3001', 5, 2, T2);
+      await progress.setFound('TEST1-1', '10', 1, 3, T2);
+      // The part '3001' colour 1 stays at 0, so it is not listed.
+      await sets.removeSet('TEST2-1', T3);
+
+      const rows = await sync.readForSync(T3);
+      checkEqual(
+        rows.map((r) => r.set.setNum),
+        ['TEST1-1', 'TEST2-1'],
+        'sets, tombstone included, in order',
+      );
+      checkEqual(
+        rows[0].found,
+        [
+          ['10', 1, 3],
+          ['3001', 5, 2],
+          ['9', 1, 1],
+        ],
+        'found triples',
+      );
+      checkEqual(rows[1].set.deletedAt, T3, 'the tombstone is listed');
+      checkEqual(rows[1].found, [], 'a tombstone has no found list');
+    },
+  },
+  {
+    name: 'readForSync clamps a timestamp later than now and stores the clamp, earlier ones stay',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(test1(), T1);
+      await sets.addSet(test2(), T1);
+      await progress.setFound('TEST1-1', '9', 1, 1, T3); // updatedAt T3, in the future of T2
+      const rows = await sync.readForSync(T2);
+      const byNum = new Map(rows.map((r) => [r.set.setNum, r.set]));
+      checkEqual(byNum.get('TEST1-1')?.updatedAt, T2, 'future updatedAt comes back as now');
+      checkEqual(byNum.get('TEST2-1')?.updatedAt, T1, 'an earlier updatedAt is untouched');
+      checkEqual((await sets.getSet('TEST1-1'))?.updatedAt, T2, 'the clamp is stored');
+      checkEqual((await sets.getSet('TEST2-1'))?.updatedAt, T1, 'the other row is unchanged');
+    },
+  },
+  {
+    name: 'readForSync clamps a future deletedAt together with updatedAt',
+    async run({ sets, sync }) {
+      await sets.addSet(test1(), T1);
+      await sets.removeSet('TEST1-1', T3);
+      const [row] = await sync.readForSync(T2);
+      checkEqual(row.set.deletedAt, T2, 'deletedAt clamped');
+      checkEqual(row.set.updatedAt, T2, 'updatedAt clamped');
+      const [again] = await sync.readForSync(T3);
+      checkEqual(again.set.deletedAt, T2, 'the clamp was stored, a later now does not undo it');
+    },
+  },
+  {
+    name: 'applyRemoteSet with an older remote keeps local and writes nothing',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T2);
+      await progress.setFound('SYNC-1', '32174', 72, 5, T3);
+      const before = await sets.getSet('SYNC-1');
+
+      const result = await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T1, found: [['32174', 72, 9]] }),
+        T3,
+      );
+      checkEqual(result.kind, 'kept-local', 'result');
+      checkEqual(await sets.getSet('SYNC-1'), before, 'the row is unchanged');
+      checkEqual(foundOf(await sets.loadParts('SYNC-1'), '32174', 72), 5, 'the count is unchanged');
+    },
+  },
+  {
+    name: 'applyRemoteSet with a newer remote clamps, zeroes absent parts and ignores unknown ones',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await progress.setFound('SYNC-1', '32062', 0, 2, T2);
+      const local = await sets.getSet('SYNC-1');
+
+      const result = await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({
+          updatedAt: T3,
+          dataVersion: '2030-01-01',
+          onShoppingList: true,
+          currentPile: 'reds',
+          found: [
+            ['32174', 72, 20],
+            ['99999', 1, 3],
+          ],
+        }),
+        T3,
+      );
+      checkEqual(
+        result,
+        {
+          kind: 'applied',
+          changed: [
+            { partNum: '32062', colorId: 0, found: 0 },
+            { partNum: '32174', colorId: 72, found: 12 },
+          ],
+          partsFoundBefore: 2,
+          partsFoundAfter: 12,
+        },
+        'result',
+      );
+
+      const parts = await sets.loadParts('SYNC-1');
+      checkEqual(foundOf(parts, '32174', 72), 12, 'clamped to required');
+      checkEqual(foundOf(parts, '32062', 0), 0, 'a part absent from the remote becomes 0');
+      checkEqual(foundOf(parts, '3001', 1), 0, 'an untouched part stays 0');
+      check(!parts.some((p) => p.partNum === '99999'), 'an unknown remote part is ignored');
+
+      const after = await sets.getSet('SYNC-1');
+      checkEqual(after?.partsFound, 12, 'partsFound recomputed');
+      checkEqual(
+        after?.piles,
+        [
+          { familyId: 'blacks', required: 2, found: 0 },
+          { familyId: 'dark-grays', required: 12, found: 12 },
+          { familyId: 'reds', required: 3, found: 0 },
+        ],
+        'piles recomputed from the part rows',
+      );
+      checkEqual(after?.updatedAt, T3, 'the remote updatedAt, never now');
+      checkEqual(after?.onShoppingList, true, 'onShoppingList from the remote');
+      checkEqual(after?.currentPile, 'reds', 'currentPile from the remote');
+      checkEqual(after?.dataVersion, local?.dataVersion, 'dataVersion stays local');
+      checkEqual(after?.addedAt, local?.addedAt, 'addedAt stays local');
+    },
+  },
+  {
+    name: 'applyRemoteSet applied twice gives unchanged the second time',
+    async run({ sets, sync }) {
+      await sets.addSet(syncSet(), T1);
+      const remote = remoteEntry({ updatedAt: T3, found: [['32174', 72, 20]] });
+      checkEqual((await sync.applyRemoteSet('SYNC-1', remote, T3)).kind, 'applied', 'first');
+      const stored = await sets.getSet('SYNC-1');
+      checkEqual((await sync.applyRemoteSet('SYNC-1', remote, T3)).kind, 'unchanged', 'second');
+      checkEqual(await sets.getSet('SYNC-1'), stored, 'nothing changed');
+    },
+  },
+  {
+    name: 'applyRemoteSet with a newer remote tombstone removes the set like removeSet',
+    async run({ sets, progress, ui, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await sets.addSet(
+        file('SYNC-2', 'Other', [part('1', 1, 1, 'whites', '/img/shared.jpg')]),
+        T1,
+      );
+      await progress.applyChange('SYNC-1', '32174', 72, { kind: 'step', delta: 1 }, T2);
+      await ui.setHideFound('SYNC-1', true);
+
+      const result = await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T3, deletedAt: T3 }),
+        T3,
+      );
+      checkEqual(result, { kind: 'removed', unusedImageUrls: ['/img/a.jpg'] }, 'result');
+      checkEqual(
+        (await sets.listSets()).map((s) => s.setNum),
+        ['SYNC-2'],
+        'the set is gone from the list',
+      );
+      checkEqual(await sets.getSet('SYNC-1'), null, 'getSet');
+      checkEqual(await sets.loadParts('SYNC-1'), [], 'part rows are gone');
+      checkEqual(await progress.listChanges('SYNC-1'), [], 'history is gone');
+      checkEqual(await ui.getHideFound('SYNC-1'), false, 'Hide found is gone');
+
+      const row = (await sync.readForSync(T3)).find((r) => r.set.setNum === 'SYNC-1');
+      checkEqual(row?.set.deletedAt, T3, 'tombstone deletedAt is the remote one');
+      checkEqual(row?.set.updatedAt, T3, 'tombstone updatedAt is the remote one');
+    },
+  },
+  {
+    name: 'applyRemoteSet reports not-on-device for an unknown set or an older local tombstone',
+    async run({ sets, sync }) {
+      const live = remoteEntry({ updatedAt: T2, found: [['32174', 72, 3]] });
+      checkEqual((await sync.applyRemoteSet('NEW-1', live, T3)).kind, 'not-on-device', 'unknown');
+      checkEqual(await sync.readForSync(T3), [], 'nothing was written');
+
+      await sets.addSet(syncSet(), T1);
+      await sets.removeSet('SYNC-1', T1);
+      const newer = remoteEntry({ updatedAt: T3, found: [['32174', 72, 3]] });
+      checkEqual(
+        (await sync.applyRemoteSet('SYNC-1', newer, T3)).kind,
+        'not-on-device',
+        'older local tombstone',
+      );
+      checkEqual(await sets.getSet('SYNC-1'), null, 'the set stays removed until it is restored');
+    },
+  },
+  {
+    name: 'applyRemoteSet keeps a newer local tombstone and ignores a remote tombstone for an unknown set',
+    async run({ sets, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await sets.removeSet('SYNC-1', T3);
+      const older = remoteEntry({ updatedAt: T2, found: [['32174', 72, 3]] });
+      checkEqual(
+        (await sync.applyRemoteSet('SYNC-1', older, T3)).kind,
+        'kept-local',
+        'newer tombstone',
+      );
+
+      const gone = remoteEntry({ updatedAt: T3, deletedAt: T3 });
+      checkEqual((await sync.applyRemoteSet('NEW-1', gone, T3)).kind, 'unchanged', 'unknown set');
+      checkEqual(
+        (await sync.readForSync(T3)).map((r) => r.set.setNum),
+        ['SYNC-1'],
+        'no row appeared for the unknown set',
       );
     },
   },

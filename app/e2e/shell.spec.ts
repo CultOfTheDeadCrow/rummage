@@ -37,8 +37,11 @@ test('Settings shows the Rebrickable footnote below the card and above the tab b
   await page.goto('/settings');
   const footnote = page.getByText(FOOTNOTE, { exact: true });
   await expect(footnote).toBeVisible();
+  // The Sync & backup card (plan 06-05) fills a 320 x 568 screen, so Settings scrolls: the footnote
+  // is reached by scrolling to the end and must then sit fully above the tab bar.
+  await footnote.scrollIntoViewIfNeeded();
   await expect(footnote).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText('test', { exact: true })).toBeInViewport();
+  await expect(page.getByText('Set data', { exact: true })).toBeInViewport();
 
   const note = await footnote.boundingBox();
   const lastRow = await page.getByText('Set data', { exact: true }).boundingBox();

@@ -3,9 +3,11 @@ import type {
   Catalog,
   Change,
   ChangeEntry,
+  FoundTriple,
   SetFile,
   SetPartRecord,
   SetRecord,
+  SyncSetEntry,
   SyncState,
 } from './types';
 
@@ -125,8 +127,67 @@ export interface SyncStateRepository {
   /** The stored sync state; every field null when nothing is stored. */
   get(): Promise<SyncState>;
 
-  /** Merges the given fields into the stored state and returns the result. */
+  /**
+   * Merges the given fields into the stored state and returns the result. A stored row that has no
+   * `syncEnabled` reads as true, and a stored false survives every later update.
+   */
   update(patch: Partial<SyncState>): Promise<SyncState>;
+
+  /**
+   * Makes sure a sync key exists (SYNC-01) in one storage transaction: a stored key is kept and
+   * returned, otherwise `candidate` is stored and returned. Two calls at once (React StrictMode runs
+   * start-up effects twice) therefore resolve to one and the same key.
+   */
+  ensureSyncKey(candidate: string): Promise<string>;
+}
+
+/** One set as sync reads it: the row (tombstones included) and its found counts. */
+export interface SyncSetRow {
+  set: SetRecord;
+  /** Triples with count > 0, sorted by (partNum, colorId) in plain code-unit order. */
+  found: FoundTriple[];
+}
+
+/** What applying one remote entry did. */
+export type ApplyRemoteResult =
+  | {
+      kind: 'applied';
+      /** The parts whose stored count changed, with the new count. */
+      changed: { partNum: string; colorId: number; found: number }[];
+      partsFoundBefore: number;
+      partsFoundAfter: number;
+    }
+  | { kind: 'kept-local' }
+  | { kind: 'unchanged' }
+  | { kind: 'removed'; unusedImageUrls: string[] }
+  | { kind: 'not-on-device' };
+
+export interface SyncRepository {
+  /**
+   * Every set row, tombstones included (listSets and getSet hide them), with its found triples. A
+   * row whose updatedAt or deletedAt is later than `nowIso` is clamped to `nowIso` and the clamp is
+   * stored in the same transaction, so a once-fast clock never wedges sync (D-21); earlier
+   * timestamps stay untouched. Ordered by setNum in plain code-unit order.
+   */
+  readForSync(nowIso: string): Promise<SyncSetRow[]>;
+
+  /**
+   * Applies one entry of the server's reply. One transaction re-reads the current row and parts and
+   * decides with the shared merge rule (remote wins only when it is newer, D-14), never from a
+   * snapshot taken before the network call: a tap made meanwhile is newer and gives 'kept-local'.
+   *
+   * No live local row: 'not-on-device', nothing written (a remote tombstone for an unknown set is
+   * 'unchanged'). A remote live entry that wins: each local part's count becomes
+   * min(remote count, required), a part missing from the remote list becomes 0, remote parts unknown
+   * locally are ignored; partsFound and the pile totals are recomputed from the part rows; the row's
+   * updatedAt becomes the remote updatedAt verbatim; onShoppingList and currentPile come from the
+   * remote; dataVersion and addedAt stay local. A remote tombstone that wins removes the set exactly
+   * as removeSet does, with the remote deletedAt and updatedAt, and reports the unused image URLs.
+   * The same entry applied twice gives 'unchanged' the second time.
+   *
+   * `nowIso` is not used by the apply yet; it is kept for the history entry of plan 06-14.
+   */
+  applyRemoteSet(setNum: string, remote: SyncSetEntry, nowIso: string): Promise<ApplyRemoteResult>;
 }
 
 export interface CatalogRepository {
@@ -166,6 +227,7 @@ export interface Repositories {
   sets: SetsRepository;
   progress: ProgressRepository;
   syncState: SyncStateRepository;
+  sync: SyncRepository;
   catalog: CatalogRepository;
   ui: UiStateRepository;
   images: ImagesRepository;

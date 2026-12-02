@@ -9,7 +9,14 @@ import {
   toTombstone,
   unusedUrls,
 } from '../../fromSetFile';
-import { HISTORY_KEEP, HISTORY_PAGE, type Repositories } from '../../repositories';
+import { clampTimestamps, foundTriples, planRemote } from '../../remoteApply';
+import {
+  HISTORY_KEEP,
+  HISTORY_PAGE,
+  type RemovedSet,
+  type Repositories,
+  type SyncSetRow,
+} from '../../repositories';
 import type {
   Catalog,
   ChangeEntry,
@@ -24,11 +31,17 @@ import { applyVersions, DEXIE_VERSIONS } from './schema';
 // The Dexie engine (the storage pick, APP-03): the spike variant and the app's repositories.
 // The schema is the spec's data model: ui_state holds the per-set Hide found flag; sync_state stays empty until a later phase.
 type PartKey = [string, string, number];
-type SyncRow = SyncState & { id: number };
+// A row stored before the Sync switch existed has no syncEnabled: that reads as on (D-11).
+type SyncRow = Omit<SyncState, 'syncEnabled'> & { id: number; syncEnabled?: boolean };
 
 const SYNC_ROW_ID = 1;
 const CATALOG_KEY = 'catalog';
-const EMPTY_SYNC: SyncState = { syncKey: null, lastSyncedAt: null, lastError: null };
+const EMPTY_SYNC: SyncState = {
+  syncKey: null,
+  lastSyncedAt: null,
+  lastError: null,
+  syncEnabled: true,
+};
 
 export class RummageDexie extends Dexie {
   sets!: Table<SetRecord, string>;
@@ -60,7 +73,12 @@ function maxKey(): typeof Dexie.maxKey {
 }
 
 function toSyncState(row: SyncRow): SyncState {
-  return { syncKey: row.syncKey, lastSyncedAt: row.lastSyncedAt, lastError: row.lastError };
+  return {
+    syncKey: row.syncKey,
+    lastSyncedAt: row.lastSyncedAt,
+    lastError: row.lastError,
+    syncEnabled: row.syncEnabled ?? true,
+  };
 }
 
 // addedAt descending, then setNum ascending (plain code-unit comparison, like the other engines).
@@ -105,6 +123,38 @@ export function createDexieEngine(name: string): DexieEngine {
       await reopen(seen);
       return op();
     }
+  }
+
+  // The tables a removal touches; every transaction that removes a set opens all of them.
+  const REMOVE_TABLES = [db.sets, db.set_parts, db.change_log, db.ui_state, db.image_gone] as const;
+
+  // The body of a removal, run inside a transaction over REMOVE_TABLES and shared by removeSet and
+  // the remote tombstone of applyRemoteSet, so the two cannot drift. The set's part rows are read
+  // before they are deleted, and the other live sets' images are read in the same transaction, so
+  // the reference check (D-09) sees one consistent state.
+  async function tombstoneInTx(row: SetRecord, tombstone: SetRecord): Promise<RemovedSet> {
+    const setNum = row.setNum;
+    const ownParts = await db.set_parts.where('setNum').equals(setNum).toArray();
+    const removed = imageUrlsOf(row, ownParts);
+
+    const used = new Set<string>();
+    const liveSets = await db.sets
+      .filter((s) => s.deletedAt === null && s.setNum !== setNum)
+      .toArray();
+    for (const live of liveSets) {
+      const liveParts = await db.set_parts.where('setNum').equals(live.setNum).toArray();
+      for (const url of imageUrlsOf(live, liveParts)) used.add(url);
+    }
+
+    await db.set_parts.where('setNum').equals(setNum).delete();
+    await db.change_log.where('setNum').equals(setNum).delete();
+    await db.ui_state.delete(setNum);
+    await db.sets.put(tombstone);
+    // The "no image" marks of the unused URLs go with the tombstone (D-09); a mark of a URL
+    // another live set uses stays.
+    const unusedImageUrls = unusedUrls(removed, used);
+    await db.image_gone.bulkDelete(unusedImageUrls);
+    return { setNum, unusedImageUrls };
   }
 
   return {
@@ -152,45 +202,14 @@ export function createDexieEngine(name: string): DexieEngine {
         }),
 
       // One transaction: the tombstone, the part rows, the history and the Hide found flag go
-      // together or not at all (D-08). The set's part rows are read before they are deleted, and the
-      // other live sets' images are read in the same transaction, so the reference check (D-09)
-      // sees one consistent state.
+      // together or not at all (D-08). See tombstoneInTx.
       removeSet: (setNum, nowIso) =>
         guarded(() =>
-          db.transaction(
-            'rw',
-            db.sets,
-            db.set_parts,
-            db.change_log,
-            db.ui_state,
-            db.image_gone,
-            async () => {
-              const row = await db.sets.get(setNum);
-              if (!row || row.deletedAt !== null) return null;
-
-              const ownParts = await db.set_parts.where('setNum').equals(setNum).toArray();
-              const removed = imageUrlsOf(row, ownParts);
-
-              const used = new Set<string>();
-              const liveSets = await db.sets
-                .filter((s) => s.deletedAt === null && s.setNum !== setNum)
-                .toArray();
-              for (const live of liveSets) {
-                const liveParts = await db.set_parts.where('setNum').equals(live.setNum).toArray();
-                for (const url of imageUrlsOf(live, liveParts)) used.add(url);
-              }
-
-              await db.set_parts.where('setNum').equals(setNum).delete();
-              await db.change_log.where('setNum').equals(setNum).delete();
-              await db.ui_state.delete(setNum);
-              await db.sets.put(toTombstone(row, nowIso));
-              // The "no image" marks of the unused URLs go with the tombstone (D-09); a mark of a
-              // URL another live set uses stays.
-              const unusedImageUrls = unusedUrls(removed, used);
-              await db.image_gone.bulkDelete(unusedImageUrls);
-              return { setNum, unusedImageUrls };
-            },
-          ),
+          db.transaction('rw', ...REMOVE_TABLES, async () => {
+            const row = await db.sets.get(setNum);
+            if (!row || row.deletedAt !== null) return null;
+            return tombstoneInTx(row, toTombstone(row, nowIso));
+          }),
         ),
 
       // Key order is partNum, then colorId (plain code-unit comparison, like SQLite BINARY).
@@ -332,6 +351,76 @@ export function createDexieEngine(name: string): DexieEngine {
             return next;
           }),
         ),
+
+      // One transaction, so two start-up runs at once cannot store two different keys.
+      ensureSyncKey: (candidate) =>
+        guarded(() =>
+          db.transaction('rw', db.sync_state, async () => {
+            const row = await db.sync_state.get(SYNC_ROW_ID);
+            if (row?.syncKey) return row.syncKey;
+            const next: SyncState = {
+              ...(row ? toSyncState(row) : EMPTY_SYNC),
+              syncKey: candidate,
+            };
+            await db.sync_state.put({ id: SYNC_ROW_ID, ...next });
+            return candidate;
+          }),
+        ),
+    },
+
+    sync: {
+      // One transaction: clamps a timestamp later than now (D-21) and stores the clamp with it.
+      readForSync: (nowIso) =>
+        guarded(() =>
+          db.transaction('rw', db.sets, db.set_parts, async () => {
+            const rows = await db.sets.toArray();
+            rows.sort((a, b) => (a.setNum < b.setNum ? -1 : a.setNum > b.setNum ? 1 : 0));
+            const out: SyncSetRow[] = [];
+            for (let set of rows) {
+              const clamped = clampTimestamps(set, nowIso);
+              if (clamped) {
+                set = clamped;
+                await db.sets.put(set);
+              }
+              const parts =
+                set.deletedAt === null
+                  ? await db.set_parts.where('setNum').equals(set.setNum).toArray()
+                  : [];
+              out.push({ set, found: foundTriples(parts) });
+            }
+            return out;
+          }),
+        ),
+
+      // One transaction: the row and its parts are read here, so the decision is made against what
+      // is stored now, not against anything read before the network call (D-14).
+      applyRemoteSet: (setNum, remote) =>
+        guarded(() =>
+          db.transaction('rw', ...REMOVE_TABLES, async () => {
+            const row = await db.sets.get(setNum);
+            const parts =
+              row && row.deletedAt === null
+                ? await db.set_parts.where('setNum').equals(setNum).toArray()
+                : [];
+            const plan = planRemote(row, parts, remote);
+            if (plan.kind === 'remove') {
+              const removed = await tombstoneInTx(row as SetRecord, plan.tombstone);
+              return { kind: 'removed' as const, unusedImageUrls: removed.unusedImageUrls };
+            }
+            if (plan.kind !== 'apply') return { kind: plan.kind };
+            const before = row?.partsFound ?? 0;
+            for (const c of plan.changed) {
+              await db.set_parts.update([setNum, c.partNum, c.colorId], { found: c.found });
+            }
+            await db.sets.put(plan.next);
+            return {
+              kind: 'applied' as const,
+              changed: plan.changed,
+              partsFoundBefore: before,
+              partsFoundAfter: plan.next.partsFound,
+            };
+          }),
+        ),
     },
 
     catalog: {
@@ -400,6 +489,7 @@ export async function createDexieRepositories(name = 'rummage'): Promise<Reposit
     sets: engine.sets,
     progress: engine.progress,
     syncState: engine.syncState,
+    sync: engine.sync,
     catalog: engine.catalog,
     ui: engine.ui,
     images: engine.images,

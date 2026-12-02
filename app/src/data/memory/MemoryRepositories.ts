@@ -7,7 +7,8 @@ import {
   toTombstone,
   unusedUrls,
 } from '../fromSetFile';
-import { HISTORY_KEEP, HISTORY_PAGE, type Repositories } from '../repositories';
+import { clampTimestamps, foundTriples, planRemote } from '../remoteApply';
+import { HISTORY_KEEP, HISTORY_PAGE, type RemovedSet, type Repositories } from '../repositories';
 import type { Catalog, ChangeEntry, SetPartRecord, SetRecord, SyncState } from '../types';
 
 // In-memory implementation of all three repositories. It backs the app until the user picks a
@@ -39,12 +40,37 @@ function copyCatalog(catalog: Catalog): Catalog {
 export function createMemoryRepositories(): Repositories {
   const sets = new Map<string, SetRecord>();
   const parts = new Map<string, SetPartRecord[]>(); // kept sorted by (partNum, colorId)
-  let syncState: SyncState = { syncKey: null, lastSyncedAt: null, lastError: null };
+  let syncState: SyncState = {
+    syncKey: null,
+    lastSyncedAt: null,
+    lastError: null,
+    syncEnabled: true,
+  };
   let catalog: Catalog | null = null;
   const hideFound = new Map<string, boolean>();
   const gone = new Map<string, string>(); // url -> when it was marked "no image"
   const changes = new Map<string, ChangeEntry[]>(); // per set, oldest first
   let nextEntryId = 1; // one counter for the whole store, like an auto-increment key
+
+  // The body of a removal, shared by removeSet and the remote tombstone of applyRemoteSet, so the
+  // two cannot drift: the set's rows, history and Hide found flag go, the row becomes `tombstone`.
+  function tombstoneSet(row: SetRecord, tombstone: SetRecord): RemovedSet {
+    const setNum = row.setNum;
+    const removed = imageUrlsOf(row, parts.get(setNum) ?? []);
+    const used = new Set<string>();
+    for (const live of sets.values()) {
+      if (live.deletedAt !== null || live.setNum === setNum) continue;
+      for (const url of imageUrlsOf(live, parts.get(live.setNum) ?? [])) used.add(url);
+    }
+
+    sets.set(setNum, tombstone);
+    parts.delete(setNum);
+    changes.delete(setNum);
+    hideFound.delete(setNum);
+    const unusedImageUrls = unusedUrls(removed, used);
+    for (const url of unusedImageUrls) gone.delete(url);
+    return { setNum, unusedImageUrls };
+  }
 
   return {
     sets: {
@@ -100,21 +126,7 @@ export function createMemoryRepositories(): Repositories {
       async removeSet(setNum, nowIso) {
         const row = sets.get(setNum);
         if (!row || row.deletedAt !== null) return null;
-
-        const removed = imageUrlsOf(row, parts.get(setNum) ?? []);
-        const used = new Set<string>();
-        for (const live of sets.values()) {
-          if (live.deletedAt !== null || live.setNum === setNum) continue;
-          for (const url of imageUrlsOf(live, parts.get(live.setNum) ?? [])) used.add(url);
-        }
-
-        sets.set(setNum, toTombstone(row, nowIso));
-        parts.delete(setNum);
-        changes.delete(setNum);
-        hideFound.delete(setNum);
-        const unusedImageUrls = unusedUrls(removed, used);
-        for (const url of unusedImageUrls) gone.delete(url);
-        return { setNum, unusedImageUrls };
+        return tombstoneSet(row, toTombstone(row, nowIso));
       },
     },
 
@@ -240,6 +252,54 @@ export function createMemoryRepositories(): Repositories {
       async update(patch) {
         syncState = { ...syncState, ...patch };
         return { ...syncState };
+      },
+
+      // Check and set with no await in between, so two calls at once store one key.
+      async ensureSyncKey(candidate) {
+        if (syncState.syncKey) return syncState.syncKey;
+        syncState = { ...syncState, syncKey: candidate };
+        return candidate;
+      },
+    },
+
+    sync: {
+      // Clamps a timestamp later than now and stores the clamp (D-21).
+      async readForSync(nowIso) {
+        return [...sets.values()]
+          .sort((a, b) => compare(a.setNum, b.setNum))
+          .map((stored) => {
+            const clamped = clampTimestamps(stored, nowIso);
+            if (clamped) sets.set(stored.setNum, clamped);
+            const set = clamped ?? stored;
+            return {
+              set: copySet(set),
+              found: set.deletedAt === null ? foundTriples(parts.get(set.setNum) ?? []) : [],
+            };
+          });
+      },
+
+      // Synchronous from the read to the write: nothing can change the row in between (D-14).
+      async applyRemoteSet(setNum, remote) {
+        const row = sets.get(setNum);
+        const rows = row && row.deletedAt === null ? (parts.get(setNum) ?? []) : [];
+        const plan = planRemote(row, rows, remote);
+        if (plan.kind === 'remove') {
+          const removed = tombstoneSet(row as SetRecord, plan.tombstone);
+          return { kind: 'removed', unusedImageUrls: removed.unusedImageUrls };
+        }
+        if (plan.kind !== 'apply') return { kind: plan.kind };
+        const before = row?.partsFound ?? 0;
+        for (const c of plan.changed) {
+          const part = rows.find((p) => p.partNum === c.partNum && p.colorId === c.colorId);
+          if (part) part.found = c.found;
+        }
+        sets.set(setNum, copySet(plan.next));
+        return {
+          kind: 'applied',
+          changed: plan.changed,
+          partsFoundBefore: before,
+          partsFoundAfter: plan.next.partsFound,
+        };
       },
     },
   };
