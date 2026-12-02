@@ -303,6 +303,16 @@ if [ -n "$WEB" ]; then
     expect_status "web data guard" 404
     expect_not_html "web data guard"
     pass "web /data/v1/meta.json on the web container is a JSON 404"
+
+    # Same for /api/: the sync service owns it through its own Traefik router, so on the live
+    # hosts /api/v1/health is the sync service's 200 (the sync checks cover it). Only a direct
+    # run against the web container proves that a missing router can never serve the app document.
+    fetch "web api guard" "$WEB" /api/v1/health
+    expect_status "web api guard" 404
+    expect_header "web api guard" content-type application/json
+    expect_header "web api guard" cache-control no-store
+    expect_not_html "web api guard"
+    pass "web api guard: /api/v1/health on the web container is a JSON 404, no-store"
   fi
 
   fetch "web img POST" "$WEB" /img/parts/elements/6593118.jpg -X POST

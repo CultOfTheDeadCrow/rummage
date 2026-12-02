@@ -8,6 +8,8 @@
 //   - /data/v1/sets/index.json       network-first, rummage-index-v1 (a nightly build adds sets)
 //   - /data/v1/sets/<set>.json       cache-first,   rummage-data-v1
 //   - skipWaiting stays false: a new worker waits until the user chooses to update (D-10)
+//   - navigation fallback to /index.html, except /api/ (the sync service), /data/, /img/,
+//     /build.txt and /sw.js; /api/ also has no runtime cache route, so sync traffic is never cached
 //
 // Phase 8 hazard: set files are cache-first, so a data refresh must bypass rummage-data-v1
 // (RESEARCH Pitfall 10), or devices keep serving the old set file.
@@ -46,7 +48,7 @@ const { count, size, warnings } = await generateSW({
   skipWaiting: false,
   clientsClaim: true,
   navigateFallback: '/index.html',
-  navigateFallbackDenylist: [/^\/data\//, /^\/img\//, /^\/build\.txt$/, /^\/sw\.js$/],
+  navigateFallbackDenylist: [/^\/api\//, /^\/data\//, /^\/img\//, /^\/build\.txt$/, /^\/sw\.js$/],
   runtimeCaching: [
     {
       urlPattern: ({ url }) => url.pathname.startsWith('/img/'),
