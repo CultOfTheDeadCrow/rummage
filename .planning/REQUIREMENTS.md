@@ -76,7 +76,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 - [ ] **SYNC-04**: User can generate a new key (new empty sync state) after confirming
 - [x] **SYNC-05**: The sync service provides `GET` and `PUT /api/v1/progress` (key only in `Authorization: Bearer`; `PUT` merges and returns the merged document; unknown key → 404 on `GET`, created on `PUT`) and `GET /api/v1/health`
 - [ ] **SYNC-06**: Merging is last-write-wins per set by `updatedAt`, with tombstones (dropped after 90 days) and rejection of client clocks more than 5 minutes ahead; the same pure merge function exists on server and client and is tested with shared fixtures
-- [ ] **SYNC-07**: A synced set not yet on the device is downloaded with its images, then its counts are applied, clamped to the local required quantity, ignoring unknown parts
+- [x] **SYNC-07**: A synced set not yet on the device is downloaded with its images, then its counts are applied, clamped to the local required quantity, ignoring unknown parts
 - [ ] **SYNC-08**: The client syncs on start, about 5 s after the last change, when going to the background (`keepalive`) and when coming back online; being offline is not an error; Settings shows last synced time and last error
 - [x] **SYNC-09**: The service validates input strictly (`deny_unknown_fields`, 512 KB body limit, limits on sets and parts, set-number format) and rate-limits new-key PUTs and failed GETs per IP
 - [ ] **SYNC-10**: The key and `Authorization` header are never logged (only the first 8 characters of the key hash), including in Traefik and nginx access logs; only the SHA-256 key hash is stored; the service is reachable only through the proxy on the internal network
@@ -85,7 +85,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 
 ### Settings [Spec Part 2: Screens 4]
 
-- [ ] **SETT-01**: Settings shows sync status, storage used, data version and Rebrickable attribution
+- [x] **SETT-01**: Settings shows sync status, storage used, data version and Rebrickable attribution
 
 ### Shopping list [Spec Part 2: Screens 3]
 
@@ -178,13 +178,13 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | SYNC-04 | Phase 6 | Pending |
 | SYNC-05 | Phase 6 | Complete |
 | SYNC-06 | Phase 6 | Pending |
-| SYNC-07 | Phase 6 | Pending |
+| SYNC-07 | Phase 6 | Complete |
 | SYNC-08 | Phase 6 | Pending |
 | SYNC-09 | Phase 6 | Complete |
 | SYNC-10 | Phase 6 | Pending |
 | SYNC-11 | Phase 6 | Pending |
 | SYNC-12 | Phase 6 | Pending |
-| SETT-01 | Phase 6 | Pending |
+| SETT-01 | Phase 6 | Complete |
 | SHOP-01 | Phase 7 | Pending |
 | SHOP-02 | Phase 7 | Pending |
 | SHOP-03 | Phase 7 | Pending |
