@@ -7,6 +7,7 @@ pub mod api;
 pub mod config;
 pub mod doc;
 pub mod error;
+pub mod jobs;
 pub mod keyauth;
 pub mod limits;
 pub mod merge;
