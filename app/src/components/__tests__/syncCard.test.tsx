@@ -1,0 +1,136 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+
+import { copyText } from '../../sync/clipboard';
+import { formatKey } from '../../sync/key';
+import { syncStore } from '../../sync/syncStore';
+import { ThemeProvider } from '../../theme/ThemeProvider';
+import { SyncCard } from '../SyncCard';
+import { SyncKeyBox, spokenKey } from '../SyncKeyBox';
+
+// Plan 06-09: the key box (D-03) and Copy key (SYNC-02) inside the Sync & backup card.
+
+jest.mock('../../sync/clipboard', () => ({ copyText: jest.fn() }));
+jest.mock('../../sync/syncEngine', () => ({
+  getSyncEngine: () => ({ sync: jest.fn(), setEnabled: jest.fn(() => Promise.resolve()) }),
+}));
+
+const KEY = '7K3MQX9P4D2RW8NBT5VH6JCEZA';
+const copy = jest.mocked(copyText);
+
+function renderCard() {
+  return render(
+    <ThemeProvider>
+      <SyncCard />
+    </ThemeProvider>,
+  );
+}
+
+beforeEach(() => {
+  copy.mockReset();
+  act(() => {
+    syncStore.publish({
+      loaded: true,
+      key: KEY,
+      enabled: true,
+      running: false,
+      lastSyncedAt: null,
+      lastError: null,
+      offlineNow: false,
+      keyFailed: false,
+    });
+  });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('spokenKey', () => {
+  it('reads each character on its own, groups separated by commas', () => {
+    expect(spokenKey(KEY)).toBe('Sync key: 7 K 3 M, Q X 9 P, 4 D 2 R, W 8 N B, T 5 V H, 6 J C E, Z A');
+  });
+});
+
+describe('SyncKeyBox', () => {
+  it('renders one text node per group (4, 4, 4, 4, 4, 4, 2) with the hyphen attached', async () => {
+    await render(
+      <ThemeProvider>
+        <SyncKeyBox keyText={KEY} />
+      </ThemeProvider>,
+    );
+    const groups = screen.getAllByTestId('sync-key-group');
+    expect(groups).toHaveLength(7);
+    expect(groups.map((g) => g.props.children)).toEqual([
+      '7K3M-',
+      'QX9P-',
+      '4D2R-',
+      'W8NB-',
+      'T5VH-',
+      '6JCE-',
+      'ZA',
+    ]);
+    expect(screen.getByLabelText(spokenKey(KEY))).toBeTruthy();
+  });
+});
+
+describe('SyncCard key block', () => {
+  it('with no key yet says it is creating one and disables Copy key', async () => {
+    act(() => syncStore.publish({ key: null }));
+    await renderCard();
+    expect(screen.getByText('Creating your sync key…')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Copy key' });
+    expect(button.props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  it('when no key could be created says sync stays off', async () => {
+    act(() => syncStore.publish({ key: null, keyFailed: true }));
+    await renderCard();
+    expect(
+      screen.getByText(
+        "Couldn't create a sync key on this device. Sync stays off until one exists.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it('shows the keep-safe note', async () => {
+    await renderCard();
+    expect(
+      screen.getByText(
+        "Anyone with this key can see and change your progress. Save it in your password manager: without it, your progress can't be restored.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it('Copy key copies the grouped key, reads Copied for 2 s and announces Key copied', async () => {
+    jest.useFakeTimers();
+    copy.mockResolvedValue(undefined);
+    await renderCard();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Copy key' }));
+    expect(copy).toHaveBeenCalledWith(formatKey(KEY));
+    expect(await screen.findByText('Copied')).toBeTruthy();
+    expect(screen.getByText('Key copied')).toBeTruthy();
+    // The accessible name does not change with the label.
+    expect(screen.getByRole('button', { name: 'Copy key' })).toBeTruthy();
+
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(screen.getByText('Copy key')).toBeTruthy();
+    expect(screen.queryByText('Copied')).toBeNull();
+  });
+
+  it('a failed copy keeps the label and says how to copy by hand', async () => {
+    copy.mockRejectedValue(new Error('denied'));
+    await renderCard();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Copy key' }));
+    expect(
+      await screen.findByText(
+        "Couldn't copy the key. Select the text above and copy it by hand.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Copy key')).toBeTruthy();
+    expect(screen.queryByText('Copied')).toBeNull();
+  });
+});
