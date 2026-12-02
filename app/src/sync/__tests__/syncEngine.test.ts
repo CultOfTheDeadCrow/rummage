@@ -257,6 +257,7 @@ describe('sync', () => {
 
   it('applying the same reply again changes nothing and keeps the revision', async () => {
     const h = harness();
+    h.advance(100_000); // the clock is past the remote's updatedAt, so no clamp changes it
     await h.repositories.sets.addSet(SET, iso(T0));
     await h.engine.start();
     const remote = doc({
