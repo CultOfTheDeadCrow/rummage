@@ -1,0 +1,25 @@
+{
+  "name": "a tombstone deleted more than 90 days ago is dropped",
+  "now": "2026-12-02T10:00:00.000Z",
+  "stored": {
+    "schemaVersion": 1,
+    "sets": {}
+  },
+  "incoming": {
+    "schemaVersion": 1,
+    "sets": {
+      "10283-1": {
+        "updatedAt": "2026-09-03T09:59:59.999Z",
+        "deletedAt": "2026-09-03T09:59:59.999Z",
+        "dataVersion": "2026-11-28",
+        "onShoppingList": false,
+        "currentPile": null,
+        "found": []
+      }
+    }
+  },
+  "expected": {
+    "schemaVersion": 1,
+    "sets": {}
+  }
+}

@@ -344,3 +344,101 @@ async fn only_the_key_hash_is_stored() {
     assert_eq!(created, NOW);
     assert_eq!(accessed, NOW);
 }
+
+#[tokio::test]
+async fn a_document_from_a_fast_clock_is_422_clock_ahead_and_stores_nothing() {
+    let h = harness();
+    // NOW plus 301 s; exactly plus 300 s is accepted.
+    let ahead = document(&[(
+        "10283-1",
+        entry("2026-12-02T10:05:01.000Z", &[("3023", 71, 8)]),
+    )]);
+    let reply = put(&h, KEY_A, &ahead).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        reply.json(),
+        json!({ "error": "clock_ahead", "serverTime": NOW })
+    );
+    assert_api_headers(&reply);
+    // Nothing was stored, so the key is still unknown.
+    assert_eq!(get(&h, KEY_A).await.status, StatusCode::NOT_FOUND);
+
+    let on_the_limit = document(&[(
+        "10283-1",
+        entry("2026-12-02T10:05:00.000Z", &[("3023", 71, 8)]),
+    )]);
+    assert_eq!(put(&h, KEY_A, &on_the_limit).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_rejected_put_leaves_the_stored_document_alone() {
+    let h = harness();
+    let stored = document(&[("10283-1", entry(T1, &[("3023", 71, 8)]))]);
+    put(&h, KEY_A, &stored).await;
+    let ahead = document(&[(
+        "75419-1",
+        entry("2026-12-02T10:05:01.000Z", &[("3001", 4, 1)]),
+    )]);
+    assert_eq!(
+        put(&h, KEY_A, &ahead).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(get(&h, KEY_A).await.json(), stored);
+}
+
+/// Edge SYNC-12 adjacency: the same updatedAt on both sides is decided by the
+/// tie-break order, the same entry the matching fixture (05, 06, 03) expects.
+#[tokio::test]
+async fn equal_updated_at_is_decided_by_the_tie_break_order() {
+    let h = harness();
+    let at = |count| document(&[("10283-1", entry(T2, &[("3023", 71, count)]))]);
+    put(&h, KEY_A, &at(8)).await;
+
+    // A larger count wins (fixture 05).
+    assert_eq!(put(&h, KEY_A, &at(9)).await.json(), at(9));
+
+    // A smaller count loses against the stored one (fixture 06).
+    assert_eq!(put(&h, KEY_A, &at(2)).await.json(), at(9));
+
+    // A tombstone with the same updatedAt beats the live entry (fixture 03).
+    let tombstone = json!({
+        "updatedAt": T2,
+        "deletedAt": T2,
+        "dataVersion": "2026-11-28",
+        "onShoppingList": false,
+        "currentPile": null,
+        "found": [],
+    });
+    let deleted = put(&h, KEY_A, &document(&[("10283-1", tombstone.clone())])).await;
+    assert_eq!(deleted.json(), document(&[("10283-1", tombstone)]));
+}
+
+#[tokio::test]
+async fn a_found_list_in_any_order_comes_back_sorted() {
+    let h = harness();
+    let unsorted = document(&[(
+        "10283-1",
+        entry(
+            T1,
+            &[
+                ("973", 1, 2),
+                ("3023", 71, 1),
+                ("3023", 9, 2),
+                ("3001", 4, 5),
+            ],
+        ),
+    )]);
+    let sorted = document(&[(
+        "10283-1",
+        entry(
+            T1,
+            &[
+                ("3001", 4, 5),
+                ("3023", 9, 2),
+                ("3023", 71, 1),
+                ("973", 1, 2),
+            ],
+        ),
+    )]);
+    assert_eq!(put(&h, KEY_A, &unsorted).await.json(), sorted);
+}
