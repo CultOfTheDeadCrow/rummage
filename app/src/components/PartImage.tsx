@@ -11,6 +11,10 @@ export interface PartImageProps {
   /** Six hex digits, no '#'. */
   colorHex: string;
   imgUrl: string | null;
+  /** The picture area's height; the tile's `sorting.tileImageHeight` when omitted. */
+  height?: number;
+  /** The part detail modal's picture: the placeholder number is set large (the `title` type). */
+  large?: boolean;
 }
 
 // The image area of a tile (UI-SPEC PartImage, D-17, D-18). The part's own imgUrl (a same-origin
@@ -18,8 +22,9 @@ export interface PartImageProps {
 // placeholder: the part number, centred, on surfaceRaised. With the dev flag some parts get a
 // sample image instead. While it loads, or after a load error, the placeholder shows in place with
 // no layout change and no retry loop. Hidden from assistive tech: the tile's meta line already
-// carries the part number.
-export function PartImage({ partNum, colorHex, imgUrl }: PartImageProps) {
+// carries the part number. In the part detail modal (D-19, UI-SPEC Y11) the same cached image is
+// scaled up inside a taller area, and the placeholder number is set large.
+export function PartImage({ partNum, colorHex, imgUrl, height, large }: PartImageProps) {
   const { color, radius, space } = useTheme();
   const [state, setState] = useState<'loading' | 'loaded' | 'failed'>('loading');
   const uri = (devImagesEnabled() ? devImageUri(partNum, colorHex) : null) ?? imgUrl;
@@ -31,7 +36,7 @@ export function PartImage({ partNum, colorHex, imgUrl }: PartImageProps) {
       importantForAccessibility="no-hide-descendants"
       aria-hidden
       style={{
-        height: sorting.tileImageHeight,
+        height: height ?? sorting.tileImageHeight,
         borderRadius: radius.small,
         backgroundColor: color.surfaceRaised,
         alignItems: 'center',
@@ -41,7 +46,12 @@ export function PartImage({ partNum, colorHex, imgUrl }: PartImageProps) {
       }}
     >
       {state !== 'loaded' ? (
-        <AppText variant="number" color="textSoft" numberOfLines={1} ellipsizeMode="middle">
+        <AppText
+          variant={large ? 'title' : 'number'}
+          color="textSoft"
+          numberOfLines={1}
+          ellipsizeMode="middle"
+        >
           {partNum}
         </AppText>
       ) : null}

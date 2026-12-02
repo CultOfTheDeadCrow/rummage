@@ -117,6 +117,14 @@ export const offline = {
   progressThrottleMs: 250,
 } as const;
 
+// Phase 6 sync constants (UI-SPEC "New constants"): the part detail modal's width and picture
+// heights so far. Not part of `space` or `size`, which must equal DESIGN.md value for value.
+export const sync = {
+  detailMaxWidth: 480,
+  detailImageHeight: 220,
+  detailImageMinHeight: 120,
+} as const;
+
 // How far below the top a screen's first row starts (gap G-05-3, WebKit bug 301994). Kept out of
 // `space`, which must equal DESIGN.md value for value; the rule that uses these is in screenTop.ts.
 export const topClearance = {
