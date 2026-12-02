@@ -66,7 +66,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 - [x] **OFFL-03**: Part images are put into the image cache when a set is added, not only when first viewed
 - [x] **OFFL-04**: The app calls `navigator.storage.persist()` on first start and shows the result in Settings
 - [x] **OFFL-05**: When not running as an installed app, a dismissible banner explains "Add to Home Screen" for iOS Safari and why (data is deleted after 7 days unused in a Safari tab)
-- [ ] **OFFL-06**: Verified on a real iPhone and iPad as installed apps: sets work in airplane mode, including after a reboot
+- [x] **OFFL-06**: Verified on a real iPhone and iPad as installed apps: sets work in airplane mode, including after a reboot
 
 ### Sync [Spec Part 3]
 
@@ -171,7 +171,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | OFFL-03 | Phase 5 | Complete |
 | OFFL-04 | Phase 5 | Complete |
 | OFFL-05 | Phase 5 | Complete |
-| OFFL-06 | Phase 5 | Pending |
+| OFFL-06 | Phase 5 | Complete |
 | SYNC-01 | Phase 6 | Pending |
 | SYNC-02 | Phase 6 | Pending |
 | SYNC-03 | Phase 6 | Pending |

@@ -26,12 +26,12 @@ reboots, iOS storage wipes and switching between iPhone and iPad.
 - ✓ **App skeleton + storage spike** — Expo Router tabs, web export, repository interfaces behind a shared contract, storage engine chosen (Dexie/IndexedDB), add a set from fixture JSON. *(Spec Part 2, Local storage)* — Phase 2
 - ✓ **Sorting screen** — pile rail, pile view with "Hide found", part tiles with steppers, "Next pile" footer, responsive virtualised grid, optimistic per-part write queue with revert and retry. *(Spec Part 2, Screens 2)* — Phase 3 (SORT-09 real-iPhone scroll check deferred to Phase 4 staging; the set card's shopping-list state arrives in Phase 7)
 - ✓ **Staging deployment** — Traefik v3.7 edge (no second proxy), nginx web container serving the app and `/data/v1/`, staging and production subdomains over HTTPS, nightly data pipeline published as GHCR data images with alias tags, Promote/rollback workflow, CI lint+tests+web export, `docs/operations.md`. *(Spec Part 4)* — Phase 4 (Uptime Kuma monitors and spike cleanup deferred to backlog 999.1/999.2)
+- ✓ **PWA and offline** — manifest and amber-ring Home Screen icon, Workbox service worker (`skipWaiting` off, user-driven update banner), image prefetch with Retry and an offline-aware download card, `persist()` with the result in Settings, iOS install banner, shared top clearance below the iOS 27 status-bar band; verified on a real iPhone 14 and iPad in airplane mode and after a reboot. *(Spec Part 2, Offline)* — Phase 5
 
 ### Active
 
 Grouped by the spec's milestones (all 8 are v1). Details per item are in the spec section named.
 
-- [ ] **PWA and offline** — manifest, Workbox service worker, image prefetch when a set is added, `persist()`, iOS install banner; verified in airplane mode and after a reboot. *(Spec Part 2, Offline)*
 - [ ] **Sync** — Rust Axum + SQLite service, anonymous 128-bit sync key, last-write-wins per set with tombstones, client sync triggers, Settings screen with key and QR. *(Spec Part 3)*
 - [ ] **Shopping list** — per-set switches, grouped by colour family, merged across sets, BrickLink XML and CSV export via Web Share. *(Spec Part 2, Screens 3)*
 - [ ] **Data refresh** — newer data versions offered on start; refresh keeps found counts, clamped to the new required quantity. *(Spec Part 2, Data updates)*
@@ -102,6 +102,9 @@ From the spec — ask before deciding:
 | Data versions ship as GHCR images moved by alias tags (staging, production, production-next, production-prev) | Image-based deploy with no rsync; Promote reuses the staging tag without a rebuild; one-step rollback | ✓ Good — Phase 4 (live Promote and checks pass) |
 | GHCR data retention keeps the 2 newest versions plus every aliased version, in apply mode (D-07 amended from 7) | Small package, aliases always protect what is served; a deleted version cannot be rebuilt | ✓ Good — Phase 4 UAT: first apply run kept 2, deleted 3, both sites still pass |
 | Sets with unknown parts/colours or dangling sub-inventories are skipped with a warning in the nightly build (supersedes A4 for the build) | One bad set in the real dumps must not block publishing all others | ✓ Good — Phase 4 |
+| A new service worker waits for the user (`skipWaiting` off) and an update banner offers Reload | An open sorting session must never be swapped under the user mid-count | ✓ Good — Phase 5 UAT test 9 (update while a non-first pile was open) |
+| Part images are cached when a set is added, with no expiry on the image cache | "Every added set works offline" fails if images are fetched lazily or evicted | ✓ Good — Phase 5 UAT tests 6–7 (airplane mode, after reboot) |
+| Installed iOS uses top padding max(floor, inset + 44); browsers and native keep inset + 12 | iOS 27 draws a blurred band about 35 px below the safe-area inset (WebKit 301994); one shared helper keeps every screen consistent | ✓ Good — Phase 5 UAT test 10 on iPhone 14 and iPad |
 
 ## Evolution
 
@@ -121,4 +124,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-30 after Phase 4*
+*Last updated: 2026-12-02 after Phase 5*

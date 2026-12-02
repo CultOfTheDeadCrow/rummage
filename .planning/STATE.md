@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 05
-current_phase_name: PWA and Offline
-status: executing
-stopped_at: "05-08 salvaged and merged (bf9b1a5, 63c7592); next: 05-09"
-last_updated: "2026-12-02T08:10:58.882Z"
+current_phase: 6
+current_phase_name: Sync
+status: planning
+stopped_at: Phase 5 complete, ready to plan Phase 6
+last_updated: "2026-12-02T10:31:53.770Z"
 last_activity: 2026-12-02
-last_activity_desc: Phase 05 execution resumed (wave continue)
-state_head: 63c75925452e7db10ef3994f4377ab7d5d3ee55a
+last_activity_desc: Phase 5 complete, transitioned to Phase 6
+state_head: 43d01f178f425250a25a33d4cbe663ca76347a1a
 progress:
   total_phases: 8
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 39
-  completed_plans: 38
-  percent: 50
+  completed_plans: 39
+  percent: 63
 milestone: null
 ---
 
@@ -21,24 +21,24 @@ milestone: null
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-30)
+See: .planning/PROJECT.md (updated 2026-12-02)
 
 **Core value:** Pile-by-pile sorting that is fast and never loses a count.
-**Current focus:** Phase 05 — PWA and Offline
+**Current focus:** Phase 06 — Sync
 
 ## Current Position
 
-Phase: 05 (PWA and Offline) — EXECUTING
-Plan: 1 of 7
-Status: Executing Phase 05
-Last activity: 2026-12-02 — Phase 05 execution resumed (wave continue)
+Phase: 6 — Sync
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-02 — Phase 5 complete, transitioned to Phase 6
 
-Progress: [█████░░░░░] 50%
+Progress: [██████░░░░] 63%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 30
+- Total plans completed: 39
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -50,6 +50,7 @@ Progress: [█████░░░░░] 50%
 | 2 | 8 | - | - |
 | 03 | 10 | - | - |
 | 04 | 7 | - | - |
+| 5 | 9 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: none yet
@@ -113,6 +114,9 @@ Recent decisions affecting current work:
 - [Phase 04]: 04-06: DATA_RETENTION_MODE left unset (dry-run); Uptime Kuma monitors deferred by the user (DEPL-04 partial)
 - [Phase 04]: 04-06: production serves the staging tags via Promote (no rebuild), X-Robots-Tag noindex
 - [Phase 04]: 04-07: DATA_RETENTION_MODE set to apply on 2026-11-30 (user instruction during 04 UAT, confirmed by gh variable list at 17:04:25Z), superseding the 04-06 "left unset (dry-run)" entry; D-07 amended to keep the 2 newest data versions plus the four alias tags (G-04-2)
+- [Phase 05]: Service worker uses skipWaiting false; a new build waits for the user's Reload in the update banner (D-10), verified on device in UAT 9
+- [Phase 05]: Part images are cached when a set is added, image cache has no expiry; offline start fetches nothing and Retry is the only retry path
+- [Phase 05]: Installed iOS top padding is max(floor, inset + 44) via useScreenTopPadding (topClearance tokens); browser and native keep inset + 12 (G-05-3, WebKit 301994)
 
 ### Pending Todos
 
@@ -130,6 +134,7 @@ Open questions that need the user:
 
 - [Phase 3]: SORT-09 real-iPhone fling-scroll of the biggest pile is unverified (deferred UAT test 1); staging is live now, run it there. The grid uses a virtualised FlatList, not FlashList
 - [Phase 3]: Review info items IN-01 to IN-04 and IN-07 open in 03-REVIEW-DISPOSITION.md (none blocking)
+- [Phase 5]: Advisory review items open (none blocking): code review WR-01 (readTopInset probe div leaks if getComputedStyle throws) and WR-02 (screenTop.ts and statusBarBand.web.ts import each other) in 05-REVIEW-DISPOSITION.md; UI review: no ErrorBoundary, no loading state on Sets or the set screen, Storage spike row visible in staging (settings.tsx EXPO_PUBLIC_SPIKE check)
 - [Phase 6]: Changes to the shared Traefik `edge` stack affect other apps on the server; ask first
 - [Phase 7]: Data definition of "gone through every pile at least once" is not in the spec's data model
 
@@ -150,6 +155,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-02T08:05:50.903Z
-Stopped at: 05-08 salvaged and merged (bf9b1a5, 63c7592); next: 05-09
-Resume file: .planning/phases/05-pwa-and-offline/05-UI-SPEC.md
+Last session: 2026-12-02
+Stopped at: Phase 5 complete, ready to plan Phase 6
+Resume file: None
