@@ -16,14 +16,13 @@ import type { IndexEntry } from '../data/types';
 import { formatCount } from '../format';
 import { fontFamily } from '../theme/fonts';
 import { useTheme } from '../theme/ThemeProvider';
+import { useScreenTopPadding } from '../theme/screenTop';
 import { layout } from '../theme/tokens';
 
 // The wrapper's accent border is the focus indicator (UI-SPEC), so the browser's own outline goes.
 // react-native-web passes outline-style through; the React Native types only list the native values.
 const WEB_NO_OUTLINE = { outlineStyle: 'none' } as unknown as TextStyle;
 
-// Screens with a Back or Cancel control sit 54 px from the top (DESIGN.md "Layout rules").
-const HEADER_TOP = 54;
 const RESULT_LIMIT = 50; // the cap line below says 50 in words; keep them equal
 
 function indexErrorMessage(error: Error): string {
@@ -38,6 +37,7 @@ export default function AddSetScreen() {
   const theme = useTheme();
   const { color, space, radius, size, type } = theme;
   const insets = useSafeAreaInsets();
+  const topPadding = useScreenTopPadding('header');
   const router = useRouter();
   const { sets, catalog } = useRepositories();
 
@@ -244,7 +244,7 @@ export default function AddSetScreen() {
         flex: 1,
         backgroundColor: color.bg,
         paddingHorizontal: space.screenX,
-        paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
+        paddingTop: topPadding,
         paddingBottom: insets.bottom,
       }}
     >

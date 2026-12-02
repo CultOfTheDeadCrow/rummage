@@ -83,12 +83,18 @@ export async function setMode(
  * Measures the same element's top in three modes: a browser tab with no inset (y0), a browser tab
  * with a 47 px inset, and the installed app with a 47 px inset. `floor` is the browser-tab floor of
  * the screen's kind (60 for a tab, 54 for a header).
+ *
+ * `browserReadsInset` is false for screens inside the root Stack (Add set, the set screen): there
+ * the web SafeAreaProvider hands out zero insets without measuring, so a browser tab (which has no
+ * real inset anyway) keeps the bare floor whatever the stub says. That is today's behaviour and
+ * must not change; only the installed app measures env(safe-area-inset-top) itself.
  */
 export async function checkScreen(
   page: Page,
   url: string,
   locate: (page: Page) => Locator,
   floor: number,
+  browserReadsInset = true,
 ): Promise<void> {
   // Visit the app origin first so localStorage belongs to it.
   await page.goto('/');
@@ -112,7 +118,7 @@ export async function checkScreen(
   // (b) Browser tab with a 47 px inset: today's formula, unchanged.
   await setMode(page, { standalone: false, insetTop: INSET });
   await page.goto(url);
-  const browserShift = Math.max(floor, INSET + BROWSER_GAP) - floor;
+  const browserShift = browserReadsInset ? Math.max(floor, INSET + BROWSER_GAP) - floor : 0;
   await expect
     .poll(async () => Math.abs((await locate(page).boundingBox())!.y - (y0 + browserShift)), {
       message: 'browser tab with an inset keeps max(floor, inset + 12)',
@@ -162,4 +168,17 @@ test('Settings: the title clears the status-bar band when installed; a browser t
     (p) => p.getByText('Settings', { exact: true }).first(),
     BROWSER_TAB_FLOOR,
   );
+});
+
+test('Add set: Cancel and the search field clear the band when installed; a browser tab keeps its layout', async ({
+  page,
+}) => {
+  await checkScreen(
+    page,
+    '/add',
+    (p) => p.getByRole('button', { name: 'Cancel' }),
+    BROWSER_HEADER_FLOOR,
+    false,
+  );
+  await checkScreen(page, '/add', (p) => p.getByLabel('Search sets'), BROWSER_HEADER_FLOOR, false);
 });
