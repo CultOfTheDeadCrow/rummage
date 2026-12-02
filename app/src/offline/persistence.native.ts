@@ -8,3 +8,8 @@ export async function requestPersistentStorage(): Promise<StorageProtection> {
 export async function readStorageProtection(): Promise<StorageProtection> {
   return 'unknown';
 }
+
+// No browser estimate on native; the Settings row reads "Unknown" there.
+export async function readStorageUsage(): Promise<number | null> {
+  return null;
+}

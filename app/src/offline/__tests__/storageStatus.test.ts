@@ -1,5 +1,6 @@
 import {
   ensurePersistence,
+  formatStorageUsed,
   readProtection,
   storageRowCopy,
   type StorageApi,
@@ -94,5 +95,34 @@ describe('storageRowCopy', () => {
       sub: "This browser can't say whether your data is protected.",
       tone: 'textMuted',
     });
+  });
+});
+
+describe('formatStorageUsed', () => {
+  it('reads Unknown without a reading', () => {
+    expect(formatStorageUsed(null)).toBe('Unknown');
+  });
+
+  it('reads Less than 0.1 MB below 100,000 bytes', () => {
+    expect(formatStorageUsed(0)).toBe('Less than 0.1 MB');
+    expect(formatStorageUsed(99_999)).toBe('Less than 0.1 MB');
+  });
+
+  it('prints one decimal below 10 MB', () => {
+    expect(formatStorageUsed(100_000)).toBe('0.1 MB');
+    expect(formatStorageUsed(4_210_000)).toBe('4.2 MB');
+    expect(formatStorageUsed(9_940_000)).toBe('9.9 MB');
+  });
+
+  it('prints whole megabytes from 9.95 MB, so it never reads 10.0 MB', () => {
+    expect(formatStorageUsed(9_950_000)).toBe('10 MB');
+    expect(formatStorageUsed(9_990_000)).toBe('10 MB');
+    expect(formatStorageUsed(123_400_000)).toBe('123 MB');
+    expect(formatStorageUsed(999_000_000)).toBe('999 MB');
+  });
+
+  it('switches to gigabytes with one decimal from 1,000 MB', () => {
+    expect(formatStorageUsed(1_234_000_000)).toBe('1.2 GB');
+    expect(formatStorageUsed(12_340_000_000)).toBe('12.3 GB');
   });
 });

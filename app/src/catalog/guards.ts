@@ -115,3 +115,12 @@ export function checkIndex(x: unknown): string | null {
   }
   return null;
 }
+
+// meta.json is a served file whose text reaches Settings (T-06-28): only its dataVersion is read.
+export function checkMeta(x: unknown): string | null {
+  if (!isObj(x)) return 'meta is not an object';
+  if (!isStr(x.dataVersion) || !/^\d{4}-\d{2}-\d{2}$/.test(x.dataVersion)) {
+    return 'dataVersion is not a YYYY-MM-DD date';
+  }
+  return null;
+}

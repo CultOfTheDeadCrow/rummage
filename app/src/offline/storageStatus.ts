@@ -80,3 +80,19 @@ export function storageRowCopy(
       };
   }
 }
+
+/**
+ * The Settings "Storage used" value (SETT-01, D-20). Decimal units (1 MB = 1,000,000 bytes):
+ * "Less than 0.1 MB", one decimal below 10 MB, whole megabytes up to 999 MB, then "1.2 GB".
+ * Rounds in integer tenths so a value that rounds up to 10.0 MB prints "10 MB" and one that
+ * rounds up to 1000 MB prints "1.0 GB". "Unknown" without a reading.
+ */
+export function formatStorageUsed(bytes: number | null): string {
+  if (bytes === null) return 'Unknown';
+  if (bytes < 100_000) return 'Less than 0.1 MB';
+  const tenthsOfMb = Math.round(bytes / 100_000);
+  if (tenthsOfMb < 100) return `${(tenthsOfMb / 10).toFixed(1)} MB`;
+  const wholeMb = Math.round(bytes / 1_000_000);
+  if (wholeMb < 1000) return `${wholeMb} MB`;
+  return `${(Math.round(bytes / 100_000_000) / 10).toFixed(1)} GB`;
+}

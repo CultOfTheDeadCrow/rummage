@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { addSetFromSearch } from './helpers';
+
 declare global {
   interface Window {
     __persisted: boolean;
@@ -97,7 +99,8 @@ test('not protected in the installed app words the hint differently', async ({ p
 test('a missing storage API shows Unknown, not an error', async ({ page }) => {
   await stubStorage(page, { persisted: false, missing: true });
   await page.goto('/settings');
-  await expect(page.getByText('Unknown', { exact: true })).toBeVisible();
+  // The Storage used row reads Unknown too without the estimate API, so scope to the Storage row.
+  await expect(page.getByRole('group', { name: /^Storage, Unknown/ })).toBeVisible();
   await expect(
     page.getByText("This browser can't say whether your data is protected.", { exact: true }),
   ).toBeVisible();
@@ -115,7 +118,7 @@ test('Checking… shows until the first answer', async ({ page }) => {
 test('a rejecting persisted() shows Unknown', async ({ page }) => {
   await stubStorage(page, { persisted: 'reject' });
   await page.goto('/settings');
-  await expect(page.getByText('Unknown', { exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: /^Storage, Unknown/ })).toBeVisible();
 });
 
 test('the rows read Build, Storage, Set data from top to bottom', async ({ page }) => {
@@ -128,6 +131,26 @@ test('the rows read Build, Storage, Set data from top to bottom', async ({ page 
   expect(build && storage && setData).toBeTruthy();
   expect(build!.y).toBeLessThan(storage!.y);
   expect(storage!.y).toBeLessThan(setData!.y);
+});
+
+test('Settings shows Storage used and Data version', async ({ page }) => {
+  await page.goto('/settings');
+  // Chromium has the estimate API, so the value is a size in decimal units.
+  await expect(page.getByRole('group', { name: /^Storage used, .+ (MB|GB)$/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Data version, 2026-11-28' })).toBeVisible();
+  await expect(page.getByText('Set and part data from Rebrickable')).toBeVisible();
+});
+
+test('Data version falls back to the stored sets when meta.json is unreachable', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await addSetFromSearch(page, '65415', /^Bionicle Value Pack/);
+  await expect(page.getByText('Bionicle Value Pack', { exact: true })).toBeVisible();
+
+  await page.route('**/data/v1/meta.json', (route) => route.abort());
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByRole('group', { name: 'Data version, 2026-11-28' })).toBeVisible();
 });
 
 test('at 320 px the value stays inside the card', async ({ page }) => {
