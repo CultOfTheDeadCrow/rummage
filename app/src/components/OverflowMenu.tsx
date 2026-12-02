@@ -6,7 +6,7 @@ import {
   type ComponentRef,
   type Ref,
 } from 'react';
-import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, useWindowDimensions, View, type Role } from 'react-native';
 
 import { fontFamily } from '../theme/fonts';
 import { offline } from '../theme/tokens';
@@ -15,7 +15,9 @@ import { AppText } from './AppText';
 import { focusNode, focusNodeWhenReady } from './focusNode';
 import { Icon, type IconName } from './Icon';
 
-export interface OverflowMenuItem {
+/** An action row: an icon, a label and what happens on choosing it. */
+export interface OverflowMenuActionItem {
+  kind?: 'item';
   key: string;
   label: string;
   icon: IconName;
@@ -24,6 +26,34 @@ export interface OverflowMenuItem {
   onSelect: () => void;
 }
 
+/** One option of a single-choice group: an 18 px slot holding a check when it is the chosen one. */
+export interface OverflowMenuRadioItem {
+  kind: 'radio';
+  key: string;
+  label: string;
+  checked: boolean;
+  onSelect: () => void;
+}
+
+/** A non-interactive label above a group of rows. */
+export interface OverflowMenuHeadingItem {
+  kind: 'heading';
+  key: string;
+  label: string;
+}
+
+/** A 1 px line between two groups of rows. */
+export interface OverflowMenuDividerItem {
+  kind: 'divider';
+  key: string;
+}
+
+export type OverflowMenuItem =
+  | OverflowMenuActionItem
+  | OverflowMenuRadioItem
+  | OverflowMenuHeadingItem
+  | OverflowMenuDividerItem;
+
 export interface OverflowMenuProps {
   /** The trigger's accessible name ("More actions"). */
   label: string;
@@ -31,6 +61,9 @@ export interface OverflowMenuProps {
   /** The trigger, so focus can return to it when the menu or a dialog it opened closes. */
   triggerRef?: Ref<ComponentRef<typeof Pressable>>;
 }
+
+// React Native's Role type has no menuitemradio; react-native-web writes the value to the DOM as is.
+const RADIO_ROLE = 'menuitemradio' as unknown as Role;
 
 interface Anchor {
   /** Distance from the window's right edge to the trigger's right edge. */
@@ -50,8 +83,9 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
   // Where the trigger is, once the platform has measured it; the panel stays invisible until then.
   const [anchor, setAnchor] = useState<Anchor | null>(null);
 
-  // Focus moves to the first item on open: the Modal handles Escape only for focus inside it, and a
-  // menu opens on its first item.
+  // Focus moves to the first interactive row on open (a heading is not one): the Modal handles
+  // Escape only for focus inside it, and a menu opens on its first row.
+  const firstInteractive = items.findIndex((i) => i.kind !== 'heading' && i.kind !== 'divider');
   const firstItem = useRef<ComponentRef<typeof Pressable>>(null);
   useEffect(() => {
     if (!open) return;
@@ -132,17 +166,46 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
               }}
             >
               {items.map((item, index) => {
-                const textColor = item.danger ? 'danger' : 'text';
+                if (item.kind === 'heading') {
+                  return (
+                    <View
+                      key={item.key}
+                      role="presentation"
+                      accessibilityRole="none"
+                      style={{ paddingHorizontal: space.xxl, paddingTop: space.s }}
+                    >
+                      <AppText variant="meta" color="textMuted">
+                        {item.label}
+                      </AppText>
+                    </View>
+                  );
+                }
+                if (item.kind === 'divider') {
+                  return (
+                    <View
+                      key={item.key}
+                      role="separator"
+                      style={{ height: 1, backgroundColor: color.border }}
+                    />
+                  );
+                }
+                const radio = item.kind === 'radio';
+                const textColor = !radio && item.danger ? 'danger' : 'text';
                 return (
                   <Pressable
                     key={item.key}
-                    ref={index === 0 ? firstItem : undefined}
-                    role="menuitem"
-                    accessibilityRole="menuitem"
+                    ref={index === firstInteractive ? firstItem : undefined}
+                    role={radio ? RADIO_ROLE : 'menuitem'}
+                    accessibilityRole={radio ? 'radio' : 'menuitem'}
+                    aria-checked={radio ? item.checked : undefined}
+                    accessibilityState={radio ? { checked: item.checked } : undefined}
                     accessibilityLabel={item.label}
                     onPress={() => {
                       setOpen(false);
                       item.onSelect();
+                      // An option of a group changes a setting in place, so focus goes back to the
+                      // trigger; an action opens its own dialog, which takes the focus instead.
+                      if (item.kind === 'radio') focusNodeWhenReady(() => trigger.current);
                     }}
                     style={({ pressed }) => ({
                       height: size.buttonMedium,
@@ -153,7 +216,13 @@ export function OverflowMenu({ label, items, triggerRef }: OverflowMenuProps) {
                       backgroundColor: pressed ? color.border : 'transparent',
                     })}
                   >
-                    <Icon name={item.icon} size={18} color={textColor} />
+                    {item.kind === 'radio' ? (
+                      <View style={{ width: 18, height: 18 }}>
+                        {item.checked ? <Icon name="check" size={18} color="text" /> : null}
+                      </View>
+                    ) : (
+                      <Icon name={item.icon} size={18} color={textColor} />
+                    )}
                     <AppText
                       variant="body"
                       color={textColor}

@@ -829,6 +829,56 @@ export const fullCases: ContractCase<Repositories>[] = [
     },
   },
   {
+    name: 'ui.getPileSort is the catalog order for a set with nothing stored',
+    async run({ ui }) {
+      checkEqual(await ui.getPileSort('NOPE-1'), 'catalog', 'getPileSort of an unknown set');
+    },
+  },
+  {
+    name: 'ui.setPileSort is read back per set',
+    async run({ ui }) {
+      await ui.setPileSort('TEST1-1', 'a-z');
+      checkEqual(await ui.getPileSort('TEST1-1'), 'a-z', 'getPileSort after a-z');
+      checkEqual(await ui.getPileSort('TEST2-1'), 'catalog', 'another set stays on the catalog');
+      await ui.setPileSort('TEST1-1', 'fewest-left');
+      checkEqual(await ui.getPileSort('TEST1-1'), 'fewest-left', 'getPileSort after fewest-left');
+    },
+  },
+  {
+    name: 'ui.setHideFound keeps the stored pile order and ui.setPileSort keeps Hide found',
+    async run({ ui }) {
+      await ui.setPileSort('TEST1-1', 'a-z');
+      await ui.setHideFound('TEST1-1', true);
+      checkEqual(await ui.getPileSort('TEST1-1'), 'a-z', 'pile order after setHideFound');
+      checkEqual(await ui.getHideFound('TEST1-1'), true, 'Hide found after setHideFound');
+
+      await ui.setPileSort('TEST1-1', 'most-left');
+      checkEqual(await ui.getHideFound('TEST1-1'), true, 'Hide found after setPileSort');
+      checkEqual(await ui.getPileSort('TEST1-1'), 'most-left', 'pile order after setPileSort');
+    },
+  },
+  {
+    name: 'ui.setPileSort leaves the set row, its updatedAt included, unchanged',
+    async run({ sets, ui }) {
+      await sets.addSet(test1(), T1);
+      const before = await sets.getSet('TEST1-1');
+      await ui.setPileSort('TEST1-1', 'most-left');
+      checkEqual(await sets.getSet('TEST1-1'), before, 'set row after setPileSort');
+      checkEqual(before!.updatedAt, T1, 'updatedAt');
+    },
+  },
+  {
+    name: 'removeSet clears the stored pile order together with the Hide found flag',
+    async run({ sets, ui }) {
+      await sets.addSet(changesSet(), T1);
+      await ui.setPileSort('CHG-1', 'a-z');
+      await ui.setHideFound('CHG-1', true);
+      await sets.removeSet('CHG-1', T3);
+      checkEqual(await ui.getPileSort('CHG-1'), 'catalog', 'the pile order is gone');
+      checkEqual(await ui.getHideFound('CHG-1'), false, 'the Hide found flag is gone');
+    },
+  },
+  {
     name: 'sets.setCurrentPile stores the pile and leaves updatedAt and every count unchanged',
     async run({ sets, progress }) {
       await sets.addSet(test1(), T1);

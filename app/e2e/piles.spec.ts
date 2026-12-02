@@ -193,3 +193,172 @@ test('the rail is a side column from 1000 px wide and a scroller below, switchin
   expect(top[2].x).toBeGreaterThan(top[1].x);
   expect(top[2].y).toBeCloseTo(top[0].y, 0);
 });
+
+// Plan 06-06 (D-18): the sort menu orders the rail. Bionicle Value Pack (65415-1) has six piles:
+// Dark grays 22 left (family order 10), Blues 16 (5), Blacks 6 (11), Greens 4 (4), Metallic and
+// special 4 (13) and Transparent 2 (12). It opens on Dark grays, the pile with the most left.
+
+async function openBionicle(page: Page): Promise<void> {
+  await page.goto('/');
+  await addSetFromSearch(page, '65415', /^Bionicle Value Pack/);
+  await openSetCard(page, /^Bionicle Value Pack, 65415-1/);
+  await expect(page.locator('[aria-pressed]')).toHaveCount(6);
+}
+
+/** The accessible names of the rail chips, in rail order. */
+async function railNames(page: Page): Promise<string[]> {
+  return page
+    .locator('[aria-pressed]')
+    .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label') ?? ''));
+}
+
+async function chooseOrder(page: Page, label: string): Promise<void> {
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+}
+
+const CATALOG_ORDER = [
+  'Greens, 4 left',
+  'Blues, 16 left',
+  'Dark grays, 22 left',
+  'Blacks, 6 left',
+  'Transparent, 2 left',
+  'Metallic and special, 4 left',
+];
+
+const FEWEST_FIRST = [
+  'Transparent, 2 left',
+  'Greens, 4 left',
+  'Metallic and special, 4 left',
+  'Blacks, 6 left',
+  'Blues, 16 left',
+  'Dark grays, 22 left',
+];
+
+test('Fewest left first orders the rail and Next pile and is remembered for the set', async ({
+  page,
+}) => {
+  await openBionicle(page);
+
+  // The default is the catalog order.
+  expect(await railNames(page)).toEqual(CATALOG_ORDER);
+
+  await chooseOrder(page, 'Fewest left first');
+  await expect.poll(() => railNames(page)).toEqual(FEWEST_FIRST);
+
+  // The selected pile did not change, and Next follows the new order (wrapping from the last chip).
+  await expect(page.locator('[aria-pressed="true"]')).toHaveAttribute(
+    'aria-label',
+    'Dark grays, 22 left',
+  );
+  await expect(page.getByRole('button', { name: 'Next: Transparent', exact: true })).toBeVisible();
+
+  // Leave to the Sets tab and reopen: the menu still shows the order and the rail keeps it.
+  await page.getByRole('button', { name: 'Back' }).click();
+  await openSetCard(page, /^Bionicle Value Pack, 65415-1/);
+  await expect.poll(() => railNames(page)).toEqual(FEWEST_FIRST);
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(
+    page.getByRole('menuitemradio', { name: 'Fewest left first', exact: true }),
+  ).toHaveAttribute('aria-checked', 'true');
+});
+
+test('the sort menu reads as radios and keeps focus rules', async ({ page }) => {
+  await openBionicle(page);
+  const trigger = page.getByRole('button', { name: 'More actions' });
+  const radios = page.getByRole('menuitemradio');
+
+  // The heading, four radios with exactly one checked, then Remove set; focus starts on the first row.
+  await trigger.click();
+  await expect(page.getByText('Sort piles', { exact: true })).toBeVisible();
+  await expect(radios).toHaveCount(4);
+  await expect(page.locator('[role="menuitemradio"][aria-checked="true"]')).toHaveCount(1);
+  await expect(
+    page.getByRole('menuitemradio', { name: 'Catalog order', exact: true }),
+  ).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('menuitem', { name: 'Remove set', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitemradio', { name: 'Most left first' })).toBeFocused();
+
+  // Choosing A to Z closes the menu, puts focus back on the trigger and orders the chips by name.
+  await page.getByRole('menuitemradio', { name: 'A to Z', exact: true }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect
+    .poll(() => railNames(page))
+    .toEqual([
+      'Blacks, 6 left',
+      'Blues, 16 left',
+      'Dark grays, 22 left',
+      'Greens, 4 left',
+      'Metallic and special, 4 left',
+      'Transparent, 2 left',
+    ]);
+
+  // A finished pile comes last in every order: finish Transparent, then ask for Fewest left first,
+  // which would otherwise list it first. The chip keeps its place until the order is chosen again.
+  await page.getByRole('button', { name: 'Transparent, 2 left', exact: true }).click();
+  await page.getByRole('button', { name: /^Found one more .*Trans-Red$/ }).click();
+  await page.getByRole('button', { name: /^Found one more .*Trans-Neon Orange$/ }).click();
+  await expect(page.locator('[aria-pressed="true"]')).toHaveAttribute(
+    'aria-label',
+    'Transparent, done',
+  );
+  await chooseOrder(page, 'Fewest left first');
+  await expect
+    .poll(() => railNames(page))
+    .toEqual([
+      'Greens, 4 left',
+      'Metallic and special, 4 left',
+      'Blacks, 6 left',
+      'Blues, 16 left',
+      'Dark grays, 22 left',
+      'Transparent, done',
+    ]);
+  // The selected pile is still Transparent.
+  await expect(page.locator('[aria-pressed="true"]')).toHaveAttribute(
+    'aria-label',
+    'Transparent, done',
+  );
+});
+
+test('a failed save keeps the chosen order', async ({ page }) => {
+  const warnings: string[] = [];
+  page.on('console', (message) => warnings.push(message.text()));
+  await openBionicle(page);
+
+  // Every write to the ui_state store now throws, as a full disk does.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      if (this.name === 'ui_state')
+        throw new DOMException('The disk is full.', 'QuotaExceededError');
+      return put.call(this, value, key);
+    };
+  });
+
+  await chooseOrder(page, 'Most left first');
+  await expect
+    .poll(() => railNames(page))
+    .toEqual([
+      'Dark grays, 22 left',
+      'Blues, 16 left',
+      'Blacks, 6 left',
+      'Greens, 4 left',
+      'Metallic and special, 4 left',
+      'Transparent, 2 left',
+    ]);
+
+  // No banner; the failure is only logged; the order stays applied for the session.
+  await expect
+    .poll(() => warnings.some((w) => w.includes('Could not store the pile order')))
+    .toBe(true);
+  await expect(page.getByText("Couldn't save. Tap to retry.")).toHaveCount(0);
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(
+    page.getByRole('menuitemradio', { name: 'Most left first', exact: true }),
+  ).toHaveAttribute('aria-checked', 'true');
+});

@@ -8,6 +8,7 @@ import { ThemeProvider } from '../../theme/ThemeProvider';
 import { darkPalette } from '../../theme/tokens';
 import { catalogLookup } from '../../sorting/catalogLookup';
 import { AppText } from '../AppText';
+import { OverflowMenu, type OverflowMenuItem } from '../OverflowMenu';
 import { ProgressRing } from '../ProgressRing';
 import { SetCard } from '../SetCard';
 import { SetsList } from '../SetsList';
@@ -290,6 +291,53 @@ describe('SetsList', () => {
     await renderThemed(<SetsList sets={sets} onOpen={onOpen} />);
     await fireEvent.press(screen.getAllByRole('button')[1]);
     expect(onOpen).toHaveBeenCalledWith('31388-2');
+  });
+});
+
+describe('OverflowMenu (Y10)', () => {
+  const onSelect = jest.fn();
+  const items: OverflowMenuItem[] = [
+    { kind: 'heading', key: 'h', label: 'Sort piles' },
+    { kind: 'radio', key: 'a', label: 'Most left first', checked: false, onSelect },
+    { kind: 'radio', key: 'b', label: 'Catalog order', checked: true, onSelect },
+    { kind: 'divider', key: 'd' },
+    { key: 'remove', label: 'Remove set', icon: 'trash', danger: true, onSelect },
+  ];
+
+  async function openMenu() {
+    await renderThemed(<OverflowMenu label="More actions" items={items} />);
+    await fireEvent.press(screen.getByLabelText('More actions'));
+  }
+
+  it('exposes the options as menuitemradio with aria-checked, exactly one checked', async () => {
+    await openMenu();
+    const most = screen.getByLabelText('Most left first');
+    const catalog = screen.getByLabelText('Catalog order');
+    expect(most.props.role).toBe('menuitemradio');
+    expect(catalog.props.role).toBe('menuitemradio');
+    expect(most.props.accessibilityState?.checked).toBe(false);
+    expect(catalog.props.accessibilityState?.checked).toBe(true);
+    // Remove set stays a plain menu item, not a radio.
+    expect(screen.getByLabelText('Remove set').props.role).toBe('menuitem');
+    expect(screen.getByLabelText('Remove set').props.accessibilityState?.checked).toBeUndefined();
+  });
+
+  it('shows the heading as plain text that cannot be pressed', async () => {
+    await openMenu();
+    const heading = screen.getByText('Sort piles');
+    expect(screen.queryByLabelText('Sort piles')).toBeNull();
+    onSelect.mockClear();
+    await fireEvent.press(heading);
+    expect(onSelect).not.toHaveBeenCalled();
+    // The menu is still open: only a pressable row closes it.
+    expect(screen.getByLabelText('Most left first')).toBeTruthy();
+  });
+
+  it('chooses an option and calls onSelect once', async () => {
+    await openMenu();
+    onSelect.mockClear();
+    await fireEvent.press(screen.getByLabelText('Most left first'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -2,14 +2,16 @@ import { useSyncExternalStore, type ComponentRef, type Ref } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { PileSort } from '../data/types';
 import { formatCount } from '../format';
+import { PILE_SORT_LABELS, PILE_SORTS } from '../sorting/piles';
 import type { SortingStore } from '../sorting/store';
 import { useScreenTopPadding } from '../theme/screenTop';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { BackButton } from './BackButton';
 import { Icon } from './Icon';
-import { OverflowMenu } from './OverflowMenu';
+import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu';
 import { ProgressRing } from './ProgressRing';
 
 export interface SortingHeaderProps {
@@ -25,6 +27,9 @@ export interface SortingHeaderProps {
   onRemove?: () => void;
   /** The "More actions" trigger, so focus can return to it when the dialog closes. */
   moreButtonRef?: Ref<ComponentRef<typeof Pressable>>;
+  /** The chosen pile order; with `onPileSort` the "More actions" menu offers the four orders (D-18). */
+  pileSort?: PileSort;
+  onPileSort?: (sort: PileSort) => void;
 }
 
 /** "<setNum> · N parts still to find", singular and "All parts found" included (SORT-01). */
@@ -36,6 +41,21 @@ export function subLineText(setNum: string, left: number): string {
         ? '1 part still to find'
         : `${formatCount(left)} parts still to find`;
   return `${setNum} · ${text}`;
+}
+
+/** The "Sort piles" heading, the four orders as radio rows and a divider below them (D-18). */
+function sortItems(current: PileSort, onChoose: (sort: PileSort) => void): OverflowMenuItem[] {
+  return [
+    { kind: 'heading', key: 'sort-heading', label: 'Sort piles' },
+    ...PILE_SORTS.map((sort) => ({
+      kind: 'radio' as const,
+      key: `sort-${sort}`,
+      label: PILE_SORT_LABELS[sort],
+      checked: sort === current,
+      onSelect: () => onChoose(sort),
+    })),
+    { kind: 'divider', key: 'sort-divider' },
+  ];
 }
 
 // The two parts of the header that change with every tap read the live totals, so they move in the
@@ -68,6 +88,8 @@ export function SortingHeader({
   historyButtonRef,
   onRemove,
   moreButtonRef,
+  pileSort,
+  onPileSort,
 }: SortingHeaderProps) {
   const { space, size } = useTheme();
   const insets = useSafeAreaInsets();
@@ -123,6 +145,7 @@ export function SortingHeader({
           <OverflowMenu
             label="More actions"
             items={[
+              ...(onPileSort ? sortItems(pileSort ?? 'catalog', onPileSort) : []),
               {
                 key: 'remove',
                 label: 'Remove set',
