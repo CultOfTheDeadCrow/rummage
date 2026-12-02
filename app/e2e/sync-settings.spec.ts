@@ -168,9 +168,75 @@ test('Copy key copies the grouped key', async ({ page, context }) => {
     timeout: 4000,
   });
 
-  // The key is always shown as text and has its spoken form as the label.
+  // The key is always shown as text and has its spoken form as the label (below).
   await expect(box).toHaveAttribute(
     'aria-label',
     /^Sync key: [0-9A-Z] [0-9A-Z] [0-9A-Z] [0-9A-Z], /,
   );
+});
+
+// The Sets screen shows only the two errors the user must act on (D-13) and keeps up with syncs.
+
+const KEY_REJECTED_COPY =
+  "The server didn't accept your sync key. Check the key above, or generate a new one.";
+const NOTICE_SENTENCE = "Sync can't use your sync key.";
+
+test('a rejected key shows the Sets notice until a sync works', async ({ page, context }) => {
+  const server = createFakeSyncServer();
+  await installSyncFake(context, server);
+  server.failNext(401, { error: 'bad_key' });
+  await page.goto('/');
+
+  const notice = page.getByRole('button', { name: `${NOTICE_SENTENCE} Open Settings.` });
+  await expect(notice).toBeVisible();
+  await expect(page.getByText('Open Settings', { exact: true })).toBeVisible();
+
+  await notice.click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByTestId('sync-status')).toHaveText(KEY_REJECTED_COPY);
+
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByTestId('sync-status')).toHaveText('Synced just now');
+
+  await page.getByRole('tab', { name: 'Sets' }).click();
+  await expect(page.getByText('Your sets', { exact: true })).toBeVisible();
+  await expect(page.getByText(NOTICE_SENTENCE)).toHaveCount(0);
+  await expect(page.getByText('Open Settings', { exact: true })).toHaveCount(0);
+});
+
+test('offline never shows the notice', async ({ page, context }) => {
+  const server = createFakeSyncServer();
+  server.setOffline(true);
+  await installSyncFake(context, server);
+  await page.goto('/');
+
+  // The start sync is tried (and dropped as offline), and nothing about it reaches the Sets screen.
+  await expect.poll(() => progressRequests(server, 'PUT').length).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await expect(page.getByText('Your sets', { exact: true })).toBeVisible();
+  await expect(page.getByText('Open Settings', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Sync is paused|Sync can't use|offline/i)).toHaveCount(0);
+});
+
+test('a sync that changes counts updates the Sets card in place', async ({ page, context }) => {
+  const server = createFakeSyncServer();
+  await installSyncFake(context, server);
+  await addBionicle(page);
+  const key = await openSettings(page);
+  await page.reload();
+  await expect.poll(() => server.doc(key)?.sets[SET]).toBeTruthy();
+  const stored = server.doc(key)?.sets[SET];
+  if (!stored) throw new Error('the set never reached the fake');
+
+  // The other device counted later; the next start sync brings its counts while Sets is open.
+  const newer = new Date(Date.parse(stored.updatedAt) + 60_000).toISOString();
+  server.seed(key, {
+    schemaVersion: 1,
+    sets: { [SET]: { ...stored, updatedAt: newer, found: [['32174', 72, 12]] } },
+  });
+  await page.goto('/');
+
+  const card = page.getByRole('button', { name: /^Bionicle Value Pack, 65415-1/ });
+  await expect(card).toHaveAccessibleName(/, 0 percent found/);
+  await expect(card).toHaveAccessibleName(/, [1-9]\d* percent found/);
 });
