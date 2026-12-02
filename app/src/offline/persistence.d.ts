@@ -6,3 +6,5 @@ import type { StorageProtection } from './storageStatus';
 export declare function requestPersistentStorage(): Promise<StorageProtection>;
 /** Reads the current answer without prompting. */
 export declare function readStorageProtection(): Promise<StorageProtection>;
+/** Bytes the origin uses (navigator.storage.estimate().usage), or null when it cannot be read. */
+export declare function readStorageUsage(): Promise<number | null>;

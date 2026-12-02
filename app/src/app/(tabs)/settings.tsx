@@ -3,11 +3,17 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { AppText } from '../../components/AppText';
+import { fetchMeta } from '../../catalog/fetchMeta';
 import { Icon } from '../../components/Icon';
 import { SyncCard } from '../../components/SyncCard';
+import { useRepositories } from '../../data/RepositoriesProvider';
 import { readInstallEnvironment } from '../../offline/installState';
-import { readStorageProtection } from '../../offline/persistence';
-import { storageRowCopy, type StorageProtection } from '../../offline/storageStatus';
+import { readStorageProtection, readStorageUsage } from '../../offline/persistence';
+import {
+  formatStorageUsed,
+  storageRowCopy,
+  type StorageProtection,
+} from '../../offline/storageStatus';
 import { useScreenTopPadding } from '../../theme/screenTop';
 import { useTheme } from '../../theme/ThemeProvider';
 import { layout } from '../../theme/tokens';
@@ -67,6 +73,91 @@ function StorageRow() {
   );
 }
 
+// One label-and-value row of the card (SETT-01, D-20): a single accessible group, the value is text.
+function ValueRow({ label, value }: { label: string; value: string }) {
+  const { space } = useTheme();
+  return (
+    <View
+      accessible
+      role="group"
+      accessibilityLabel={`${label}, ${value}`}
+      style={{
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: space.l,
+        paddingVertical: space.xl,
+        minHeight: 44,
+      }}
+    >
+      <AppText variant="body">{label}</AppText>
+      <AppText variant="body" color="textMuted" numberOfLines={1} style={{ flexShrink: 0 }}>
+        {value}
+      </AppText>
+    </View>
+  );
+}
+
+// The Storage used row: the browser's estimate of what the app stores. Re-reads on every focus and
+// keeps the last value while the read runs.
+function StorageUsedRow() {
+  const [bytes, setBytes] = useState<number | null | 'checking'>('checking');
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void readStorageUsage().then((usage) => {
+        if (!cancelled) setBytes(usage);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
+
+  return (
+    <ValueRow
+      label="Storage used"
+      value={bytes === 'checking' ? 'Checking…' : formatStorageUsed(bytes)}
+    />
+  );
+}
+
+// The Data version row: the served meta.json's dataVersion, else the newest version among the
+// stored sets (so it still reads offline on a device that never cached meta.json), else Unknown.
+function DataVersionRow() {
+  const { sets } = useRepositories();
+  const [version, setVersion] = useState<string>('Checking…');
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      const read = async (): Promise<string> => {
+        const meta = await fetchMeta();
+        if (meta) return meta.dataVersion;
+        try {
+          const stored = await sets.listSets();
+          let newest: string | null = null;
+          for (const set of stored) {
+            if (newest === null || set.dataVersion > newest) newest = set.dataVersion;
+          }
+          return newest ?? 'Unknown';
+        } catch {
+          return 'Unknown';
+        }
+      };
+      void read().then((answer) => {
+        if (!cancelled) setVersion(answer);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [sets]),
+  );
+
+  return <ValueRow label="Data version" value={version} />;
+}
+
 export default function SettingsScreen() {
   const { color, space, radius, size } = useTheme();
   const topPadding = useScreenTopPadding('tab');
@@ -110,12 +201,16 @@ export default function SettingsScreen() {
           <View style={{ height: 1, backgroundColor: color.border }} />
           <StorageRow />
           <View style={{ height: 1, backgroundColor: color.border }} />
+          <StorageUsedRow />
+          <View style={{ height: 1, backgroundColor: color.border }} />
           <View style={rowStyle}>
             <AppText variant="body">Set data</AppText>
             <AppText variant="body" color="textMuted">
               Rebrickable
             </AppText>
           </View>
+          <View style={{ height: 1, backgroundColor: color.border }} />
+          <DataVersionRow />
           {SPIKE_ENABLED ? (
             <>
               <View style={{ height: 1, backgroundColor: color.border }} />

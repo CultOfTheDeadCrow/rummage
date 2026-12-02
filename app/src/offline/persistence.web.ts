@@ -16,3 +16,15 @@ export function requestPersistentStorage(): Promise<StorageProtection> {
 export function readStorageProtection(): Promise<StorageProtection> {
   return readProtection(storageApi());
 }
+
+/** The estimated bytes this origin stores; null without the estimate API or when the read fails. */
+export async function readStorageUsage(): Promise<number | null> {
+  const api = storageApi();
+  if (!api || typeof api.estimate !== 'function') return null;
+  try {
+    const { usage } = await api.estimate();
+    return typeof usage === 'number' && Number.isFinite(usage) && usage >= 0 ? usage : null;
+  } catch {
+    return null;
+  }
+}

@@ -80,3 +80,9 @@ export function storageRowCopy(
       };
   }
 }
+
+/** The Settings "Storage used" value (SETT-01, D-20). Decimal units; "Unknown" without a reading. */
+export function formatStorageUsed(bytes: number | null): string {
+  if (bytes === null) return 'Unknown';
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
