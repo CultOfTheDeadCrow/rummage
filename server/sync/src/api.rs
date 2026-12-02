@@ -146,8 +146,11 @@ fn lock(db: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
     db.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-async fn health() -> Response {
-    json_response(StatusCode::OK, json!({ "status": "ok" }).to_string())
+async fn health(State(app): State<AppState>) -> Response {
+    json_response(
+        StatusCode::OK,
+        json!({ "status": "ok", "build": app.cfg.build_id }).to_string(),
+    )
 }
 
 async fn get_progress(

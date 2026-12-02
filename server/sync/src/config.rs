@@ -10,6 +10,7 @@ use crate::doc::DocLimits;
 const DEFAULT_DB_PATH: &str = "/data/progress.sqlite";
 const DEFAULT_BACKUP_DIR: &str = "/data/backups";
 const DEFAULT_BIND: &str = "0.0.0.0:8080";
+const DEFAULT_BUILD_ID: &str = "dev";
 
 /// The request body limit, 1 MiB (D-23, replacing the 512 KB of the requirements).
 /// A fully found 1,500-part set is 17 to 27 KB, so this is far above real use.
@@ -64,13 +65,15 @@ pub struct Config {
     pub db_path: PathBuf,
     pub backup_dir: PathBuf,
     pub bind: SocketAddr,
+    /// The deployed build, from `SYNC_BUILD_ID`; health reports it so a deploy can be waited for.
+    pub build_id: String,
     pub body_limit_bytes: usize,
     pub doc_limits: DocLimits,
     pub rate_limits: RateLimits,
 }
 
 impl Config {
-    /// `SYNC_DB_PATH`, `SYNC_BACKUP_DIR` and `SYNC_BIND`, each with a default for the
+    /// `SYNC_DB_PATH`, `SYNC_BACKUP_DIR`, `SYNC_BIND` and `SYNC_BUILD_ID`, each with a default for the
     /// container layout.
     pub fn from_env() -> Result<Config, String> {
         let db_path = env_or("SYNC_DB_PATH", DEFAULT_DB_PATH);
@@ -83,6 +86,7 @@ impl Config {
             db_path: PathBuf::from(db_path),
             backup_dir: PathBuf::from(backup_dir),
             bind,
+            build_id: env_or("SYNC_BUILD_ID", DEFAULT_BUILD_ID),
             body_limit_bytes: BODY_LIMIT_BYTES,
             doc_limits: DocLimits::default(),
             rate_limits: RateLimits::default(),
@@ -96,6 +100,7 @@ impl Config {
             db_path: dir.join("progress.sqlite"),
             backup_dir: dir.join("backups"),
             bind: SocketAddr::from(([127, 0, 0, 1], 0)),
+            build_id: DEFAULT_BUILD_ID.to_string(),
             body_limit_bytes: BODY_LIMIT_BYTES,
             doc_limits: DocLimits::default(),
             rate_limits: RateLimits::unlimited(),

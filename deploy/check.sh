@@ -1,51 +1,62 @@
 #!/bin/sh
-# Checks for a running Rummage web and data host. Same script for a local container
+# Checks for a running Rummage web, data and sync host. Same script for a local container
 # (deploy/smoke.sh, CI) and for the live hosts through Traefik (--live).
 #
-# Usage: check.sh [--web URL] [--data URL] [--live] [--build-id PREFIX] [--data-tag TAG]
-#                 [--wait SECONDS] [--web-container NAME] [--data-container NAME]
+# Usage: check.sh [--web URL] [--data URL] [--sync URL] [--live] [--build-id PREFIX]
+#                 [--data-tag TAG] [--sync-build-id PREFIX] [--wait SECONDS]
+#                 [--web-container NAME] [--data-container NAME] [--sync-container NAME]
 #
 # Prints "PASS {name}" once all assertions of one request hold, "FAIL {name}: {detail}"
 # at the first failure (exit 1), and "rummage checks ok" last. Names start with
-# "web ", "data ", "live " or "canary " so callers can count them.
+# "web ", "data ", "sync ", "live " or "canary " so callers can count them.
 # Needs curl, sed, grep and awk, plus the container engine ($ENGINE, default docker)
 # for the canary log check. Follows the same helper pattern as the earlier storage spike.
 #
 # The web checks include /sw.js: 200, JavaScript, no-cache, with its update listener and image
 # route; --live adds the Traefik headers on it (the verify-staging job runs this with --live).
 #
+# The sync checks need no real key: they use fresh random keys. Only container mode (not
+# --live) creates a document, so a live run never writes to the live database (SYNC-10).
+#
 # --live also checks the Traefik headers and makes exactly one real /img/ request,
 # the only upstream touch to the Rebrickable CDN (D-11).
 
 usage() {
-  echo "usage: check.sh [--web URL] [--data URL] [--live] [--build-id PREFIX] [--data-tag TAG]" >&2
-  echo "                [--wait SECONDS] [--web-container NAME] [--data-container NAME]" >&2
+  echo "usage: check.sh [--web URL] [--data URL] [--sync URL] [--live] [--build-id PREFIX]" >&2
+  echo "                [--data-tag TAG] [--sync-build-id PREFIX] [--wait SECONDS]" >&2
+  echo "                [--web-container NAME] [--data-container NAME] [--sync-container NAME]" >&2
   exit 2
 }
 
 WEB=""
 DATA=""
+SYNC=""
 LIVE=0
 BUILD_ID=""
 DATA_TAG=""
+SYNC_BUILD_ID=""
 WAIT=0
 WEB_CONTAINER=""
 DATA_CONTAINER=""
+SYNC_CONTAINER=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --web) [ $# -ge 2 ] || usage; WEB=${2%/}; shift 2 ;;
     --data) [ $# -ge 2 ] || usage; DATA=${2%/}; shift 2 ;;
+    --sync) [ $# -ge 2 ] || usage; SYNC=${2%/}; shift 2 ;;
     --live) LIVE=1; shift ;;
     --build-id) [ $# -ge 2 ] || usage; BUILD_ID=$2; shift 2 ;;
     --data-tag) [ $# -ge 2 ] || usage; DATA_TAG=$2; shift 2 ;;
+    --sync-build-id) [ $# -ge 2 ] || usage; SYNC_BUILD_ID=$2; shift 2 ;;
     --wait) [ $# -ge 2 ] || usage; WAIT=$2; shift 2 ;;
     --web-container) [ $# -ge 2 ] || usage; WEB_CONTAINER=$2; shift 2 ;;
     --data-container) [ $# -ge 2 ] || usage; DATA_CONTAINER=$2; shift 2 ;;
+    --sync-container) [ $# -ge 2 ] || usage; SYNC_CONTAINER=$2; shift 2 ;;
     *) usage ;;
   esac
 done
-[ -n "$WEB" ] || [ -n "$DATA" ] || usage
+[ -n "$WEB" ] || [ -n "$DATA" ] || [ -n "$SYNC" ] || usage
 case "$WAIT" in
   '' | *[!0-9]*) usage ;;
 esac
@@ -121,6 +132,13 @@ expect_edge() {
 
 pass() { echo "PASS $1"; }
 
+# fresh_key: a valid sync key, 26 Crockford characters whose first is 0-7 (a 128-bit value).
+fresh_key() {
+  _k1=$(LC_ALL=C tr -dc '0-7' </dev/urandom | head -c 1)
+  _k2=$(LC_ALL=C tr -dc '0-9A-HJKMNP-TV-Z' </dev/urandom | head -c 25)
+  printf '%s%s' "$_k1" "$_k2"
+}
+
 # wait_for <base> <path> <prefix> <exact>: polls until the first line of the body starts
 # with (exact=0) or equals (exact=1) the wanted value. Tolerates every curl failure (DNS,
 # TLS, refused, 404) until $WAIT seconds have passed.
@@ -145,6 +163,27 @@ wait_for() {
       fi
     fi
     [ $(($(date +%s) - _start)) -ge "$WAIT" ] && return 1
+    sleep "$WAIT_INTERVAL"
+  done
+}
+
+# wait_sync <base> <build-prefix>: polls the sync health until it answers 200 and, when a
+# prefix is given, until its "build" field starts with it. Same budget rules as wait_for.
+wait_sync() {
+  _sbase=$1
+  _sprefix=$2
+  _sstart=$(date +%s)
+  _last=""
+  while :; do
+    _sleft=$((WAIT - ($(date +%s) - _sstart)))
+    [ "$_sleft" -ge 1 ] || _sleft=1
+    [ "$_sleft" -le "$CURL_MAX_TIME" ] || _sleft=$CURL_MAX_TIME
+    if curl -sS -f --connect-timeout "$CURL_CONNECT_TIMEOUT" --max-time "$_sleft" -o "$TMP/w" "$_sbase/api/v1/health" 2>/dev/null; then
+      _last=$(head -n 1 "$TMP/w" | tr -d '\r')
+      _sbuild=$(printf '%s' "$_last" | sed -n 's/.*"build" *: *"\([^"]*\)".*/\1/p')
+      case "$_sbuild" in "$_sprefix"*) return 0 ;; esac
+    fi
+    [ $(($(date +%s) - _sstart)) -ge "$WAIT" ] && return 1
     sleep "$WAIT_INTERVAL"
   done
 }
@@ -183,6 +222,9 @@ if [ "$WAIT" -gt 0 ]; then
   if [ -n "$DATA" ] && [ -n "$DATA_TAG" ]; then
     wait_for "$DATA" /data/build.txt "$DATA_TAG" 1 ||
       fail "data wait" "last value '$_last'"
+  fi
+  if [ -n "$SYNC" ]; then
+    wait_sync "$SYNC" "$SYNC_BUILD_ID" || fail "sync wait" "last value '$_last'"
   fi
 fi
 
@@ -368,6 +410,62 @@ if [ -n "$DATA" ]; then
 
   if [ -n "$DATA_CONTAINER" ]; then
     canary_check "canary data" "$DATA_CONTAINER" "$DATA" "GET /data/v1/meta.json" /data/v1/meta.json /data/v1/sets/NOPE-0.json
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Sync checks
+# ---------------------------------------------------------------------------
+if [ -n "$SYNC" ]; then
+  EMPTY_DOC='{"schemaVersion":1,"sets":{}}'
+
+  fetch "sync health" "$SYNC" /api/v1/health
+  expect_status "sync health" 200
+  expect_header "sync health" content-type application/json
+  expect_header "sync health" cache-control no-store
+  grep -q '"status" *: *"ok"' "$TMP/b" || fail "sync health" "body has no \"status\":\"ok\": $(head -c 200 "$TMP/b")"
+  if [ -n "$SYNC_BUILD_ID" ]; then
+    _sb=$(sed -n 's/.*"build" *: *"\([^"]*\)".*/\1/p' "$TMP/b")
+    case "$_sb" in
+      "$SYNC_BUILD_ID"*) ;;
+      *) fail "sync health" "build is '$_sb', expected to start with '$SYNC_BUILD_ID'" ;;
+    esac
+  fi
+  pass "sync health: 200 json, no-store${SYNC_BUILD_ID:+, build starts with $SYNC_BUILD_ID}"
+
+  fetch "sync no key" "$SYNC" /api/v1/progress -X PUT -H 'Content-Type: application/json' --data "$EMPTY_DOC"
+  expect_status "sync no key" 401
+  grep -q 'bad_key' "$TMP/b" || fail "sync no key" "body has no bad_key: $(head -c 200 "$TMP/b")"
+  pass "sync PUT without Authorization: 401 bad_key"
+
+  _k=$(fresh_key)
+  fetch "sync unknown field" "$SYNC" /api/v1/progress -X PUT -H 'Content-Type: application/json' \
+    -H "Authorization: Bearer $_k" --data '{"schemaVersion":1,"sets":{},"extra":1}'
+  expect_status "sync unknown field" 422
+  pass "sync PUT with an unknown field: 422"
+
+  _k=$(fresh_key)
+  fetch "sync unknown key" "$SYNC" /api/v1/progress -H "Authorization: Bearer $_k"
+  expect_status "sync unknown key" 404
+  grep -q 'unknown_key' "$TMP/b" || fail "sync unknown key" "body has no unknown_key: $(head -c 200 "$TMP/b")"
+  pass "sync GET with a fresh key: 404 unknown_key"
+
+  # Container mode only: a live run never creates a document in the live database.
+  if [ -n "$SYNC_CONTAINER" ] && [ "$LIVE" = 0 ]; then
+    _k=$(fresh_key)
+    fetch "sync create" "$SYNC" /api/v1/progress -X PUT -H 'Content-Type: application/json' \
+      -H "Authorization: Bearer $_k" --data "$EMPTY_DOC"
+    expect_status "sync create" 200
+    grep -q 'schemaVersion' "$TMP/b" || fail "sync create" "body has no schemaVersion: $(head -c 200 "$TMP/b")"
+    pass "sync create: PUT with a fresh key answers 200 and the document"
+
+    fetch "sync read back" "$SYNC" /api/v1/progress -H "Authorization: Bearer $_k"
+    expect_status "sync read back" 200
+    pass "sync read back: GET with the same key answers 200"
+  fi
+
+  if [ -n "$SYNC_CONTAINER" ]; then
+    canary_check "canary sync" "$SYNC_CONTAINER" "$SYNC" /api/v1/progress /api/v1/progress /api/v1/health
   fi
 fi
 
