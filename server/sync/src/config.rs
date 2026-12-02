@@ -1,18 +1,26 @@
-//! Service configuration, read from the environment. The struct stays open for the
-//! limits the validation and rate-limit plan adds.
+//! Service configuration, read from the environment. The size limits are constants
+//! with defaults held in the struct, so tests can shrink them.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+use crate::doc::DocLimits;
+
 const DEFAULT_DB_PATH: &str = "/data/progress.sqlite";
 const DEFAULT_BACKUP_DIR: &str = "/data/backups";
 const DEFAULT_BIND: &str = "0.0.0.0:8080";
+
+/// The request body limit, 1 MiB (D-23, replacing the 512 KB of the requirements).
+/// A fully found 1,500-part set is 17 to 27 KB, so this is far above real use.
+pub const BODY_LIMIT_BYTES: usize = 1_048_576;
 
 #[derive(Debug, Clone)]
 pub struct Config {
     pub db_path: PathBuf,
     pub backup_dir: PathBuf,
     pub bind: SocketAddr,
+    pub body_limit_bytes: usize,
+    pub doc_limits: DocLimits,
 }
 
 impl Config {
@@ -29,6 +37,8 @@ impl Config {
             db_path: PathBuf::from(db_path),
             backup_dir: PathBuf::from(backup_dir),
             bind,
+            body_limit_bytes: BODY_LIMIT_BYTES,
+            doc_limits: DocLimits::default(),
         })
     }
 
@@ -38,6 +48,8 @@ impl Config {
             db_path: dir.join("progress.sqlite"),
             backup_dir: dir.join("backups"),
             bind: SocketAddr::from(([127, 0, 0, 1], 0)),
+            body_limit_bytes: BODY_LIMIT_BYTES,
+            doc_limits: DocLimits::default(),
         }
     }
 }

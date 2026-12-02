@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::Router;
 use axum::body::{Body, Bytes};
-use axum::extract::State;
+use axum::extract::rejection::BytesRejection;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::map_response;
@@ -19,7 +20,7 @@ use serde_json::json;
 use time::OffsetDateTime;
 
 use crate::config::Config;
-use crate::doc::{Document, format_iso};
+use crate::doc::{Document, ValidationError, format_iso, validate};
 use crate::error::{ApiError, StoreError};
 use crate::keyauth::key_hash;
 use crate::merge::{MergeError, merge_documents};
@@ -51,9 +52,11 @@ impl AppState {
 }
 
 pub fn router(state: AppState) -> Router {
+    let body_limit = state.cfg.body_limit_bytes;
     Router::new()
         .route("/api/v1/health", get(health))
         .route("/api/v1/progress", get(get_progress).put(put_progress))
+        .layer(DefaultBodyLimit::max(body_limit))
         .layer(map_response(api_headers))
         .with_state(state)
 }
@@ -131,14 +134,33 @@ fn get_blocking(app: &AppState, hash: &str, now: OffsetDateTime) -> Result<Docum
     Ok(doc)
 }
 
-async fn put_progress(State(app): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+async fn put_progress(
+    State(app): State<AppState>,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
     let Some(hash) = key_hash(&headers) else {
         return error_response(&ApiError::BadKey);
+    };
+    // The body limit trips while the extractor reads: a JSON 413 `payload_too_large`,
+    // never axum's plain text.
+    let body = match body {
+        Ok(body) => body,
+        Err(rejection) if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+            return error_response(&ApiError::PayloadTooLarge);
+        }
+        Err(_) => return error_response(&ApiError::InvalidDocument),
     };
     let incoming: Document = match serde_json::from_slice(&body) {
         Ok(doc) => doc,
         Err(_) => return error_response(&ApiError::InvalidDocument),
     };
+    if let Err(err) = validate(&incoming, &app.cfg.doc_limits) {
+        return error_response(&match err {
+            ValidationError::UnsupportedSchema => ApiError::UnsupportedSchema,
+            ValidationError::Invalid => ApiError::InvalidDocument,
+        });
+    }
     let now = (app.clock)();
     let result =
         tokio::task::spawn_blocking(move || put_blocking(&app, &hash, &incoming, now)).await;

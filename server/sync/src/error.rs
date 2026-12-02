@@ -12,6 +12,12 @@ pub enum ApiError {
     UnknownKey,
     #[error("invalid document")]
     InvalidDocument,
+    /// `schemaVersion` is not one this service understands.
+    #[error("unsupported schema version")]
+    UnsupportedSchema,
+    /// The request body is larger than the body limit.
+    #[error("payload too large")]
+    PayloadTooLarge,
     /// The incoming document has a timestamp more than 300 s in the future. Carries the
     /// server time in the fixed 24-character form so the client can show the skew.
     #[error("device clock is ahead")]
@@ -25,9 +31,10 @@ impl ApiError {
         match self {
             ApiError::BadKey => StatusCode::UNAUTHORIZED,
             ApiError::UnknownKey => StatusCode::NOT_FOUND,
-            ApiError::InvalidDocument | ApiError::ClockAhead { .. } => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
+            ApiError::InvalidDocument
+            | ApiError::UnsupportedSchema
+            | ApiError::ClockAhead { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+            ApiError::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ApiError::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -37,6 +44,8 @@ impl ApiError {
             ApiError::BadKey => "bad_key",
             ApiError::UnknownKey => "unknown_key",
             ApiError::InvalidDocument => "invalid_document",
+            ApiError::UnsupportedSchema => "unsupported_schema",
+            ApiError::PayloadTooLarge => "payload_too_large",
             ApiError::ClockAhead { .. } => "clock_ahead",
             ApiError::Internal => "internal",
         }
