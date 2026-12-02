@@ -92,8 +92,24 @@ describe('found order', () => {
   });
 
   it('compares element-wise with a shorter prefix smaller', () => {
-    expect(compareFound([['1', 1, 1]], [['1', 1, 1], ['2', 1, 1]])).toBe(-1);
-    expect(compareFound([['1', 1, 2]], [['1', 1, 1], ['2', 1, 1]])).toBe(1);
+    expect(
+      compareFound(
+        [['1', 1, 1]],
+        [
+          ['1', 1, 1],
+          ['2', 1, 1],
+        ],
+      ),
+    ).toBe(-1);
+    expect(
+      compareFound(
+        [['1', 1, 2]],
+        [
+          ['1', 1, 1],
+          ['2', 1, 1],
+        ],
+      ),
+    ).toBe(1);
     expect(compareFound([['1', 1, 1]], [['1', 1, 1]])).toBe(0);
   });
 

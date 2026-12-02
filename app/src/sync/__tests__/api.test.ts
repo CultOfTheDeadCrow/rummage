@@ -5,7 +5,9 @@ const KEY = '7K3MQX9P4D2RW8NBT5VH6JCEZA';
 const DOC: SyncDocument = { schemaVersion: 1, sets: {} };
 
 function reply(status: number, body: unknown): typeof fetch {
-  return jest.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
+  return jest.fn(
+    async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }),
+  );
 }
 
 describe('putProgress request', () => {
@@ -42,32 +44,54 @@ describe('answers', () => {
   });
 
   it('maps the status codes', async () => {
-    expect(await put(reply(401, { error: 'bad_key' }))).toEqual({ kind: 'error', code: 'key-rejected' });
+    expect(await put(reply(401, { error: 'bad_key' }))).toEqual({
+      kind: 'error',
+      code: 'key-rejected',
+    });
     expect(await put(reply(422, { error: 'clock_ahead', serverTime: 'x' }))).toEqual({
       kind: 'error',
       code: 'clock-ahead',
     });
-    expect(await put(reply(422, { error: 'invalid_document' }))).toEqual({ kind: 'error', code: 'refused' });
-    expect(await put(reply(413, { error: 'payload_too_large' }))).toEqual({ kind: 'error', code: 'refused' });
-    expect(await put(reply(429, { error: 'rate_limited' }))).toEqual({ kind: 'error', code: 'rate-limited' });
+    expect(await put(reply(422, { error: 'invalid_document' }))).toEqual({
+      kind: 'error',
+      code: 'refused',
+    });
+    expect(await put(reply(413, { error: 'payload_too_large' }))).toEqual({
+      kind: 'error',
+      code: 'refused',
+    });
+    expect(await put(reply(429, { error: 'rate_limited' }))).toEqual({
+      kind: 'error',
+      code: 'rate-limited',
+    });
     expect(await put(reply(500, 'oops'))).toEqual({ kind: 'error', code: 'server' });
   });
 
   it('a 200 with an invalid or unparsable body is a server error', async () => {
     expect(await put(reply(200, { schemaVersion: 1 }))).toEqual({ kind: 'error', code: 'server' });
-    expect(await put(reply(200, '<html>captive portal</html>'))).toEqual({ kind: 'error', code: 'server' });
+    expect(await put(reply(200, '<html>captive portal</html>'))).toEqual({
+      kind: 'error',
+      code: 'server',
+    });
   });
 
   it('a rejected fetch and an abort are offline', async () => {
-    expect(await put(jest.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))).toEqual({
+    expect(
+      await put(jest.fn(async () => Promise.reject(new TypeError('Failed to fetch')))),
+    ).toEqual({
       kind: 'offline',
     });
-    const hung = jest.fn((_url: string, init?: RequestInit) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
-      }),
+    const hung = jest.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError')),
+          );
+        }),
     ) as unknown as typeof fetch;
-    expect(await putProgress(KEY, DOC, { fetchImpl: hung, timeoutMs: 10 })).toEqual({ kind: 'offline' });
+    expect(await putProgress(KEY, DOC, { fetchImpl: hung, timeoutMs: 10 })).toEqual({
+      kind: 'offline',
+    });
   });
 
   it('a GET 404 is unknown-key', async () => {
@@ -113,7 +137,9 @@ describe('keepalive', () => {
         },
       },
     };
-    expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeGreaterThan(KEEPALIVE_MAX_BYTES);
+    expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeGreaterThan(
+      KEEPALIVE_MAX_BYTES,
+    );
     const fetchImpl = reply(200, DOC);
     await putProgress(KEY, big, { fetchImpl, keepalive: true });
     expect(flag(fetchImpl)).toBe(false);
