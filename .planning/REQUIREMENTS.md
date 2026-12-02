@@ -61,7 +61,7 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 
 ### Offline / PWA [Spec Part 2: Offline]
 
-- [ ] **OFFL-01**: The app is installable to the home screen (manifest, `apple-touch-icon`, status-bar meta tags) and respects safe-area insets
+- [x] **OFFL-01**: The app is installable to the home screen (manifest, `apple-touch-icon`, status-bar meta tags) and respects safe-area insets
 - [x] **OFFL-02**: A Workbox service worker precaches the app shell, serves set files and images cache-first and `meta.json` network-first, and is itself served with `no-cache`
 - [x] **OFFL-03**: Part images are put into the image cache when a set is added, not only when first viewed
 - [x] **OFFL-04**: The app calls `navigator.storage.persist()` on first start and shows the result in Settings
@@ -166,7 +166,7 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | DEPL-06 | Phase 4 | Complete |
 | DEPL-07 | Phase 4 | Complete |
 | DEPL-08 | Phase 4 | Complete |
-| OFFL-01 | Phase 5 | Pending |
+| OFFL-01 | Phase 5 | Complete |
 | OFFL-02 | Phase 5 | Complete |
 | OFFL-03 | Phase 5 | Complete |
 | OFFL-04 | Phase 5 | Complete |

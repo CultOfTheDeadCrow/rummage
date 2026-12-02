@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: PWA and Offline
 status: executing
-stopped_at: Phase 5 UI-SPEC approved
-last_updated: "2026-12-01T08:31:51.069Z"
-last_activity: 2026-12-01
-last_activity_desc: Phase 05 execution started
-state_head: 5cc7106e9a603fe7fca4fcbb9881a632ce2b0fc8
+stopped_at: "05-08 salvaged and merged (bf9b1a5, 63c7592); next: 05-09"
+last_updated: "2026-12-02T08:10:58.882Z"
+last_activity: 2026-12-02
+last_activity_desc: Phase 05 execution resumed (wave continue)
+state_head: 63c75925452e7db10ef3994f4377ab7d5d3ee55a
 progress:
   total_phases: 8
   completed_phases: 4
-  total_plans: 37
-  completed_plans: 30
+  total_plans: 39
+  completed_plans: 38
   percent: 50
 milestone: null
 ---
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-30)
 Phase: 05 (PWA and Offline) — EXECUTING
 Plan: 1 of 7
 Status: Executing Phase 05
-Last activity: 2026-12-01 — Phase 05 execution started
+Last activity: 2026-12-02 — Phase 05 execution resumed (wave continue)
 
 Progress: [█████░░░░░] 50%
 
@@ -150,6 +150,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30T21:03:03.772Z
-Stopped at: Phase 5 UI-SPEC approved
+Last session: 2026-12-02T08:05:50.903Z
+Stopped at: 05-08 salvaged and merged (bf9b1a5, 63c7592); next: 05-09
 Resume file: .planning/phases/05-pwa-and-offline/05-UI-SPEC.md
