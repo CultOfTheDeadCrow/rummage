@@ -116,7 +116,9 @@ describe('errorCopy', () => {
     expect(errorCopy('server')).toBe(
       'The sync server had a problem. Your counts are safe on this device. Sync will try again.',
     );
-    expect(errorCopy('rate-limited')).toBe('Too many sync requests. Sync will try again in a minute.');
+    expect(errorCopy('rate-limited')).toBe(
+      'Too many sync requests. Sync will try again in a minute.',
+    );
     expect(errorCopy('refused')).toBe(
       'The server refused this progress because it is too large. Your counts are safe on this device.',
     );

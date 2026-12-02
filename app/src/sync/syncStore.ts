@@ -8,6 +8,8 @@ export interface SyncStatus {
   /** True once the stored sync state has been read. */
   loaded: boolean;
   key: string | null;
+  /** No key could be created on this device (storage refused it); sync stays off. */
+  keyFailed: boolean;
   enabled: boolean;
   running: boolean;
   lastSyncedAt: string | null;
@@ -28,6 +30,7 @@ export interface SyncStore {
 const INITIAL: SyncStatus = {
   loaded: false,
   key: null,
+  keyFailed: false,
   enabled: true,
   running: false,
   lastSyncedAt: null,

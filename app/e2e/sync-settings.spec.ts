@@ -146,3 +146,31 @@ test('newer server counts are applied, clamped and unknown parts ignored', async
   await expect.poll(() => readStoredCount(page, SET, '32174', 72)).toBe(12);
   expect(await readStoredCount(page, SET, '99999', 1)).toBeNull();
 });
+
+test('Copy key copies the grouped key', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const server = createFakeSyncServer();
+  await installSyncFake(context, server);
+  await page.goto('/settings');
+
+  const box = page.getByTestId('sync-key');
+  await expect(box).toHaveText(KEY_TEXT);
+  const shown = (await box.textContent()) ?? '';
+  // One text node per group, so a line can only break between groups.
+  await expect(box.getByTestId('sync-key-group')).toHaveCount(7);
+
+  await page.getByRole('button', { name: 'Copy key' }).click();
+  await expect(page.getByRole('button', { name: 'Copy key' })).toHaveText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
+  await expect(page.getByText("Couldn't copy the key.")).toHaveCount(0);
+  // The label goes back after 2 s.
+  await expect(page.getByRole('button', { name: 'Copy key' })).toHaveText('Copy key', {
+    timeout: 4000,
+  });
+
+  // The key is always shown as text and has its spoken form as the label.
+  await expect(box).toHaveAttribute(
+    'aria-label',
+    /^Sync key: [0-9A-Z] [0-9A-Z] [0-9A-Z] [0-9A-Z], /,
+  );
+});

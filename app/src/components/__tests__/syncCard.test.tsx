@@ -25,9 +25,9 @@ function renderCard() {
   );
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   copy.mockReset();
-  act(() => {
+  await act(async () => {
     syncStore.publish({
       loaded: true,
       key: KEY,
@@ -47,7 +47,9 @@ afterEach(() => {
 
 describe('spokenKey', () => {
   it('reads each character on its own, groups separated by commas', () => {
-    expect(spokenKey(KEY)).toBe('Sync key: 7 K 3 M, Q X 9 P, 4 D 2 R, W 8 N B, T 5 V H, 6 J C E, Z A');
+    expect(spokenKey(KEY)).toBe(
+      'Sync key: 7 K 3 M, Q X 9 P, 4 D 2 R, W 8 N B, T 5 V H, 6 J C E, Z A',
+    );
   });
 });
 
@@ -75,7 +77,7 @@ describe('SyncKeyBox', () => {
 
 describe('SyncCard key block', () => {
   it('with no key yet says it is creating one and disables Copy key', async () => {
-    act(() => syncStore.publish({ key: null }));
+    await act(async () => syncStore.publish({ key: null }));
     await renderCard();
     expect(screen.getByText('Creating your sync key…')).toBeTruthy();
     const button = screen.getByRole('button', { name: 'Copy key' });
@@ -83,7 +85,7 @@ describe('SyncCard key block', () => {
   });
 
   it('when no key could be created says sync stays off', async () => {
-    act(() => syncStore.publish({ key: null, keyFailed: true }));
+    await act(async () => syncStore.publish({ key: null, keyFailed: true }));
     await renderCard();
     expect(
       screen.getByText(
@@ -126,9 +128,7 @@ describe('SyncCard key block', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Copy key' }));
     expect(
-      await screen.findByText(
-        "Couldn't copy the key. Select the text above and copy it by hand.",
-      ),
+      await screen.findByText("Couldn't copy the key. Select the text above and copy it by hand."),
     ).toBeTruthy();
     expect(screen.getByText('Copy key')).toBeTruthy();
     expect(screen.queryByText('Copied')).toBeNull();

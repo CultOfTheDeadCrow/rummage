@@ -28,7 +28,8 @@ export type Palette = Record<keyof typeof darkPalette, string>;
 export const font = {
   display: 'Space Grotesk', // headings and numbers: weight 700 (500 available)
   body: 'Inter', // everything else: weights 400, 500, 600
-  mono: 'JetBrains Mono', // only the sync key, weight 500
+  // Only the sync key, weight 500: the platform monospace stack, no font file (Phase 6 UI-SPEC).
+  mono: 'ui-monospace, Menlo, "SF Mono", Courier, monospace',
 } as const;
 
 // lineHeight is set on every token (UI-SPEC Typography): AppText applies it, so wrapped lines never
@@ -52,6 +53,10 @@ export const type = {
   chipName: { family: 'body', size: 13, weight: 600, lineHeight: 16 },
   ringValue: { family: 'display', size: 16, weight: 700, lineHeight: 16 }, // 64 px ring
   ringValueSmall: { family: 'display', size: 13, weight: 700, lineHeight: 16 }, // 48 and 44 px rings
+  // Phase 6 additions (UI-SPEC Typography): the sync key and its entry field, in the platform
+  // monospace face. The entry field must be 16 px or larger (iOS Safari zooms into smaller inputs).
+  syncKey: { family: 'mono', size: 17, weight: 500, lineHeight: 24, letterSpacing: 1 },
+  syncKeyInput: { family: 'mono', size: 16, weight: 500, lineHeight: 20, letterSpacing: 1 },
 } as const;
 
 export const radius = {

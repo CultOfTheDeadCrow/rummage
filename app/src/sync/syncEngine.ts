@@ -137,7 +137,14 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
   function start(): Promise<void> {
     starting ??= (async () => {
-      await repositories.syncState.ensureSyncKey(newKey());
+      try {
+        await repositories.syncState.ensureSyncKey(newKey());
+      } catch (e) {
+        // No key, so no sync: the Settings card says so (UI-SPEC Y2).
+        console.warn('Could not create a sync key:', e instanceof Error ? e.name : 'error');
+        store.publish({ loaded: true, keyFailed: true });
+        return;
+      }
       await reload();
       await sync('start');
     })();
