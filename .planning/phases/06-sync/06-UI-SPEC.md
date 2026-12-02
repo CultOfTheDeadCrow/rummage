@@ -1,7 +1,8 @@
 ---
 phase: "06"
 slug: sync
-status: draft
+status: approved
+reviewed_at: "2026-12-02"
 shadcn_initialized: false
 preset: none
 created: "2026-12-02"
@@ -15,8 +16,8 @@ created: "2026-12-02"
 >
 > **Scope:** twelve surfaces. (Y1) the Settings "Sync & backup" card: heading, Sync switch, status line, Sync now. (Y2) the sync key box and Copy key. (Y3) the QR code panel. (Y4) the two key rows in that card. (Y5) the "Use an existing sync key" screen. (Y6) the "Generate a new key" dialog. (Y7) the Sets screen: the empty-state key offer and the quiet action-needed sync notice. (Y8) the restored-set card state. (Y9) Recent changes: the "Synced from another device" entry, the undo rework, "Show older". (Y10) the pile sort options. (Y11) the part detail modal. (Y12) live merging into the open set. Dark theme only, through `useTheme()`. **No new colours except the two QR colours, no new type sizes or weights, no new spacing values outside the declared tokens.** No Shopping-list UI (Phase 7) and no data-refresh UI (Phase 8). The server, the merge function and the sync triggers have no UI beyond these surfaces.
 >
-> **Defaults I chose where CONTEXT is silent** (all reversible, presentation only; the planner or user may override). Items marked **ASK** need the user's OK before the plan adds them:
-> 1. **A "Sync now" button** in the status row (D-13 gives no manual trigger). Needed: after fixing a wrong device clock or a rejected key the only automatic triggers are app start, a change, going to the background and coming online, so without it the user cannot see the error clear. Removable without touching anything else. **ASK.**
+> **Defaults I chose where CONTEXT is silent** (all reversible, presentation only; the planner or user may override). Items that needed the user's OK were decided on 2026-12-02 and are marked so:
+> 1. **A "Sync now" button** in the status row (D-13 gives no manual trigger). Needed: after fixing a wrong device clock or a rejected key the only automatic triggers are app start, a change, going to the background and coming online, so without it the user cannot see the error clear. Removable without touching anything else. **User-approved 2026-12-02.**
 > 2. **The QR panel hides itself** when Settings loses focus and when the app goes to the background (D-02's reasoning, "photographed from across a room", applied to a QR left open). It never persists open.
 > 3. **"Use an existing sync key" and "Generate a new key" are disabled while Sync is off** (D-11: off means no network calls). A line under them says why. The empty-state offer on the Sets screen is also hidden while Sync is off.
 > 4. **Consecutive "Synced from another device" entries are coalesced:** if the newest history entry of a set is already a sync summary, a new merge updates its time instead of adding a row, so a busy second device cannot push real steps off the first page.
@@ -35,7 +36,7 @@ created: "2026-12-02"
 | Preset | not applicable |
 | Component library | none; first-party components in `app/src/components/` on React Native primitives, `AppText` and `Icon` |
 | Icon library | `lucide-react-native` ^1.83.0, deep imports only, all behind `app/src/components/Icon.tsx`. **Add** (deep imports `lucide-react-native/icons/<name>`, both verified present in the installed package on 2026-12-02): `triangle-alert` (key `alert`: sync errors and the Sets notice) and `cloud-off` (key `cloudOff`: "Sync is off"). Existing names reused: `check`, `refresh`, `close`, `chevronRight`, `history`, `ellipsis`, `trash`. No icon is the only carrier of a meaning |
-| Font | Space Grotesk 700 and Inter 400 / 500 / 600 unchanged, plus **JetBrains Mono 500 for the sync key only** (DESIGN.md `font.mono`; Phase 3 deferred it to this phase). See Registry Safety for the dependency decision |
+| Font | Space Grotesk 700 and Inter 400 / 500 / 600 unchanged, and **the platform monospace stack (`ui-monospace`, `Menlo`, `SF Mono`, `Courier`) for the sync key only**. DESIGN.md names JetBrains Mono; the user declined the font dependency on 2026-12-02 (see Registry Safety), so no font file is added |
 
 Theme access rule (built, ESLint-enforced): components read colour, type, radius, space and size from `useTheme()` and text through `AppText`; hex literals exist only in `app/src/theme/`.
 
@@ -109,7 +110,7 @@ Exceptions: the shipped non-multiple-of-4 tokens (`xs` 6, `m` 10, `xl` 14, `sect
 
 ## Typography
 
-Roles are the built `type` tokens plus two mono tokens. **Executor rule: do not invent a size or weight outside this table.** No new size and no new weight is added; JetBrains Mono 500 reuses the existing sizes 17 and 16 and the existing weight 500.
+Roles are the built `type` tokens plus two mono tokens. **Executor rule: do not invent a size or weight outside this table.** No new size and no new weight is added; the platform monospace key reuses the existing sizes 17 and 16 and the existing weight 500.
 
 | Role (token) | Family | Size | Weight | Line height | Used for |
 |--------------|--------|------|--------|-------------|----------|
@@ -119,12 +120,12 @@ Roles are the built `type` tokens plus two mono tokens. **Executor rule: do not 
 | `cardTitle` | Inter | 17 | 600 | 22 | The card heading "Sync & backup" |
 | `body` | Inter | 15 | 500 | 21 | Switch label "Sync"; key rows; status text; error lines; menu items (600 via `fontFamily('body', 600)`); button labels (600); detail values |
 | `meta` | Inter | 13 | 400 | 18 | Switch description; key label; warning note; QR caption; entry helper and hint; Sets notice and offer; restoring line; detail labels; history time; the "History stays on this device." footnote |
-| `syncKey` (new) | JetBrains Mono | 17 | 500 | 24 | The key in the key box (letter spacing 1) |
-| `syncKeyInput` (new) | JetBrains Mono | 16 | 500 | 20 | The key entry field (letter spacing 1). **16 px or larger is required**: iOS Safari zooms the page on focus into any input below that |
+| `syncKey` (new) | platform monospace | 17 | 500 | 24 | The key in the key box (letter spacing 1) |
+| `syncKeyInput` (new) | platform monospace | 16 | 500 | 20 | The key entry field (letter spacing 1). **16 px or larger is required**: iOS Safari zooms the page on focus into any input below that |
 
-Token additions (the only edits to `type` and `font`): `syncKey` and `syncKeyInput`, and `fonts.ts` gains `'mono 500'` and `FontFamilyKey` gains `'mono'`. Weights in use in this phase: 400, 500, 600, 700 (the existing scale; the user-approved type-scale exception of `03-UI-SPEC.md` is inherited, nothing is added). Numbers that change use tabular figures (`fontVariant: ['tabular-nums']`): the "n of 26 characters" helper, the found / required count in the detail modal. Counts of 1,000 or more use `formatCount`.
+Token additions (the only edits to `type` and `font`): `syncKey` and `syncKeyInput`, and `FontFamilyKey` gains `'mono'`, which maps to the platform monospace stack (no font file is loaded and `fonts.ts` loads nothing new). Weights in use in this phase: 400, 500, 600, 700 (the existing scale; the user-approved type-scale exception of `03-UI-SPEC.md` is inherited, nothing is added). The 30 px `screenTitle` is DESIGN.md's `type.screenTitle`, built and shipped since Phase 2 and unchanged here; it is listed explicitly so the inherited exception visibly covers all seven sizes (30, 22, 20, 17, 16, 15, 13). Numbers that change use tabular figures (`fontVariant: ['tabular-nums']`): the "n of 26 characters" helper, the found / required count in the detail modal. Counts of 1,000 or more use `formatCount`.
 
-Until the mono font loads, or if it fails, the key falls back to the platform monospace (`ui-monospace`, `Menlo`, `Courier`): it must still fit and wrap between groups (backstop row Y2).
+The key uses the platform monospace stack (`ui-monospace`, `Menlo`, `SF Mono`, `Courier`); whichever face the device picks, the key must fit and wrap between groups (backstop row Y2).
 
 ---
 
@@ -457,9 +458,9 @@ Accepted copy notes: `Cancel`, `Retry` and `Show older` are bare verbs kept beca
 
 ## UI Considerations
 
-Hand-authored against the closed state taxonomy (empty, loading, error, populated, partial, overflow, zero-one-many, long-text), and not cross-checked against the `ui-consideration-probe` engine in this run (run it before the checker if the engine counts are wanted). Copy for the states lives in the Copywriting Contract and is referenced, not restated. Offline and optimistic-UI concerns (the open axis) are covered in the interaction contracts above. Elements: Y1 sync card and status, Y2 key box, Y3 QR panel, Y4 Sync switch and key rows, Y5 entry screen, Y6 new-key dialog, Y7 Sets-screen offer and notice, Y8 restored-set card, Y9 Recent changes, Y10 sort menu, Y11 part detail modal, Y12 live merge.
+Hand-authored against the closed state taxonomy (empty, loading, error, populated, partial, overflow, zero-one-many, long-text), then cross-checked against the `ui-consideration-probe` engine after checker approval (2026-12-02): the engine proposed 68 applicable rows across Y1 to Y12 (Y7 unclassified, covered by hand). Its extra categories were confirmed by the user as dismissed (rows at the end of the table, each with its reason), except Y11 populated, added as covered. Copy for the states lives in the Copywriting Contract and is referenced, not restated. Offline and optimistic-UI concerns (the open axis) are covered in the interaction contracts above. Elements: Y1 sync card and status, Y2 key box, Y3 QR panel, Y4 Sync switch and key rows, Y5 entry screen, Y6 new-key dialog, Y7 Sets-screen offer and notice, Y8 restored-set card, Y9 Recent changes, Y10 sort menu, Y11 part detail modal, Y12 live merge.
 
-Applicable state considerations resolved: 54 covered, 11 backstop, 2 unresolved (0 dismissed).
+Applicable state considerations resolved: 57 covered, 11 backstop, 0 unresolved, 19 dismissed.
 
 | ID | Element | Category | Status | Resolution / Reason |
 |----|---------|----------|--------|---------------------|
@@ -474,7 +475,7 @@ Applicable state considerations resolved: 54 covered, 11 backstop, 2 unresolved 
 | Y2 | Key box | error | ✅ covered | If no key can be created the box says so and sync stays off; a failed clipboard write shows the select-and-copy-by-hand line and leaves the label unchanged |
 | Y2 | Key box | populated | ✅ covered | 26 characters in groups of 4 plus a final 2, never masked, copied with hyphens |
 | Y2 | Key box | overflow | ✅ covered | Lines break only between groups, so a group is never split across two lines |
-| Y2 | Key box | long-text | 🧪 backstop | With the mono font missing or slow, the platform-monospace fallback still fits and wraps between groups at 320 px. Needs a visual check with the font blocked |
+| Y2 | Key box | long-text | 🧪 backstop | The platform-monospace key fits and wraps between groups at 320 px in iPhone and iPad Safari. Needs a visual check on both |
 | Y3 | QR panel | empty | ✅ covered | Hidden by default and after every focus loss or backgrounding; the toggle announces its state with `aria-expanded` |
 | Y3 | QR panel | loading | ✅ covered | The matrix is computed synchronously from a 26-character string, so there is no loading state or spinner |
 | Y3 | QR panel | error | ✅ covered | A generation failure replaces the tile with a one-line message; the text key and Copy key remain |
@@ -482,7 +483,7 @@ Applicable state considerations resolved: 54 covered, 11 backstop, 2 unresolved 
 | Y3 | QR panel | populated | 🧪 backstop | An iPhone camera reads the code from the dark-theme Settings page on an iPad and the copied text pastes into the entry screen (SYNC-12 device check) |
 | Y4 | Sync switch and key rows | loading | ✅ covered | The stored switch value loads before the card renders, so it is never shown in an unknown state |
 | Y4 | Sync switch and key rows | populated | ✅ covered | On and off each change the description; off disables the two key rows with a stated reason |
-| Y4 | Sync switch and key rows | error | ⚠ unresolved — planner must treat as assumption | What happens when saving the switch value fails. Assumption: the switch keeps the on-screen value for the session, no banner, error logged (as Hide found, Phase 3 S5) |
+| Y4 | Sync switch and key rows | error | ✅ covered | User-confirmed 2026-12-02: when saving the switch value fails, the switch keeps the on-screen value for the session, no banner, error logged (as Hide found, Phase 3 S5) |
 | Y5 | Entry screen | empty | ✅ covered | An empty field shows the placeholder, `0 of 26 characters` and the hint; the button stays enabled and reports the length when pressed |
 | Y5 | Entry screen | loading | ✅ covered | While the server is asked the button reads `Checking…`, the field is read-only, Cancel stays available and a late reply after Cancel is ignored |
 | Y5 | Entry screen | error | ✅ covered | Wrong length, bad character, same key, unknown key (404, current key kept), no connection and a bad server reply each have their own line; the field keeps its text and focus |
@@ -516,7 +517,7 @@ Applicable state considerations resolved: 54 covered, 11 backstop, 2 unresolved 
 | Y10 | Sort menu | populated | ✅ covered | Four radios with the current one checked (icon plus `aria-checked`), Remove set after a divider; a set with one pile shows the same menu |
 | Y10 | Sort menu | long-text | ✅ covered | The four labels are fixed short strings inside the 220 px minimum width; the menu grows with text scaling |
 | Y10 | Sort menu | partial | ✅ covered | Finished piles stay last in every order; a pile that completes keeps its place until the next pile selection or screen entry |
-| Y10 | Sort menu | error | ⚠ unresolved — planner must treat as assumption | What happens when saving the per-set sort order fails. Assumption: the order stays applied for the session, no banner, error logged (as Hide found) |
+| Y10 | Sort menu | error | ✅ covered | User-confirmed 2026-12-02: when saving the per-set sort order fails, the order stays applied for the session, no banner, error logged (as Hide found) |
 | Y10 | Sort menu | populated | 🧪 backstop | Choosing an order re-sorts the rail, keeps the selected chip in view and does not change the selected pile. Needs a check on the iPhone and the iPad side rail |
 | Y11 | Part detail modal | loading | ✅ covered | While the picture loads, or if the part has none, the part number shows large in its place; no spinner |
 | Y11 | Part detail modal | error | ✅ covered | A failed image swaps to the placeholder in place; a failed save shows the inline banner inside the modal |
@@ -530,6 +531,26 @@ Applicable state considerations resolved: 54 covered, 11 backstop, 2 unresolved 
 | Y12 | Live merge | error | ✅ covered | A set removed on another device while open shows `This set was removed on another device.` with Back and permits no writes |
 | Y12 | Live merge | populated | ✅ covered | Counts, rings, summary and footer update in the same frame as the merge; a remote `currentPile` does not move the user |
 | Y12 | Live merge | populated | 🧪 backstop | Tapping on the iPad while the iPhone syncs never loses or reverts a tap, and the open set updates live (SYNC-12 device check) |
+| Y11 | Part detail modal | populated | ✅ covered | The modal shows the picture, name, colour name in text, category and found / required with the existing Stepper, as specified in Y11 |
+| Y1 | Sync card status | empty | ❌ dismissed | The card always has content; "never synced" is the partial row above, not an empty state |
+| Y1 | Sync card status | overflow | ❌ dismissed | One status line, no list; wrapping is the long-text row |
+| Y1 | Sync card status | zero-one-many | ❌ dismissed | One status at a time, no counted items |
+| Y3 | QR panel | long-text | ❌ dismissed | The caption is one fixed short sentence and the key is not printed in the panel |
+| Y4 | Sync switch and key rows | empty | ❌ dismissed | Fixed rows with fixed labels; nothing can be empty |
+| Y4 | Sync switch and key rows | partial | ❌ dismissed | The rows are either enabled or disabled with a stated reason (populated row); no partial state |
+| Y4 | Sync switch and key rows | overflow | ❌ dismissed | Two fixed rows inside the scrolling Settings screen |
+| Y4 | Sync switch and key rows | zero-one-many | ❌ dismissed | Always exactly one switch and two rows |
+| Y5 | Entry screen | overflow | ❌ dismissed | A single input; an over-long paste is the long-text row, and the screen scrolls above the keyboard (backstop row) |
+| Y6 | New-key dialog | overflow | ❌ dismissed | The dialog body scrolls inside `ConfirmDialog`; that is the long-text row |
+| Y8 | Restored-set card | empty | ❌ dismissed | A card only exists for a set being restored; zero restored sets means no card, which is Y7's empty state |
+| Y8 | Restored-set card | overflow | ❌ dismissed | Many cards scroll in the existing Sets column; that is the zero-one-many row |
+| Y9 | Recent changes | long-text | ❌ dismissed | Step rows keep the Phase 3 layout that already wraps part names; the sync row is one fixed short string |
+| Y10 | Sort menu | empty | ❌ dismissed | Always four fixed options |
+| Y10 | Sort menu | overflow | ❌ dismissed | Four short items inside the menu's minimum width; growth with text scaling is the long-text row |
+| Y12 | Live merge | empty | ❌ dismissed | A merge with no changes renders nothing new; the open set keeps its own empty states from Phase 3 |
+| Y12 | Live merge | loading | ❌ dismissed | Merges apply in place with no spinner; there is no loading state to show |
+| Y12 | Live merge | overflow | ❌ dismissed | The open set's list and rail are unchanged from Phase 3; a merge adds no rows |
+| Y12 | Live merge | zero-one-many | ❌ dismissed | One merge or many parts in one merge take the same path (populated row): all updates in one frame |
 
 <!-- Status vocabulary (locked by probe-core projectTruths):
      ✅ covered   → a plain truth string lifted into must_haves.truths
@@ -552,7 +573,7 @@ npm dependencies follow the project rule "ask before adding, and anything that b
 | Dependency | Status | Detail |
 |------------|--------|--------|
 | `qrcode-generator` | **User-approved (CONTEXT D-01)** | Checked with `npm view qrcode-generator version license dist.unpackedSize` on 2026-12-02: 2.0.4, MIT, no dependencies. The published package unpacks to about 556 KB (it carries sources and docs); CONTEXT puts the one module the app imports at about 20 KB minified. Pure JavaScript, no native code, so it does not block native builds. It only produces the module matrix; drawing uses the installed `react-native-svg` 15.16.0 |
-| `@expo-google-fonts/jetbrains-mono` | **ASK (not yet approved)** | DESIGN.md names JetBrains Mono for the sync key and Phase 3 deferred it to this phase. Checked 2026-12-02: 0.4.1 on npm, same family and loading pattern as the two font packages already installed. Import **only** the 500 Medium file by deep path (as `fonts.ts` does for Inter), so the bundle carries one extra TTF; its size was not measured here, the planner must measure it and tell the user before installing. If the user declines, the contract still holds with the platform monospace stack for the key (`ui-monospace`, `Menlo`, `Courier`), at the cost of a slightly less distinct key |
+| `@expo-google-fonts/jetbrains-mono` | **Declined by the user (2026-12-02): do not install** | DESIGN.md names JetBrains Mono for the sync key and Phase 3 deferred it to this phase. Checked 2026-12-02: 0.4.1 on npm, same family and loading pattern as the two font packages already installed. Import **only** the 500 Medium file by deep path (as `fonts.ts` does for Inter), so the bundle carries one extra TTF; its size was not measured here, the planner must measure it and tell the user before installing. If the user declines, the contract still holds with the platform monospace stack for the key (`ui-monospace`, `Menlo`, `Courier`), at the cost of a slightly less distinct key |
 | Clipboard | **No dependency now** | On the web `navigator.clipboard.writeText` is used (the app is HTTPS-only). `expo-clipboard` will be needed for native builds later; it is **not** added now, so `clipboard.native.ts` is a stub until native builds start, and the user is asked then |
 
 No new icon package: `triangle-alert` and `cloud-off` come from the installed `lucide-react-native` by deep import (both verified present in `dist/cjs/icons`).
@@ -561,12 +582,12 @@ No new icon package: `triangle-alert` and `cloud-off` come from the installed `l
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: FLAG (accepted): bare "Cancel" and "Retry" are secondary controls whose noun is carried by the title or accessible label
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: FLAG (resolved): the 30 px `screenTitle` is now cited explicitly under the inherited exception
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-12-02 (gsd-ui-checker, no BLOCK; user decisions on the font, Sync now, the two save-failure cases and the probe dismissals recorded above)
