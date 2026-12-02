@@ -167,6 +167,9 @@ fn put_blocking(
         .unwrap_or_default();
     let merged = merge_documents(&stored, incoming, now).map_err(|e| match e {
         MergeError::InvalidTimestamp => ApiError::InvalidDocument,
+        MergeError::ClockAhead => ApiError::ClockAhead {
+            server_time: format_iso(now),
+        },
     })?;
     Store::put(&tx, hash, &merged, &format_iso(now)).map_err(|e| internal(&e))?;
     tx.commit().map_err(|e| internal(&StoreError::from(e)))?;
