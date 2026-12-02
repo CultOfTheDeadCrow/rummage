@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { AppText } from '../components/AppText';
+import { withChangeNotifier } from '../sync/changeNotifier';
 import { useTheme } from '../theme/ThemeProvider';
 import { createRepositories } from './createRepositories';
 import type { Repositories } from './repositories';
@@ -35,7 +36,10 @@ export function RepositoriesProvider({ repositories, children }: RepositoriesPro
     };
   }, [repositories]);
 
-  const value = repositories ?? opened;
+  // Screens get the decorated repositories, so a local progress write schedules a sync (SYNC-08).
+  // The decoration is memoised: the provided object keeps its identity while the source does.
+  const source = repositories ?? opened;
+  const value = useMemo(() => (source ? withChangeNotifier(source) : null), [source]);
 
   if (value) {
     return <RepositoriesContext.Provider value={value}>{children}</RepositoriesContext.Provider>;
