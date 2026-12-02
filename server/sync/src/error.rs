@@ -1,0 +1,54 @@
+//! The service's error type and how it reaches the client: a status and a short
+//! machine code. Messages never contain the key or the Authorization value.
+
+use axum::http::StatusCode;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum ApiError {
+    #[error("missing or malformed key")]
+    BadKey,
+    #[error("unknown key")]
+    UnknownKey,
+    #[error("invalid document")]
+    InvalidDocument,
+    /// The incoming document has a timestamp more than 300 s in the future. Carries the
+    /// server time in the fixed 24-character form so the client can show the skew.
+    #[error("device clock is ahead")]
+    ClockAhead { server_time: String },
+    #[error("internal error")]
+    Internal,
+}
+
+impl ApiError {
+    pub fn status(&self) -> StatusCode {
+        match self {
+            ApiError::BadKey => StatusCode::UNAUTHORIZED,
+            ApiError::UnknownKey => StatusCode::NOT_FOUND,
+            ApiError::InvalidDocument | ApiError::ClockAhead { .. } => {
+                StatusCode::UNPROCESSABLE_ENTITY
+            }
+            ApiError::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+
+    pub fn code(&self) -> &'static str {
+        match self {
+            ApiError::BadKey => "bad_key",
+            ApiError::UnknownKey => "unknown_key",
+            ApiError::InvalidDocument => "invalid_document",
+            ApiError::ClockAhead { .. } => "clock_ahead",
+            ApiError::Internal => "internal",
+        }
+    }
+}
+
+/// Anything that goes wrong inside the store (SQLite or a stored document that no
+/// longer parses). The text can name a table or column but never a key.
+#[derive(Debug, Error)]
+pub enum StoreError {
+    #[error("database error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("stored document is not valid JSON: {0}")]
+    Json(#[from] serde_json::Error),
+}
