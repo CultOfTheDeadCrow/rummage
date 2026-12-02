@@ -139,7 +139,7 @@ async fn health_answers_ok_without_a_key() {
     let h = harness();
     let reply = send(&h.app, "GET", "/api/v1/health", None, "").await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(reply.json(), json!({ "status": "ok" }));
+    assert_eq!(reply.json(), json!({ "status": "ok", "build": "dev" }));
     assert_api_headers(&reply);
 }
 
