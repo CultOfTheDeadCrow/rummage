@@ -8,6 +8,9 @@ import type { RestoreStore } from './restoreStore';
 // Restoring sets the device does not have (SYNC-07, D-12). TRACER: the happy path only, one set at a
 // time; the pool, the waiting and failed states, Retry and the removal release come with Task 2.
 
+/** How many set files are fetched at once (T-06-27). Not applied yet in the tracer. */
+export const RESTORE_POOL_SIZE = 2;
+
 export interface RestorerDeps {
   repositories: Pick<Repositories, 'sync'>;
   fetchSetFile(setNum: string): Promise<SetFile>;
