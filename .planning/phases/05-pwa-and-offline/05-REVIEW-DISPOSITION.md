@@ -3,18 +3,30 @@ phase: 05
 review: 05-REVIEW.md
 titles: json
 findings:
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "`readTopInset` leaves its probe element in the DOM when `getComputedStyle` throws"
+  - id: WR-02
+    severity: warning
+    disposition: open
+    title: "`screenTop.ts` and `statusBarBand.web.ts` import each other (circular dependency)"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "DOM probe (layout-forcing read plus mutation) runs inside `useMemo` during render"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "Playwright spec exports helpers and constants nothing imports; tab case cannot tell the two browser modes apart"
+  - id: IN-03
+    severity: info
+    disposition: open
+    title: "Import order in `add.tsx` breaks the surrounding convention"
   - id: CR-01
     severity: critical
     disposition: fixed
     title: "Taps made after the drain and before the reload are lost"
-  - id: WR-01
-    severity: warning
-    disposition: fixed
-    title: "The update banner can stay in \"Saving your counts…\" forever"
-  - id: WR-02
-    severity: warning
-    disposition: fixed
-    title: "In the save-failed state, tapping the update banner never retries the failed writes"
   - id: WR-03
     severity: warning
     disposition: fixed
@@ -31,18 +43,6 @@ findings:
     severity: warning
     disposition: fixed
     title: "On a stalled connection, the Add screen never falls back to the cached search index"
-  - id: IN-01
-    severity: info
-    disposition: open
-    title: "Non-200 image responses are never consumed or cancelled"
-  - id: IN-02
-    severity: info
-    disposition: open
-    title: "A rejected `caches.open` is cached for the whole session"
-  - id: IN-03
-    severity: info
-    disposition: open
-    title: "The download progress bar is hidden from assistive tech inside the card button"
   - id: IN-04
     severity: info
     disposition: open
@@ -67,30 +67,32 @@ findings:
     severity: info
     disposition: open
     title: "An update activated from another tab leaves this tab on the old bundle with a stale banner"
-open: 9
+open: 11
 total: 16
-recorded: 2026-12-01T13:31:12.012382Z
+recorded: 2026-12-02T08:53:09.191Z
 ---
 
 # Phase 05: Code Review Disposition
 
-Every finding in 05-REVIEW.md starts as `open`. Change a row to `fixed`, `deferred` or `wontfix` when it is triaged.
-
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | fixed | fix(05) dc945a8 (requires device verification) |
-| WR-01 | warning | fixed | fix(05) b3ed690 (requires device verification) |
-| WR-02 | warning | fixed | fix(05) 82d7be0 |
-| WR-03 | warning | fixed | fix(05) 61c9707 |
-| WR-04 | warning | fixed | fix(05) 4eac562 |
-| WR-05 | warning | fixed | fix(05) 4ae4895 |
-| WR-06 | warning | fixed | fix(05) b1e6fea |
+| WR-01 | warning | open | - |
+| WR-02 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
-| IN-04 | info | open | - |
-| IN-05 | info | open | - |
-| IN-06 | info | open | - |
-| IN-07 | info | open | - |
-| IN-08 | info | open | - |
-| IN-09 | info | open | - |
+| CR-01 | critical | fixed | 05-REVIEW-FIX.md (not in the current review) |
+| WR-03 | warning | fixed | 05-REVIEW-FIX.md (not in the current review) |
+| WR-04 | warning | fixed | 05-REVIEW-FIX.md (not in the current review) |
+| WR-05 | warning | fixed | 05-REVIEW-FIX.md (not in the current review) |
+| WR-06 | warning | fixed | 05-REVIEW-FIX.md (not in the current review) |
+| IN-04 | info | open | - (not in the current review) |
+| IN-05 | info | open | - (not in the current review) |
+| IN-06 | info | open | - (not in the current review) |
+| IN-07 | info | open | - (not in the current review) |
+| IN-08 | info | open | - (not in the current review) |
+| IN-09 | info | open | - (not in the current review) |
+
+Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
+Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
+Re-running the gate keeps every row it can. A row the current review no longer reports is kept and its Source cell flagged, so a finding does not leave this record silently. ONE exception: when a finding id is REUSED by a different finding, the earlier decision cannot keep a row — the id is taken — and it is dropped. A RECORDED decision (anything but `open`) is named on the console when that happens; a row still at `open` is replaced silently, because `open` records no decision to lose.
