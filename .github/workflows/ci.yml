@@ -58,8 +58,10 @@ jobs:
           persist-credentials: false
       - name: Install Rust 1.85
         run: rustup toolchain install 1.85 --profile minimal
+      # Only the pipeline crate: the sync crate needs Rust 1.89 (rusqlite 0.43, D-22), so a
+      # workspace-wide check on 1.85 fails. The server job covers the sync crate.
       - name: Check on the declared minimum Rust version
-        run: cargo +1.85 check --workspace --all-targets --locked
+        run: cargo +1.85 check -p rummage-pipeline --all-targets --locked
 
   # The Expo app: lint, types, unit tests, the static web export and the Playwright smoke
   # suite, which serves the export plus the golden fixture at /data/v1/.

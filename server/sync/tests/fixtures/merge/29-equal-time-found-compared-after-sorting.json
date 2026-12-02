@@ -1,0 +1,61 @@
+{
+  "name": "equal updatedAt: the same found content in another order is a tie, stored is kept",
+  "now": "2026-12-02T10:00:00.000Z",
+  "stored": {
+    "schemaVersion": 1,
+    "sets": {
+      "10283-1": {
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "dataVersion": "2026-11-28",
+        "onShoppingList": false,
+        "currentPile": null,
+        "found": [
+          ["3001", 4, 5],
+          ["3001a", 4, 1],
+          ["3023", 9, 2],
+          ["3023", 71, 1],
+          ["973", 1, 2]
+        ]
+      }
+    }
+  },
+  "incoming": {
+    "schemaVersion": 1,
+    "sets": {
+      "10283-1": {
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "dataVersion": "2026-12-01",
+        "onShoppingList": false,
+        "currentPile": null,
+        "found": [
+          ["973", 1, 2],
+          ["3001a", 4, 1],
+          ["3023", 71, 1],
+          ["3001", 4, 5],
+          ["3023", 9, 2]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "schemaVersion": 1,
+    "sets": {
+      "10283-1": {
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "dataVersion": "2026-11-28",
+        "onShoppingList": false,
+        "currentPile": null,
+        "found": [
+          ["3001", 4, 5],
+          ["3001a", 4, 1],
+          ["3023", 9, 2],
+          ["3023", 71, 1],
+          ["973", 1, 2]
+        ]
+      }
+    }
+  }
+}

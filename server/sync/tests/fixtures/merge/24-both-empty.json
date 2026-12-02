@@ -1,0 +1,16 @@
+{
+  "name": "two empty documents give an empty document",
+  "now": "2026-12-02T10:00:00.000Z",
+  "stored": {
+    "schemaVersion": 1,
+    "sets": {}
+  },
+  "incoming": {
+    "schemaVersion": 1,
+    "sets": {}
+  },
+  "expected": {
+    "schemaVersion": 1,
+    "sets": {}
+  }
+}

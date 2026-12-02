@@ -1,0 +1,50 @@
+//! Service configuration, read from the environment. The struct stays open for the
+//! limits the validation and rate-limit plan adds.
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+const DEFAULT_DB_PATH: &str = "/data/progress.sqlite";
+const DEFAULT_BACKUP_DIR: &str = "/data/backups";
+const DEFAULT_BIND: &str = "0.0.0.0:8080";
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub db_path: PathBuf,
+    pub backup_dir: PathBuf,
+    pub bind: SocketAddr,
+}
+
+impl Config {
+    /// `SYNC_DB_PATH`, `SYNC_BACKUP_DIR` and `SYNC_BIND`, each with a default for the
+    /// container layout.
+    pub fn from_env() -> Result<Config, String> {
+        let db_path = env_or("SYNC_DB_PATH", DEFAULT_DB_PATH);
+        let backup_dir = env_or("SYNC_BACKUP_DIR", DEFAULT_BACKUP_DIR);
+        let bind = env_or("SYNC_BIND", DEFAULT_BIND);
+        let bind = bind
+            .parse::<SocketAddr>()
+            .map_err(|e| format!("SYNC_BIND `{bind}` is not a socket address: {e}"))?;
+        Ok(Config {
+            db_path: PathBuf::from(db_path),
+            backup_dir: PathBuf::from(backup_dir),
+            bind,
+        })
+    }
+
+    /// A configuration that keeps everything inside `dir`, for tests.
+    pub fn for_tests(dir: &Path) -> Config {
+        Config {
+            db_path: dir.join("progress.sqlite"),
+            backup_dir: dir.join("backups"),
+            bind: SocketAddr::from(([127, 0, 0, 1], 0)),
+        }
+    }
+}
+
+fn env_or(name: &str, default: &str) -> String {
+    match std::env::var(name) {
+        Ok(v) if !v.is_empty() => v,
+        _ => default.to_string(),
+    }
+}

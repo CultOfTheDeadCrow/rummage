@@ -1,0 +1,49 @@
+{
+  "name": "equal updatedAt and found: currentPile compares in string order",
+  "now": "2026-12-02T10:00:00.000Z",
+  "stored": {
+    "schemaVersion": 1,
+    "sets": {
+      "10283-1": {
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "dataVersion": "2026-11-28",
+        "onShoppingList": false,
+        "currentPile": "reds",
+        "found": [
+          ["3023", 71, 8]
+        ]
+      }
+    }
+  },
+  "incoming": {
+    "schemaVersion": 1,
+    "sets": {
+      "10283-1": {
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "dataVersion": "2026-11-28",
+        "onShoppingList": false,
+        "currentPile": "blues",
+        "found": [
+          ["3023", 71, 8]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "schemaVersion": 1,
+    "sets": {
+      "10283-1": {
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "dataVersion": "2026-11-28",
+        "onShoppingList": false,
+        "currentPile": "reds",
+        "found": [
+          ["3023", 71, 8]
+        ]
+      }
+    }
+  }
+}
