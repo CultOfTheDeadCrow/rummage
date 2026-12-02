@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { topClearance } from '../src/theme/tokens';
+import { addSetFromSearch } from './helpers';
 
 // G-05-3: in an installed iOS Home Screen web app, iOS 27 draws a darkened, blurred band that
 // reaches about 35 px below the top inset. Every screen's first row has to start below it, while a
@@ -181,4 +182,40 @@ test('Add set: Cancel and the search field clear the band when installed; a brow
     false,
   );
   await checkScreen(page, '/add', (p) => p.getByLabel('Search sets'), BROWSER_HEADER_FLOOR, false);
+});
+
+test('A set not on this device: Back clears the band when installed; a browser tab keeps its layout', async ({
+  page,
+}) => {
+  await checkScreen(
+    page,
+    '/set/NOPE-9',
+    (p) => p.getByRole('button', { name: 'Back', exact: true }),
+    BROWSER_HEADER_FLOOR,
+    false,
+  );
+});
+
+test('Sorting header: Back to sets and the set name clear the band when installed; a browser tab keeps its layout', async ({
+  page,
+}) => {
+  // The set is stored in browser mode; the context (and its IndexedDB) survives the mode switches.
+  await page.goto('/');
+  await addSetFromSearch(page, 'leopard', /^Racing Leopard/);
+  // The set is stored once the modal closes on the Sets tab with its card showing.
+  await expect(page.getByText('1403-1 · 3 parts', { exact: true })).toBeVisible();
+  await checkScreen(
+    page,
+    '/set/1403-1',
+    (p) => p.getByRole('button', { name: 'Back to sets', exact: true }),
+    BROWSER_HEADER_FLOOR,
+    false,
+  );
+  await checkScreen(
+    page,
+    '/set/1403-1',
+    (p) => p.getByRole('heading', { level: 1, name: 'Racing Leopard' }),
+    BROWSER_HEADER_FLOOR,
+    false,
+  );
 });

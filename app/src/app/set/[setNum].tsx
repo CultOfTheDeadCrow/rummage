@@ -15,7 +15,7 @@ import type { SetRecord } from '../../data/types';
 import { isValidSetNum } from '../../catalog/setNum';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import { AppText } from '../../components/AppText';
-import { BackButton, HEADER_TOP } from '../../components/BackButton';
+import { BackButton } from '../../components/BackButton';
 import { Banner } from '../../components/Banner';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FooterBar } from '../../components/FooterBar';
@@ -41,6 +41,7 @@ import { partKey } from '../../sorting/store';
 import { useReducedMotion } from '../../sorting/useReducedMotion';
 import { useSortingSet, type SortingSetState } from '../../sorting/useSortingSet';
 import type { WriteQueue } from '../../sorting/writeQueue';
+import { useScreenTopPadding } from '../../theme/screenTop';
 import { sorting } from '../../theme/tokens';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -399,6 +400,7 @@ function EmptySet({ set, headerPaddingX }: { set: SetRecord; headerPaddingX: num
 export default function SetScreen() {
   const { color, space } = useTheme();
   const insets = useSafeAreaInsets();
+  const topPadding = useScreenTopPadding('header');
   const params = useLocalSearchParams<{ setNum?: string | string[] }>();
   const raw = Array.isArray(params.setNum) ? params.setNum[0] : params.setNum;
   const setNum = isValidSetNum(raw) ? raw : null;
@@ -417,7 +419,7 @@ export default function SetScreen() {
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: headerPaddingX,
-          paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
+          paddingTop: topPadding,
         }}
       >
         <BackButton />
