@@ -847,3 +847,151 @@ async fn putting_the_same_document_twice_stores_the_same_document() {
     assert_eq!(get(&h, KEY_A).await.json(), doc);
     assert_eq!(row_count(&h), 1);
 }
+
+// ---- SYNC-05 concurrency and SYNC-10 storage ----------------------------------------
+
+/// Two devices PUT at the same moment with disjoint sets: the read-merge-write runs in
+/// one BEGIN IMMEDIATE transaction under the connection mutex, so neither merge is
+/// lost. The runtime is multi-threaded and each PUT is its own task.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_concurrent_puts_with_disjoint_sets_both_end_up_stored() {
+    let h = harness();
+    // The row exists first, so both PUTs take the merge path (not the creation path).
+    put(&h, KEY_A, &document(&[])).await;
+
+    let mut tasks = Vec::new();
+    for round in 0..8 {
+        let left = format!("1000{round}-1");
+        let right = format!("2000{round}-1");
+        for set_num in [left, right] {
+            let app = h.app.clone();
+            let doc = document(&[(&set_num, entry(T1, &[("3023", 71, 8)]))]).to_string();
+            tasks.push(tokio::spawn(async move {
+                let res = app
+                    .oneshot(
+                        Request::builder()
+                            .method("PUT")
+                            .uri("/api/v1/progress")
+                            .header("authorization", bearer(KEY_A))
+                            .body(Body::from(doc))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                res.status()
+            }));
+        }
+    }
+    for task in tasks {
+        assert_eq!(task.await.unwrap(), StatusCode::OK);
+    }
+
+    let stored = get(&h, KEY_A).await.json();
+    let sets = stored["sets"].as_object().unwrap();
+    assert_eq!(sets.len(), 16, "a concurrent PUT was lost: {stored}");
+    for round in 0..8 {
+        assert!(sets.contains_key(&format!("1000{round}-1")));
+        assert!(sets.contains_key(&format!("2000{round}-1")));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_concurrent_puts_to_a_new_key_both_land() {
+    let h = harness();
+    let first = document(&[("10283-1", entry(T1, &[("3023", 71, 8)]))]);
+    let second = document(&[("75419-1", entry(T1, &[("3001", 4, 1)]))]);
+    let (a, b) = tokio::join!(
+        tokio::spawn({
+            let app = h.app.clone();
+            let body = first.to_string();
+            async move {
+                send(&app, "PUT", "/api/v1/progress", Some(&bearer(KEY_A)), &body)
+                    .await
+                    .status
+            }
+        }),
+        tokio::spawn({
+            let app = h.app.clone();
+            let body = second.to_string();
+            async move {
+                send(&app, "PUT", "/api/v1/progress", Some(&bearer(KEY_A)), &body)
+                    .await
+                    .status
+            }
+        }),
+    );
+    assert_eq!(a.unwrap(), StatusCode::OK);
+    assert_eq!(b.unwrap(), StatusCode::OK);
+    let merged = document(&[
+        ("10283-1", entry(T1, &[("3023", 71, 8)])),
+        ("75419-1", entry(T1, &[("3001", 4, 1)])),
+    ]);
+    assert_eq!(get(&h, KEY_A).await.json(), merged);
+    assert_eq!(row_count(&h), 1);
+}
+
+/// No row, column or byte of the database files holds the raw key.
+#[tokio::test]
+async fn the_sqlite_files_never_contain_the_raw_key() {
+    let h = harness();
+    put(
+        &h,
+        KEY_A,
+        &document(&[("10283-1", entry(T1, &[("3023", 71, 8)]))]),
+    )
+    .await;
+    get(&h, KEY_A).await;
+    get(&h, KEY_B).await; // an unknown key is never stored either
+
+    let conn = rusqlite::Connection::open(&h.db_path).unwrap();
+    let tables: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert!(tables.contains(&"progress".to_string()));
+    for table in &tables {
+        let columns: Vec<String> = conn
+            .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        for column in &columns {
+            let values: Vec<String> = conn
+                .prepare(&format!(
+                    "SELECT CAST(\"{column}\" AS TEXT) FROM \"{table}\""
+                ))
+                .unwrap()
+                .query_map([], |r| r.get::<_, Option<String>>(0))
+                .unwrap()
+                .map(|v| v.unwrap().unwrap_or_default())
+                .collect();
+            for value in values {
+                assert!(
+                    !value.contains(KEY_A) && !value.contains(KEY_B),
+                    "{table}.{column} holds a raw key"
+                );
+            }
+        }
+    }
+
+    // The files themselves, WAL included.
+    let dir = h.db_path.parent().unwrap();
+    for file in std::fs::read_dir(dir).unwrap() {
+        let path = file.unwrap().path();
+        if path.is_file() {
+            let bytes = std::fs::read(&path).unwrap();
+            for key in [KEY_A, KEY_B] {
+                assert!(
+                    !bytes.windows(key.len()).any(|w| w == key.as_bytes()),
+                    "{} holds a raw key",
+                    path.display()
+                );
+            }
+        }
+    }
+}
