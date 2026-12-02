@@ -78,4 +78,19 @@ WAIT_INTERVAL=2 sh deploy/check.sh \
   --web-container rummage-web-smoke --data-container rummage-data-smoke \
   --sync "http://127.0.0.1:$SYNC_PORT" --sync-container rummage-sync-smoke --sync-build-id smoke
 
+# The operator backup command runs inside the distroless container and writes a dated
+# snapshot into /data/backups on the volume (SYNC-11).
+BACKUP_OUT=$("$ENGINE" exec rummage-sync-smoke /usr/local/bin/rummage-sync backup) ||
+  { echo "FAIL sync backup: rummage-sync backup exited non-zero"; exit 1; }
+printf '%s\n' "$BACKUP_OUT" | grep -Eq '^/data/backups/progress-[0-9]{4}-[0-9]{2}-[0-9]{2}\.sqlite$' ||
+  { echo "FAIL sync backup: unexpected output '$BACKUP_OUT'"; exit 1; }
+echo "PASS sync backup: $BACKUP_OUT"
+
+CLEANUP_OUT=$("$ENGINE" exec rummage-sync-smoke /usr/local/bin/rummage-sync cleanup) ||
+  { echo "FAIL sync cleanup: rummage-sync cleanup exited non-zero"; exit 1; }
+case "$CLEANUP_OUT" in
+  '' | *[!0-9]*) echo "FAIL sync cleanup: unexpected output '$CLEANUP_OUT'"; exit 1 ;;
+esac
+echo "PASS sync cleanup: deleted $CLEANUP_OUT"
+
 echo "smoke ok"

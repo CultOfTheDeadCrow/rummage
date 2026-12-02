@@ -134,7 +134,11 @@ fn backup_replaces_a_same_day_file_and_a_leftover_temp_file() {
     insert(&conn, "aaa", "2026-12-01T09:00:00.000Z");
     let backups = dir.path().join("backups");
     fs::create_dir_all(&backups).unwrap();
-    fs::write(backups.join("progress-2026-12-02.sqlite.tmp"), "half written").unwrap();
+    fs::write(
+        backups.join("progress-2026-12-02.sqlite.tmp"),
+        "half written",
+    )
+    .unwrap();
     fs::write(backups.join("progress-2026-12-02.sqlite"), "an earlier try").unwrap();
 
     let written = run_backup(&db_path, &backups, today(), BACKUP_KEEP).unwrap();
