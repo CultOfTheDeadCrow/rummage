@@ -240,8 +240,8 @@ async fn the_canary_never_reaches_the_log_on_any_status_path() {
             line.contains(&format!("status={}", want.as_u16())),
             "{line}"
         );
-        assert!(line.contains(&format!("method={method}")), "{line}");
-        assert!(line.contains("route=/api/v1/progress"), "{line}");
+        assert!(line.contains(&format!("method=\"{method}\"")), "{line}");
+        assert!(line.contains("route=\"/api/v1/progress\""), "{line}");
         assert!(line.contains("ms="), "{line}");
     }
 
@@ -255,7 +255,7 @@ async fn the_canary_never_reaches_the_log_on_any_status_path() {
         if *want == StatusCode::UNAUTHORIZED {
             assert!(!line.contains("key="), "a 401 line has a key field: {line}");
         } else {
-            assert!(line.contains(&format!("key={prefix}")), "{line}");
+            assert!(line.contains(&format!("key=\"{prefix}\"")), "{line}");
         }
     }
     let text = buffer.text();
@@ -285,11 +285,19 @@ async fn the_route_is_a_fixed_string_and_the_query_is_never_logged() {
     }
     let lines = access_lines(&buffer);
     assert_eq!(lines.len(), uris.len(), "{lines:#?}");
-    assert!(lines[0].contains("route=other"), "{}", lines[0]);
-    assert!(lines[1].contains("route=other"), "{}", lines[1]);
-    assert!(lines[2].contains("route=other"), "{}", lines[2]);
-    assert!(lines[3].contains("route=/api/v1/progress"), "{}", lines[3]);
-    assert!(lines[4].contains("route=/api/v1/health"), "{}", lines[4]);
+    assert!(lines[0].contains("route=\"other\""), "{}", lines[0]);
+    assert!(lines[1].contains("route=\"other\""), "{}", lines[1]);
+    assert!(lines[2].contains("route=\"other\""), "{}", lines[2]);
+    assert!(
+        lines[3].contains("route=\"/api/v1/progress\""),
+        "{}",
+        lines[3]
+    );
+    assert!(
+        lines[4].contains("route=\"/api/v1/health\""),
+        "{}",
+        lines[4]
+    );
     for line in &lines {
         assert!(
             !line.contains("key="),

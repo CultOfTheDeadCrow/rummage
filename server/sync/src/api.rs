@@ -12,7 +12,7 @@ use axum::extract::rejection::BytesRejection;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, RETRY_AFTER, X_CONTENT_TYPE_OPTIONS};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::middleware::{Next, from_fn_with_state, map_response};
+use axum::middleware::{Next, from_fn, from_fn_with_state, map_response};
 use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
@@ -20,6 +20,7 @@ use rusqlite::{Connection, TransactionBehavior};
 use serde_json::json;
 use time::OffsetDateTime;
 
+use crate::accesslog::{KeyTag, access_log};
 use crate::config::Config;
 use crate::doc::{Document, ValidationError, format_iso, validate};
 use crate::error::{ApiError, StoreError};
@@ -65,6 +66,8 @@ pub fn router(state: AppState) -> Router {
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(from_fn_with_state(state.clone(), general_limit))
         .layer(map_response(api_headers))
+        // Outermost, so it sees the final status of every request, 429s included.
+        .layer(from_fn(access_log))
         .with_state(state)
 }
 
@@ -155,13 +158,16 @@ async fn get_progress(
     let Some(hash) = key_hash(&headers) else {
         return error_response(&ApiError::BadKey);
     };
+    let tag = KeyTag::from_hash(&hash);
     let now = (app.clock)();
     let result = tokio::task::spawn_blocking(move || get_blocking(&app, &hash, now, ip)).await;
-    match result {
+    let mut res = match result {
         Ok(Ok(doc)) => document_response(&doc),
         Ok(Err(err)) => error_response(&err),
         Err(_) => error_response(&ApiError::Internal),
-    }
+    };
+    res.extensions_mut().insert(tag);
+    res
 }
 
 fn get_blocking(
@@ -191,6 +197,19 @@ async fn put_progress(
     let Some(hash) = key_hash(&headers) else {
         return error_response(&ApiError::BadKey);
     };
+    let tag = KeyTag::from_hash(&hash);
+    let mut res = put_authenticated(app, ip, hash, body).await;
+    res.extensions_mut().insert(tag);
+    res
+}
+
+/// Everything after the key was accepted: body, validation, merge.
+async fn put_authenticated(
+    app: AppState,
+    ip: IpAddr,
+    hash: String,
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
     // The body limit trips while the extractor reads: a JSON 413 `payload_too_large`,
     // never axum's plain text.
     let body = match body {
