@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { addSetFromSearch } from './helpers';
+
 declare global {
   interface Window {
     __persisted: boolean;
@@ -137,6 +139,18 @@ test('Settings shows Storage used and Data version', async ({ page }) => {
   await expect(page.getByRole('group', { name: /^Storage used, .+ (MB|GB)$/ })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Data version, 2026-11-28' })).toBeVisible();
   await expect(page.getByText('Set and part data from Rebrickable')).toBeVisible();
+});
+
+test('Data version falls back to the stored sets when meta.json is unreachable', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await addSetFromSearch(page, '65415', /^Bionicle Value Pack/);
+  await expect(page.getByText('Bionicle Value Pack', { exact: true })).toBeVisible();
+
+  await page.route('**/data/v1/meta.json', (route) => route.abort());
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByRole('group', { name: 'Data version, 2026-11-28' })).toBeVisible();
 });
 
 test('at 320 px the value stays inside the card', async ({ page }) => {
