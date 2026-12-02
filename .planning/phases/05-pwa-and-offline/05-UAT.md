@@ -1,9 +1,9 @@
 ---
-status: diagnosed
+status: complete
 phase: 05-pwa-and-offline
 source: [05-VERIFICATION.md]
 started: 2026-12-01T13:38:34Z
-updated: 2026-12-02T08:59:31Z
+updated: 2026-12-02T10:31:33.739Z
 ---
 
 ## Current Test
@@ -54,18 +54,18 @@ result: pass
 
 ### 10. UAT test 3 re-check, on the iPhone 14 (iOS 27.2.1) and the iPad (iPadOS 26.2): push main, wait for a green Deploy, bring the installed app to the foreground online and let the update banner reload it (or remove and re-add the icon). Open Sets, Shopping list, Settings, Add set, a set (including a missing set such as a removed one) and look at the very top
 expected: Titles, Back, Cancel, the search field and the set name sit below the darkened band and are sharp; the dark background still reaches behind the clock; nothing else moved. Runbook: docs/operations.md step 3
-result: [pending]
+result: pass
 
 ### 11. Judgment-tier prohibition review (05-02 and 05-04: never status by colour alone)
 expected: Read the update banner, the remove menu and dialog, and the offline status line with colour vision in mind; every state is also in text
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 11
-passed: 8
+passed: 10
 issues: 1
-pending: 2
+pending: 0
 skipped: 0
 blocked: 0
 
@@ -73,7 +73,9 @@ blocked: 0
 
 - gap_id: G-05-3
   truth: "Final amber ring icon, readable status-bar text on dark, nothing under the notch or home indicator, tab bar clears the home indicator, no install tip (OFFL-01)"
-  status: failed
+  status: resolved
+  resolved_by: 05-09-PLAN.md
+  resolved_at: 2026-12-02
   reason: "User reported: still slightly blurred on the very top"
   severity: cosmetic
   test: 3
