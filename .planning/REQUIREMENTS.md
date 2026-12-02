@@ -70,15 +70,15 @@ Details for every requirement are in the root spec [`/PROJECT.md`](../PROJECT.md
 
 ### Sync [Spec Part 3]
 
-- [ ] **SYNC-01**: On first start the app generates a 128-bit random sync key, shown in Crockford base32 groups; sync is on by default
+- [x] **SYNC-01**: On first start the app generates a 128-bit random sync key, shown in Crockford base32 groups; sync is on by default
 - [ ] **SYNC-02**: Settings shows the key as text with a copy button and as a QR code, with a note to keep it somewhere safe
 - [ ] **SYNC-03**: User can enter an existing key inside the installed app; the server state is pulled and merged
 - [ ] **SYNC-04**: User can generate a new key (new empty sync state) after confirming
-- [ ] **SYNC-05**: The sync service provides `GET` and `PUT /api/v1/progress` (key only in `Authorization: Bearer`; `PUT` merges and returns the merged document; unknown key → 404 on `GET`, created on `PUT`) and `GET /api/v1/health`
+- [x] **SYNC-05**: The sync service provides `GET` and `PUT /api/v1/progress` (key only in `Authorization: Bearer`; `PUT` merges and returns the merged document; unknown key → 404 on `GET`, created on `PUT`) and `GET /api/v1/health`
 - [ ] **SYNC-06**: Merging is last-write-wins per set by `updatedAt`, with tombstones (dropped after 90 days) and rejection of client clocks more than 5 minutes ahead; the same pure merge function exists on server and client and is tested with shared fixtures
 - [ ] **SYNC-07**: A synced set not yet on the device is downloaded with its images, then its counts are applied, clamped to the local required quantity, ignoring unknown parts
 - [ ] **SYNC-08**: The client syncs on start, about 5 s after the last change, when going to the background (`keepalive`) and when coming back online; being offline is not an error; Settings shows last synced time and last error
-- [ ] **SYNC-09**: The service validates input strictly (`deny_unknown_fields`, 512 KB body limit, limits on sets and parts, set-number format) and rate-limits new-key PUTs and failed GETs per IP
+- [x] **SYNC-09**: The service validates input strictly (`deny_unknown_fields`, 512 KB body limit, limits on sets and parts, set-number format) and rate-limits new-key PUTs and failed GETs per IP
 - [ ] **SYNC-10**: The key and `Authorization` header are never logged (only the first 8 characters of the key hash), including in Traefik and nginx access logs; only the SHA-256 key hash is stored; the service is reachable only through the proxy on the internal network
 - [ ] **SYNC-11**: Documents unused for 18 months are deleted daily, and a nightly `VACUUM INTO` backup keeps 14 days and is picked up by the existing restic backup to Cloudflare R2
 - [ ] **SYNC-12**: Integration tests cover create, merge, unknown key, oversized body, unknown fields and rate limit; restore on a freshly installed app and iPhone ↔ iPad sync are verified on devices
@@ -172,15 +172,15 @@ Which phases cover which requirements. Filled in during roadmap creation.
 | OFFL-04 | Phase 5 | Complete |
 | OFFL-05 | Phase 5 | Complete |
 | OFFL-06 | Phase 5 | Complete |
-| SYNC-01 | Phase 6 | Pending |
+| SYNC-01 | Phase 6 | Complete |
 | SYNC-02 | Phase 6 | Pending |
 | SYNC-03 | Phase 6 | Pending |
 | SYNC-04 | Phase 6 | Pending |
-| SYNC-05 | Phase 6 | Pending |
+| SYNC-05 | Phase 6 | Complete |
 | SYNC-06 | Phase 6 | Pending |
 | SYNC-07 | Phase 6 | Pending |
 | SYNC-08 | Phase 6 | Pending |
-| SYNC-09 | Phase 6 | Pending |
+| SYNC-09 | Phase 6 | Complete |
 | SYNC-10 | Phase 6 | Pending |
 | SYNC-11 | Phase 6 | Pending |
 | SYNC-12 | Phase 6 | Pending |
