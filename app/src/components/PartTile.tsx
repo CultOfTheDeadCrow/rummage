@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import { Animated, Platform, View } from 'react-native';
+import { Animated, Platform, Pressable, View } from 'react-native';
 
 import type { SortingActions } from '../sorting/createSorting';
+import { openPartDetail, registerTileBody } from '../sorting/partDetail';
 import type { SortingStore } from '../sorting/store';
 import { sorting } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
@@ -18,9 +19,11 @@ export interface PartTileProps {
 
 // One part of the pile (DESIGN.md "PartTile", UI-SPEC): image area, name, "<colour> · <part number>"
 // and the stepper. It reads its own count from the store, so a tap re-renders this tile and no other
-// (SORT-09). The tile itself is not pressable: only the three stepper controls change a count.
+// (SORT-09). The image and the two text lines are one pressable that opens the part detail (D-19);
+// the Stepper is a sibling outside it, so a stepper tap never opens the detail and a tap on the body
+// never changes a count: only the three stepper controls change a count.
 export const PartTile = memo(function PartTile({ partKey, width, store, actions }: PartTileProps) {
-  const { color, radius, space } = useTheme();
+  const { color, radius, space, size } = useTheme();
   const part = store.part(partKey);
   const subscribe = useCallback(
     (cb: () => void) => store.subscribeKey(partKey, cb),
@@ -50,6 +53,9 @@ export const PartTile = memo(function PartTile({ partKey, width, store, actions 
   const onMinus = useCallback(() => actions.step(partKey, -1), [actions, partKey]);
   const onPlus = useCallback(() => actions.step(partKey, 1), [actions, partKey]);
   const onFill = useCallback(() => actions.fill(partKey), [actions, partKey]);
+  const onOpen = useCallback(() => openPartDetail(partKey), [partKey]);
+  // The body registers while mounted, so closing the detail can give focus back to it.
+  const bodyRef = useCallback((node: unknown) => registerTileBody(partKey, node), [partKey]);
 
   return (
     <Animated.View
@@ -65,16 +71,34 @@ export const PartTile = memo(function PartTile({ partKey, width, store, actions 
         gap: space.s,
       }}
     >
-      <PartImage partNum={part.partNum} colorHex={part.colorHex} imgUrl={part.imgUrl} />
+      <Pressable
+        ref={bodyRef}
+        testID={`tile-body-${partKey}`}
+        role="button"
+        accessibilityRole="button"
+        aria-label={`${part.name}, ${part.colorName}, details`}
+        accessibilityLabel={`${part.name}, ${part.colorName}, details`}
+        accessibilityHint="Opens a larger picture and details."
+        onPress={onOpen}
+        style={({ pressed }) => ({
+          flex: 1,
+          minHeight: size.touch,
+          gap: space.s,
+          borderRadius: radius.small,
+          backgroundColor: pressed ? color.surfaceRaised : 'transparent',
+        })}
+      >
+        <PartImage partNum={part.partNum} colorHex={part.colorHex} imgUrl={part.imgUrl} />
 
-      <View style={{ flex: 1, gap: space.tight }}>
-        <AppText variant="tileTitle" numberOfLines={2}>
-          {part.name}
-        </AppText>
-        <AppText variant="caption" color="textMuted" numberOfLines={2}>
-          {`${part.colorName} · ${part.partNum}`}
-        </AppText>
-      </View>
+        <View style={{ gap: space.tight }}>
+          <AppText variant="tileTitle" numberOfLines={2}>
+            {part.name}
+          </AppText>
+          <AppText variant="caption" color="textMuted" numberOfLines={2}>
+            {`${part.colorName} · ${part.partNum}`}
+          </AppText>
+        </View>
+      </Pressable>
 
       <Stepper
         found={found}

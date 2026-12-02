@@ -20,6 +20,7 @@ import { Banner } from '../../components/Banner';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FooterBar } from '../../components/FooterBar';
 import { focusNode, focusNodeWhenReady } from '../../components/focusNode';
+import { PartDetailModal } from '../../components/PartDetailModal';
 import { PileDoneBanner, PileHeader } from '../../components/PileHeader';
 import { PileRail } from '../../components/PileRail';
 import { RecentChangesSheet } from '../../components/RecentChangesSheet';
@@ -35,6 +36,7 @@ import {
 } from '../../sorting/flatten';
 import { formatCount } from '../../format';
 import { getOfflineDownloads } from '../../offline/offlineDownloads';
+import { resetPartDetail } from '../../sorting/partDetail';
 import { initialPile, railOrder } from '../../sorting/piles';
 import { trackWrite } from '../../sorting/queueRegistry';
 import { partKey } from '../../sorting/store';
@@ -204,6 +206,8 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
     store.setActivePile(pile);
   }, [store, pile]);
   useEffect(() => () => store.dispose(), [store]);
+  // The part detail never outlives the screen or the set it was opened on (D-19).
+  useEffect(() => resetPartDetail, [store]);
 
   // The shown pile is stored whenever it changes, so the set reopens on it (D-14). A failed save keeps
   // the session value and shows nothing (UI-SPEC S6 error); it is only logged.
@@ -366,6 +370,7 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
         actions={ready.actions}
         queue={ready.queue}
       />
+      <PartDetailModal store={store} actions={ready.actions} queue={ready.queue} lookup={lookup} />
       {remove.dialog}
     </View>
   );

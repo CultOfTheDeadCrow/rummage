@@ -2,6 +2,7 @@ import { useSyncExternalStore, type ReactElement } from 'react';
 import { View } from 'react-native';
 
 import { formatCount } from '../format';
+import { registerPileHeading } from '../sorting/partDetail';
 import type { SortingStore } from '../sorting/store';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
@@ -45,7 +46,14 @@ export function PileHeader({
     <View style={{ paddingTop: space.l }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flex: 1, minWidth: 0, paddingRight: space.l }}>
-          <AppText variant="section" role="heading" aria-level={2} numberOfLines={2}>
+          <AppText
+            ref={registerPileHeading}
+            tabIndex={-1}
+            variant="section"
+            role="heading"
+            aria-level={2}
+            numberOfLines={2}
+          >
             {name}
           </AppText>
           <AppText variant="meta" color="textMuted">
