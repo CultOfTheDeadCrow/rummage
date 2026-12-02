@@ -1,7 +1,7 @@
 import { entryFromRow } from '../sync/document';
 import { entriesEqual, remoteWins, sortFound } from '../sync/merge';
-import { pileTotals, toTombstone } from './fromSetFile';
-import type { FoundTriple, SetPartRecord, SetRecord, SyncSetEntry } from './types';
+import { pileTotals, toPartRecords, toSetRecord, toTombstone } from './fromSetFile';
+import type { FoundTriple, SetFile, SetPartRecord, SetRecord, SyncSetEntry } from './types';
 
 // The decision of SyncRepository.applyRemoteSet, as pure functions both engines call inside their
 // own transaction, so the rules cannot drift between Dexie and memory. The caller reads the current
@@ -110,4 +110,34 @@ export function planRemote(
         row.piles,
       ]);
   return same ? { kind: 'unchanged' } : { kind: 'apply', changed, next };
+}
+
+/**
+ * The rows SyncRepository.restoreSet writes for a set the device does not have (SYNC-07): the set row
+ * and part rows of the downloaded file, each count min(remote count, required) (a part the remote
+ * does not list is 0, a remote part the file does not know is ignored), partsFound and piles from
+ * those rows, the remote's updatedAt verbatim, onShoppingList and currentPile from the remote,
+ * addedAt `nowIso`. Both engines write exactly this inside their transaction.
+ */
+export function restoredRows(
+  file: SetFile,
+  remote: SyncSetEntry,
+  nowIso: string,
+): { set: SetRecord; parts: SetPartRecord[] } {
+  const counts = new Map<string, number>();
+  for (const [partNum, colorId, count] of remote.found)
+    counts.set(`${partNum}\u0000${colorId}`, count);
+  const parts = toPartRecords(file).map((p) => ({
+    ...p,
+    found: Math.max(0, Math.min(p.required, counts.get(`${p.partNum}\u0000${p.colorId}`) ?? 0)),
+  }));
+  const set: SetRecord = {
+    ...toSetRecord(file, nowIso),
+    updatedAt: remote.updatedAt,
+    onShoppingList: remote.onShoppingList,
+    currentPile: remote.currentPile,
+    partsFound: parts.reduce((sum, p) => sum + p.found, 0),
+    piles: pileTotals(parts),
+  };
+  return { set, parts };
 }

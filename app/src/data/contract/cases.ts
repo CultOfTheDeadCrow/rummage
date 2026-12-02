@@ -1403,6 +1403,135 @@ export const fullCases: ContractCase<Repositories>[] = [
       );
     },
   },
+  {
+    name: 'restoreSet on an empty store writes the set and its parts with clamped counts',
+    async run({ sets, sync }) {
+      const result = await sync.restoreSet(
+        syncSet(),
+        remoteEntry({
+          updatedAt: T2,
+          onShoppingList: true,
+          currentPile: 'blacks',
+          found: [
+            ['32174', 72, 20],
+            ['32062', 0, 2],
+            ['99999', 1, 3],
+          ],
+        }),
+        T3,
+      );
+      checkEqual(result, 'restored', 'result');
+
+      const parts = await sets.loadParts('SYNC-1');
+      checkEqual(foundOf(parts, '32174', 72), 12, 'clamped to required');
+      checkEqual(foundOf(parts, '32062', 0), 2, 'equal to required stays required');
+      checkEqual(foundOf(parts, '3001', 1), 0, 'a part the remote does not list is 0');
+      check(!parts.some((p) => p.partNum === '99999'), 'an unknown remote part is ignored');
+      checkEqual(parts.length, 3, 'one row per part of the file');
+
+      const row = await sets.getSet('SYNC-1');
+      checkEqual(row?.partsFound, 14, 'partsFound from the part rows');
+      checkEqual(row?.partsRequired, 17, 'partsRequired from the file');
+      checkEqual(
+        row?.piles,
+        [
+          { familyId: 'blacks', required: 2, found: 2 },
+          { familyId: 'dark-grays', required: 12, found: 12 },
+          { familyId: 'reds', required: 3, found: 0 },
+        ],
+        'piles from the part rows',
+      );
+      checkEqual(row?.updatedAt, T2, 'the remote updatedAt, never now');
+      checkEqual(row?.addedAt, T3, 'addedAt is now');
+      checkEqual(row?.onShoppingList, true, 'onShoppingList from the remote');
+      checkEqual(row?.currentPile, 'blacks', 'currentPile from the remote');
+      checkEqual(row?.dataVersion, '2026-11-28', 'dataVersion from the file');
+      checkEqual(
+        (await sets.listSets()).map((s) => s.setNum),
+        ['SYNC-1'],
+        'listSets shows it',
+      );
+
+      const [forSync] = await sync.readForSync(T3);
+      checkEqual(
+        forSync.found,
+        [
+          ['32062', 0, 2],
+          ['32174', 72, 12],
+        ],
+        'readForSync carries the clamped counts',
+      );
+    },
+  },
+  {
+    name: 'restoreSet with an empty remote found list gives every count 0',
+    async run({ sets, sync }) {
+      checkEqual(await sync.restoreSet(syncSet(), remoteEntry({ found: [] }), T3), 'restored', 'r');
+      const parts = await sets.loadParts('SYNC-1');
+      checkEqual(
+        parts.map((p) => p.found),
+        [0, 0, 0],
+        'all zero',
+      );
+      checkEqual((await sets.getSet('SYNC-1'))?.partsFound, 0, 'partsFound');
+    },
+  },
+  {
+    name: 'restoreSet over an older local tombstone replaces it like addSet',
+    async run({ sets, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await sets.removeSet('SYNC-1', T1);
+      const result = await sync.restoreSet(
+        syncSet(),
+        remoteEntry({ updatedAt: T3, found: [['32174', 72, 4]] }),
+        T3,
+      );
+      checkEqual(result, 'restored', 'result');
+      const row = await sets.getSet('SYNC-1');
+      checkEqual(row?.deletedAt, null, 'the tombstone is gone');
+      checkEqual(row?.addedAt, T3, 'a new addedAt');
+      checkEqual(foundOf(await sets.loadParts('SYNC-1'), '32174', 72), 4, 'the count');
+    },
+  },
+  {
+    name: 'restoreSet keeps a newer local tombstone and ignores a remote tombstone',
+    async run({ sets, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await sets.removeSet('SYNC-1', T3);
+      const older = remoteEntry({ updatedAt: T2, found: [['32174', 72, 4]] });
+      checkEqual(await sync.restoreSet(syncSet(), older, T3), { kind: 'kept-local' }, 'newer');
+      checkEqual(await sets.getSet('SYNC-1'), null, 'the set stays removed');
+      checkEqual(await sets.loadParts('SYNC-1'), [], 'no part rows were written');
+
+      const gone = remoteEntry({ updatedAt: T3, deletedAt: T3 });
+      const other = file('NEW-1', 'New', [part('1', 1, 1)]);
+      checkEqual(await sync.restoreSet(other, gone, T3), { kind: 'unchanged' }, 'tombstone');
+      checkEqual(await sets.getSet('NEW-1'), null, 'a remote tombstone restores nothing');
+    },
+  },
+  {
+    name: 'restoreSet with a live local row gives the applyRemoteSet result and writes no file rows',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await progress.setFound('SYNC-1', '32174', 72, 5, T3);
+      // A file with one more part than the stored set: its rows must not appear.
+      const bigger = file('SYNC-1', 'Sync Set', [...syncSet().parts, part('7777', 1, 4)]);
+
+      const older = remoteEntry({ updatedAt: T2, found: [['32174', 72, 9]] });
+      checkEqual(await sync.restoreSet(bigger, older, T3), { kind: 'kept-local' }, 'older');
+      checkEqual(foundOf(await sets.loadParts('SYNC-1'), '32174', 72), 5, 'local count kept');
+
+      const newer = remoteEntry({
+        updatedAt: new Date(Date.parse(T3) + 1000).toISOString(),
+        found: [['32174', 72, 9]],
+      });
+      const result = await sync.restoreSet(bigger, newer, T3);
+      checkEqual((result as { kind: string }).kind, 'applied', 'newer applies');
+      const parts = await sets.loadParts('SYNC-1');
+      checkEqual(foundOf(parts, '32174', 72), 9, 'remote count applied');
+      check(!parts.some((p) => p.partNum === '7777'), 'the file rows were not written');
+    },
+  },
 ];
 
 /** Every case a complete Repositories must pass: the engine's Jest run and the /spike page run this. */

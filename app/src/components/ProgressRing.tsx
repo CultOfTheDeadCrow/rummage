@@ -17,6 +17,11 @@ export interface ProgressRingProps {
    * inside something that carries the spoken label itself (the pile chip).
    */
   decorative?: boolean;
+  /**
+   * For a set whose data has not arrived (Y8): the empty track only, no percentage text and no
+   * progressbar value, hidden from assistive tech (the card speaks for it). Never reads as 0%.
+   */
+  pending?: boolean;
   /** Centre content in place of the percentage (the pile chip puts its swatch here). */
   children?: ReactNode;
 }
@@ -35,6 +40,7 @@ export function ProgressRing({
   required,
   size = 64,
   decorative = false,
+  pending = false,
   children,
 }: ProgressRingProps) {
   const { color } = useTheme();
@@ -46,26 +52,27 @@ export function ProgressRing({
   const circumference = 2 * Math.PI * radius;
   const centre = size / 2;
 
-  const showCheck = complete && size >= 64 && children === undefined;
+  const showCheck = !pending && complete && size >= 64 && children === undefined;
 
-  const accessibility = decorative
-    ? ({
-        accessible: false,
-        accessibilityElementsHidden: true,
-        importantForAccessibility: 'no-hide-descendants',
-        'aria-hidden': true,
-      } as const)
-    : ({
-        accessible: true,
-        accessibilityRole: 'progressbar',
-        accessibilityLabel: `${percent} percent found`,
-        accessibilityValue: { min: 0, max: 100, now: percent },
-        role: 'progressbar',
-        'aria-label': `${percent} percent found`,
-        'aria-valuenow': percent,
-        'aria-valuemin': 0,
-        'aria-valuemax': 100,
-      } as const);
+  const accessibility =
+    decorative || pending
+      ? ({
+          accessible: false,
+          accessibilityElementsHidden: true,
+          importantForAccessibility: 'no-hide-descendants',
+          'aria-hidden': true,
+        } as const)
+      : ({
+          accessible: true,
+          accessibilityRole: 'progressbar',
+          accessibilityLabel: `${percent} percent found`,
+          accessibilityValue: { min: 0, max: 100, now: percent },
+          role: 'progressbar',
+          'aria-label': `${percent} percent found`,
+          'aria-valuenow': percent,
+          'aria-valuemin': 0,
+          'aria-valuemax': 100,
+        } as const);
 
   return (
     <View
@@ -83,7 +90,7 @@ export function ProgressRing({
           fill="none"
         />
         {/* A zero-length dash with a round cap still paints a dot, so 0% draws the track only. */}
-        {percent > 0 ? (
+        {!pending && percent > 0 ? (
           <Circle
             testID="ring-fill"
             cx={centre}
@@ -99,7 +106,7 @@ export function ProgressRing({
           />
         ) : null}
       </Svg>
-      {children !== undefined ? (
+      {pending ? null : children !== undefined ? (
         children
       ) : showCheck ? (
         <View testID="ring-check">

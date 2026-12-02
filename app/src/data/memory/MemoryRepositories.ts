@@ -7,8 +7,14 @@ import {
   toTombstone,
   unusedUrls,
 } from '../fromSetFile';
-import { clampTimestamps, foundTriples, planRemote } from '../remoteApply';
-import { HISTORY_KEEP, HISTORY_PAGE, type RemovedSet, type Repositories } from '../repositories';
+import { clampTimestamps, foundTriples, planRemote, restoredRows } from '../remoteApply';
+import {
+  HISTORY_KEEP,
+  HISTORY_PAGE,
+  type ApplyRemoteResult,
+  type RemovedSet,
+  type Repositories,
+} from '../repositories';
 import type { Catalog, ChangeEntry, PileSort, SetPartRecord, SetRecord, SyncState } from '../types';
 
 // In-memory implementation of all three repositories. It backs the app until the user picks a
@@ -71,6 +77,33 @@ export function createMemoryRepositories(): Repositories {
     const unusedImageUrls = unusedUrls(removed, used);
     for (const url of unusedImageUrls) gone.delete(url);
     return { setNum, unusedImageUrls };
+  }
+
+  // The decision and write of one remote entry (D-14), shared by applyRemoteSet and restoreSet.
+  function applyRemote(
+    setNum: string,
+    remote: Parameters<typeof planRemote>[2],
+  ): ApplyRemoteResult {
+    const row = sets.get(setNum);
+    const rows = row && row.deletedAt === null ? (parts.get(setNum) ?? []) : [];
+    const plan = planRemote(row, rows, remote);
+    if (plan.kind === 'remove') {
+      const removed = tombstoneSet(row as SetRecord, plan.tombstone);
+      return { kind: 'removed', unusedImageUrls: removed.unusedImageUrls };
+    }
+    if (plan.kind !== 'apply') return { kind: plan.kind };
+    const before = row?.partsFound ?? 0;
+    for (const c of plan.changed) {
+      const part = rows.find((p) => p.partNum === c.partNum && p.colorId === c.colorId);
+      if (part) part.found = c.found;
+    }
+    sets.set(setNum, copySet(plan.next));
+    return {
+      kind: 'applied',
+      changed: plan.changed,
+      partsFoundBefore: before,
+      partsFoundAfter: plan.next.partsFound,
+    };
   }
 
   return {
@@ -289,26 +322,20 @@ export function createMemoryRepositories(): Repositories {
 
       // Synchronous from the read to the write: nothing can change the row in between (D-14).
       async applyRemoteSet(setNum, remote) {
-        const row = sets.get(setNum);
-        const rows = row && row.deletedAt === null ? (parts.get(setNum) ?? []) : [];
-        const plan = planRemote(row, rows, remote);
-        if (plan.kind === 'remove') {
-          const removed = tombstoneSet(row as SetRecord, plan.tombstone);
-          return { kind: 'removed', unusedImageUrls: removed.unusedImageUrls };
-        }
-        if (plan.kind !== 'apply') return { kind: plan.kind };
-        const before = row?.partsFound ?? 0;
-        for (const c of plan.changed) {
-          const part = rows.find((p) => p.partNum === c.partNum && p.colorId === c.colorId);
-          if (part) part.found = c.found;
-        }
-        sets.set(setNum, copySet(plan.next));
-        return {
-          kind: 'applied',
-          changed: plan.changed,
-          partsFoundBefore: before,
-          partsFoundAfter: plan.next.partsFound,
-        };
+        return applyRemote(setNum, remote);
+      },
+
+      // Synchronous from the read to the write, so the set row and its counts land together (SYNC-07).
+      async restoreSet(file, remote, nowIso) {
+        const row = sets.get(file.setNum);
+        if (row?.deletedAt === null) return applyRemote(file.setNum, remote);
+        // No live row: only a remote that is not beaten by a local tombstone restores the set.
+        const plan = planRemote(row, [], remote);
+        if (plan.kind === 'kept-local' || plan.kind === 'unchanged') return { kind: plan.kind };
+        const { set, parts: rows } = restoredRows(file, remote, nowIso);
+        sets.set(file.setNum, set);
+        parts.set(file.setNum, rows.sort(byPartThenColor));
+        return 'restored';
       },
     },
   };
