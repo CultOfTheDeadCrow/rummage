@@ -4,9 +4,11 @@
 Usage: python3 -I deploy/check-infra.py [--infra DIR] [--spike-removed]
 
 Checks that compose/rummage.yml parses with the full server stack, that every Rummage
-service carries the labels, tag variable and volumes Rummage depends on, that the
-VPS deploy script (scripts/deploy.sh) resolves each service's tag variable, and that
-the Makefile, .env.example and deploy.yml agree. Standard library only.
+service (web, data and sync) carries the labels, tag variable and volumes Rummage depends
+on, that the VPS deploy script (scripts/deploy.sh) resolves each service's tag variable,
+that the Makefile, .env.example and deploy.yml agree, and that the production sync volume
+is mounted read-only into the restic runner and only its backups directory is backed up
+(SYNC-10, SYNC-11). Standard library only.
 Prints `infra ok` and exits 0, or prints the first failed assertion and exits 1.
 """
 
@@ -17,7 +19,7 @@ import subprocess
 import sys
 
 ENVS = ("staging", "production")
-IMGS = ("web", "data")
+IMGS = ("web", "data", "sync")
 REGISTRY = "ghcr.io/cultofthedeadcrow"
 
 
@@ -75,13 +77,19 @@ def check_service(cfg, env, img):
     check(sorted((svc.get("networks") or {}).keys()) == ["edge", "rummage"], f"{name}: networks must be exactly rummage and edge")
     lab = labels_of(svc)
     domain = "rummage-staging.infinite-sidequests.dev" if env == "staging" else "rummage.infinite-sidequests.dev"
-    rule = f"Host(`{domain}`)" if img == "web" else f"Host(`{domain}`) && PathPrefix(`/data/`)"
+    if img == "web":
+        rule = f"Host(`{domain}`)"
+    elif img == "data":
+        rule = f"Host(`{domain}`) && PathPrefix(`/data/`)"
+    else:
+        rule = f"Host(`{domain}`) && PathPrefix(`/api/`)"
     prio = "1" if img == "web" else "100"
+    port = "8080" if img == "sync" else "80"
     r = f"traefik.http.routers.{name}"
     mw = f"traefik.http.middlewares.{name}-headers.headers"
     expect = {
         "traefik.enable": "true",
-        f"traefik.http.services.{name}.loadbalancer.server.port": "80",
+        f"traefik.http.services.{name}.loadbalancer.server.port": port,
         f"{r}.rule": rule,
         f"{r}.priority": prio,
         f"{r}.entrypoints": "websecure",
@@ -89,11 +97,13 @@ def check_service(cfg, env, img):
         f"{r}.tls.certresolver": "letsencrypt",
         f"{r}.service": name,
         f"{r}.middlewares": f"{name}-headers",
-        f"{mw}.customresponseheaders.Cross-Origin-Opener-Policy": "same-origin",
-        f"{mw}.customresponseheaders.Cross-Origin-Embedder-Policy": "require-corp",
         f"{mw}.customresponseheaders.X-Robots-Tag": "noindex",
         f"{mw}.contenttypenosniff": "true",
     }
+    if img != "sync":
+        # The JSON API needs no cross-origin isolation headers; the app and its data do.
+        expect[f"{mw}.customresponseheaders.Cross-Origin-Opener-Policy"] = "same-origin"
+        expect[f"{mw}.customresponseheaders.Cross-Origin-Embedder-Policy"] = "require-corp"
     for key, val in expect.items():
         check(lab.get(key) == val, f"{name}: label {key} is {lab.get(key)!r}, expected {val!r}")
     check(not any("basicauth" in k.lower() for k in lab), f"{name}: basic auth must not be used (D-03)")
@@ -103,8 +113,41 @@ def check_service(cfg, env, img):
             len(vols) == 1 and vols[0].get("source") == f"rummage_img_cache_{env}" and vols[0].get("target") == "/var/cache/nginx/img",
             f"{name}: the only volume must be rummage_img_cache_{env} at /var/cache/nginx/img",
         )
+    elif img == "sync":
+        # The database lives on one named volume per environment; nothing else is mounted.
+        check(
+            len(vols) == 1
+            and vols[0].get("type") == "volume"
+            and vols[0].get("source") == f"rummage_sync_{env}"
+            and vols[0].get("target") == "/data"
+            and not vols[0].get("read_only"),
+            f"{name}: the only volume must be the named volume rummage_sync_{env} at /data, writable",
+        )
+        # SYNC-10: reachable only through the proxy, never on a host port.
+        check(not svc.get("ports"), f"{name}: must publish no ports (reachable only through Traefik)")
     else:
         check(not vols, f"{name}: data service must have no volumes")
+
+
+def uncommented(text):
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+def check_sync_backup(backup_text, restic_text):
+    """SYNC-11: restic reads the production sync volume read-only and backs up /backups only."""
+    body = uncommented(backup_text)
+    mount = re.search(r"^\s+- (rummage_sync_production):/backup-source/rummage-sync(:\S+)?\s*$", body, re.M)
+    check(mount, "compose/backup.yml does not mount rummage_sync_production at /backup-source/rummage-sync")
+    check(mount.group(2) == ":ro", "compose/backup.yml must mount rummage_sync_production read-only (:ro)")
+    top = re.search(r"^volumes:\s*$(.*?)(?=^\S)", body + "\nend", re.M | re.S)
+    check(top and re.search(r"^  rummage_sync_production:\s*$", top.group(1), re.M),
+          "compose/backup.yml does not declare the volume rummage_sync_production")
+    check(not re.search(r"^\s+external:", top.group(1), re.M), "compose/backup.yml: rummage_sync_production must not be external")
+    paths = re.findall(r"/backup-source/rummage-sync[^\s\\'\"]*", uncommented(restic_text))
+    check("/backup-source/rummage-sync/backups" in paths,
+          "scripts/restic-backup.sh does not back up /backup-source/rummage-sync/backups")
+    bad = [p for p in paths if p.rstrip("/") == "/backup-source/rummage-sync"]
+    check(not bad, "scripts/restic-backup.sh backs up the live sync directory; only /backup-source/rummage-sync/backups may be backed up")
 
 
 def check_tag_vars(infra, deploy_text):
@@ -184,12 +227,14 @@ def main(argv):
             )
         for env in ENVS:
             check(f"rummage_img_cache_{env}" in (cfg.get("volumes") or {}), f"top-level volume rummage_img_cache_{env} missing")
+            check(f"rummage_sync_{env}" in (cfg.get("volumes") or {}), f"top-level volume rummage_sync_{env} missing")
 
         check_tag_vars(infra, deploy_text)
         env_text = read(infra, ".env.example")
         check_env_example(env_text)
         deploy_yml = read(infra, ".github/workflows/deploy.yml")
         check_deploy_options(deploy_yml)
+        check_sync_backup(read(infra, "compose/backup.yml"), read(infra, "scripts/restic-backup.sh"))
 
         if spike_removed:
             check(not os.path.exists(os.path.join(infra, "compose/rummage-spike.yml")), "compose/rummage-spike.yml still exists")
