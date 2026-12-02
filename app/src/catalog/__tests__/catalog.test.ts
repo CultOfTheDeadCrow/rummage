@@ -5,8 +5,9 @@ import { createMemoryRepositories } from '../../data/memory/MemoryRepositories';
 import type { Catalog, IndexEntry, SetFile } from '../../data/types';
 import { INDEX_TIMEOUT_MS, loadIndex, resetIndexCache } from '../fetchIndex';
 import { CatalogError, fetchJson } from '../fetchJson';
+import { fetchMeta, META_URL } from '../fetchMeta';
 import { fetchSetFile } from '../fetchSetFile';
-import { checkCategories, checkFamilies, checkIndex, checkSetFile } from '../guards';
+import { checkCategories, checkFamilies, checkIndex, checkMeta, checkSetFile } from '../guards';
 import {
   CATALOG_TIMEOUT_MS,
   CATEGORIES_URL,
@@ -649,5 +650,64 @@ describe('the catalog download deadline', () => {
     expect(signals.every((s) => s.aborted)).toBe(true);
     expect(await repo.get()).toEqual(cached);
     expect(jest.getTimerCount()).toBe(0);
+  });
+});
+
+describe('meta.json', () => {
+  const realFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
+
+  function respond(body: string, init: { ok?: boolean; status?: number } = {}) {
+    return jest.fn().mockResolvedValue({
+      ok: init.ok ?? true,
+      status: init.status ?? 200,
+      text: async () => body,
+    });
+  }
+
+  it('checkMeta accepts the fixture meta.json', () => {
+    expect(checkMeta(readExpected('meta.json'))).toBeNull();
+  });
+
+  it('checkMeta rejects a missing or malformed dataVersion', () => {
+    expect(checkMeta({})).not.toBeNull();
+    expect(checkMeta(null)).not.toBeNull();
+    expect(checkMeta([])).not.toBeNull();
+    expect(checkMeta({ dataVersion: 20261128 })).not.toBeNull();
+    expect(checkMeta({ dataVersion: '' })).not.toBeNull();
+    expect(checkMeta({ dataVersion: '2026-11-28 ' })).not.toBeNull();
+    expect(checkMeta({ dataVersion: '2026-1-28' })).not.toBeNull();
+    expect(checkMeta({ dataVersion: '<b>2026-11-28</b>' })).not.toBeNull();
+  });
+
+  it('fetchMeta returns only the dataVersion of the fixture', async () => {
+    const body = fs.readFileSync(path.join(EXPECTED_DIR, 'meta.json'), 'utf8');
+    const mock = respond(body);
+    global.fetch = mock;
+    expect(await fetchMeta()).toEqual({ dataVersion: '2026-11-28' });
+    expect(mock.mock.calls[0][0]).toBe(META_URL);
+  });
+
+  it('fetchMeta resolves null for a 404', async () => {
+    global.fetch = respond('not found', { ok: false, status: 404 });
+    expect(await fetchMeta()).toBeNull();
+  });
+
+  it('fetchMeta resolves null for a non-JSON body', async () => {
+    global.fetch = respond('<html>captive portal</html>');
+    expect(await fetchMeta()).toBeNull();
+  });
+
+  it('fetchMeta resolves null for a body that fails the guard', async () => {
+    global.fetch = respond('{"dataVersion":"<script>"}');
+    expect(await fetchMeta()).toBeNull();
+  });
+
+  it('fetchMeta resolves null for a rejected fetch', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    expect(await fetchMeta()).toBeNull();
   });
 });
