@@ -9,6 +9,7 @@ import { swatchColor, swatchEdgeColor } from '../theme/swatch';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
+import { PrimaryButton } from './PrimaryButton';
 import { ProgressRing } from './ProgressRing';
 import { missingText, SetOfflineRetry, SetOfflineStatus } from './SetOfflineStatus';
 
@@ -147,22 +148,38 @@ export interface RestoringSetCardProps {
   setNum: string;
   /** The set's name when it is known before the data arrives; the set number is the title otherwise. */
   name?: string | null;
-  /** TRACER: only 'restoring' has its own line so far. */
   state: 'restoring' | 'waiting' | 'failed';
   onRetry: () => void;
 }
 
+const RESTORING_LINE = {
+  restoring: { text: 'Restoring your counts…', color: 'textSoft', label: 'restoring from sync' },
+  waiting: {
+    text: 'Waiting for a connection to restore this set',
+    color: 'textMuted',
+    label: 'waiting for a connection to restore from sync',
+  },
+  failed: {
+    text: "Couldn't restore this set",
+    color: 'textMuted',
+    label: "couldn't restore from sync",
+  },
+} as const;
+
 // A set that is on the server but not yet on this device (UI-SPEC Y8, D-12): the card layout with the
-// set number as the title, an empty ring (never 0%) and a state line. It cannot be opened, because
-// the set is not here yet.
-export function RestoringSetCard({ setNum, name = null }: RestoringSetCardProps) {
+// set number as the title, an empty ring (never 0% or Not started) and a state line. It cannot be
+// opened, because the set is not here yet. Offline waiting is a neutral line, not an error; a failed
+// restore adds a Retry button as a sibling of the card's button, never inside it (like the images'
+// Retry).
+export function RestoringSetCard({ setNum, name = null, state, onRetry }: RestoringSetCardProps) {
   const title = name ?? setNum;
+  const line = RESTORING_LINE[state];
   const { color, radius, space, size } = useTheme();
   return (
     <View style={{ borderRadius: radius.card, overflow: 'hidden', backgroundColor: color.surface }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${title}, restoring from sync`}
+        accessibilityLabel={`${title}, ${line.label}`}
         accessibilityState={{ disabled: true }}
         disabled
         style={{
@@ -179,12 +196,28 @@ export function RestoringSetCard({ setNum, name = null }: RestoringSetCardProps)
           <AppText variant="cardTitle" numberOfLines={2}>
             {title}
           </AppText>
-          <AppText variant="meta" color="textSoft" style={{ marginTop: space.xs }}>
-            Restoring your counts…
+          <AppText variant="meta" color={line.color} style={{ marginTop: space.xs }}>
+            {line.text}
           </AppText>
         </View>
         <ProgressRing found={0} required={0} size={64} pending />
       </Pressable>
+      {state === 'failed' ? (
+        <View
+          style={{
+            alignSelf: 'flex-start',
+            marginHorizontal: space.xxl,
+            marginBottom: space.xxl,
+          }}
+        >
+          <PrimaryButton
+            variant="secondary"
+            label="Retry"
+            accessibilityLabel={`Retry restoring ${setNum}`}
+            onPress={onRetry}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
