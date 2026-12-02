@@ -6,10 +6,6 @@ import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
 
-// Screens whose header holds a Back or Cancel control sit 54 px from the top (DESIGN.md "Layout
-// rules"); used as `Math.max(HEADER_TOP, insets.top + space.l)`.
-export const HEADER_TOP = 54;
-
 export interface BackButtonProps {
   /**
    * The icon-only Back of the sorting header (UI-SPEC Deviation 3): a chevron in a 44 x 44 target,

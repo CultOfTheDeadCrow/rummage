@@ -148,6 +148,7 @@ Build these as reusable components. Names are suggestions.
   - screen padding 20 sideways, 60 at the top for the main tabs
   - the sorting screen's header starts at 54 because it has a back button
   - respect the safe-area insets
+    - when the app is installed on the Home Screen of an iPhone or iPad, iOS draws a darkened band about 35 px below the status bar, so there the first row starts 44 below the top inset; a browser tab and native builds keep 12 below it. The numbers live in `topClearance` in app/src/theme/tokens.ts
 - **Grids:**
   - part tiles: target width 160–180 px, so 2 columns on a phone and 4–6 on an iPad
   - gap 10 between tiles, 8–12 between sections

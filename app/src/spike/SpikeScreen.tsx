@@ -1,14 +1,14 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '../components/AppText';
-import { BackButton, HEADER_TOP } from '../components/BackButton';
+import { BackButton } from '../components/BackButton';
 import { allCases, runCases, type CaseResult } from '../data/contract/cases';
 import type { SpikeEngine } from '../data/engines/types';
 import type { SetFile } from '../data/types';
 import { fontFamily } from '../theme/fonts';
+import { useScreenTopPadding } from '../theme/screenTop';
 import { useTheme } from '../theme/ThemeProvider';
 import { runBench, type SetResult, type VariantResult } from './bench';
 import { copyText, getDeviceContext, requestPersist } from './browser';
@@ -173,7 +173,7 @@ function ResultBlock({
 
 export default function SpikeScreen() {
   const { color, space, radius, type } = useTheme();
-  const insets = useSafeAreaInsets();
+  const topPadding = useScreenTopPadding('header');
   const params = useLocalSearchParams<{ sets?: string; taps?: string; warm?: string }>();
   const setNums = parseSets(firstParam(params.sets));
   const setKey = setNums.join(',');
@@ -429,7 +429,7 @@ export default function SpikeScreen() {
       style={{ flex: 1, backgroundColor: color.bg }}
       contentContainerStyle={{
         paddingHorizontal: space.screenX,
-        paddingTop: Math.max(HEADER_TOP, insets.top + space.l),
+        paddingTop: topPadding,
         paddingBottom: space.screenTop,
         alignItems: 'center',
       }}

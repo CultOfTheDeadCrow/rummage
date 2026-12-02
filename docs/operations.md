@@ -102,7 +102,9 @@ a manual choice after the check. Do the steps in order and write down what you s
 3. On both devices: Share, Add to Home Screen, with "Open as Web App" on (the iOS 26 setting).
    Open the Home Screen icon: it shows the amber ring icon, the status-bar text is readable over
    the dark background, nothing sits under the notch or the home indicator, the tab bar clears
-   the home indicator, and no install tip shows.
+   the home indicator, and no install tip shows. On every screen the titles, Back, Cancel and
+   the search field sit below the darkened band under the status bar and are sharp, while the
+   dark background still runs behind the clock.
 4. In the installed app, online: add the largest set the family owns and watch its card go from
    "Saving for offline · n / N" to nothing, with no "not saved for offline" line left behind by
    rate limiting. Meanwhile open another set and tap counts: taps stay instant. With Larger Text
