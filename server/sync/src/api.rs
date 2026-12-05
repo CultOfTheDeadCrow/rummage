@@ -24,7 +24,7 @@ use crate::accesslog::{KeyTag, access_log};
 use crate::config::Config;
 use crate::doc::{Document, ValidationError, format_iso, validate};
 use crate::error::{ApiError, StoreError};
-use crate::keyauth::key_hash;
+use crate::keyauth::{invite_ok, key_hash};
 use crate::limits::{ClientIp, Limiters, Refused, client_ip};
 use crate::merge::{MergeError, merge_documents};
 use crate::store::Store;
@@ -201,7 +201,9 @@ async fn put_progress(
         return error_response(&ApiError::BadKey);
     };
     let tag = KeyTag::from_hash(&hash);
-    let mut res = put_authenticated(app, ip, hash, body).await;
+    // Only the verdict leaves this function; the header bytes are never kept.
+    let invited = invite_ok(&headers, app.cfg.invite_code.as_ref());
+    let mut res = put_authenticated(app, ip, hash, invited, body).await;
     res.extensions_mut().insert(tag);
     res
 }
@@ -211,6 +213,7 @@ async fn put_authenticated(
     app: AppState,
     ip: IpAddr,
     hash: String,
+    invited: bool,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
     // The body limit trips while the extractor reads: a JSON 413 `payload_too_large`,
@@ -234,7 +237,8 @@ async fn put_authenticated(
     }
     let now = (app.clock)();
     let result =
-        tokio::task::spawn_blocking(move || put_blocking(&app, &hash, &incoming, now, ip)).await;
+        tokio::task::spawn_blocking(move || put_blocking(&app, &hash, &incoming, now, ip, invited))
+            .await;
     match result {
         Ok(Ok(merged)) => document_response(&merged),
         Ok(Err(err)) => error_response(&err),
@@ -246,15 +250,18 @@ async fn put_authenticated(
 /// mutex, so two devices' concurrent PUTs cannot overwrite each other's merge. A merge
 /// error drops the transaction, which rolls back: nothing is stored.
 ///
-/// The new-key budget is spent here, only when no row exists yet and only once the
-/// merge has succeeded, right before the insert. A refusal drops the transaction too,
-/// so a rate-limited PUT creates no row.
+/// A key with no row yet goes through four steps, only once the merge has succeeded and
+/// right before the insert: (1) the new-key rate limit, (2) the invite code (a missing or
+/// wrong one spends the failed-lookup budget, then answers 403 `invite_required`),
+/// (3) the global key and byte caps (507 `capacity_reached`), (4) the insert. Any refusal
+/// drops the transaction, so nothing is stored. An existing key skips all four.
 fn put_blocking(
     app: &AppState,
     hash: &str,
     incoming: &Document,
     now: OffsetDateTime,
     ip: IpAddr,
+    invited: bool,
 ) -> Result<Document, ApiError> {
     let mut conn = lock(&app.db);
     let tx = conn
@@ -271,6 +278,16 @@ fn put_blocking(
         })?;
     if is_new_key {
         app.limiters.check_new_key(ip).map_err(rate_limited)?;
+        if !invited {
+            return Err(match app.limiters.check_failed_get(ip) {
+                Ok(()) => ApiError::InviteRequired,
+                Err(refused) => rate_limited(refused),
+            });
+        }
+        let usage = Store::usage(&tx).map_err(|e| internal(&e))?;
+        if usage.keys >= app.cfg.max_keys || usage.bytes >= app.cfg.max_total_bytes {
+            return Err(ApiError::CapacityReached);
+        }
     }
     Store::put(&tx, hash, &merged, &format_iso(now)).map_err(|e| internal(&e))?;
     tx.commit().map_err(|e| internal(&StoreError::from(e)))?;

@@ -9,7 +9,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt;
 use rummage_sync::api::{AppState, router};
-use rummage_sync::config::Config;
+use rummage_sync::config::{Config, TEST_INVITE_CODE};
 use rummage_sync::doc::parse_iso;
 use rummage_sync::store::Store;
 use serde_json::{Value, json};
@@ -32,8 +32,13 @@ struct Harness {
 }
 
 fn harness() -> Harness {
+    harness_with(|_| {})
+}
+
+fn harness_with(edit: impl FnOnce(&mut Config)) -> Harness {
     let dir = TempDir::new().unwrap();
-    let cfg = Config::for_tests(dir.path());
+    let mut cfg = Config::for_tests(dir.path());
+    edit(&mut cfg);
     let db_path = cfg.db_path.clone();
     let conn = Store::open(&db_path).unwrap();
     let now = parse_iso(NOW).unwrap();
@@ -57,12 +62,28 @@ impl Reply {
     }
 }
 
-/// Send one request. `auth` is the full Authorization header value. Whatever the
-/// answer, neither the body nor any header may echo the Authorization value.
+/// Send one request with the test invite code. `auth` is the full Authorization header
+/// value. Whatever the answer, neither the body nor any header may echo it.
 async fn send(app: &Router, method: &str, uri: &str, auth: Option<&str>, body: &str) -> Reply {
+    send_invite(app, method, uri, auth, Some(TEST_INVITE_CODE), body).await
+}
+
+/// Like `send`, with the `x-invite-code` header set to `invite` (or absent). Neither the
+/// body nor any header may echo the invite value either.
+async fn send_invite(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    auth: Option<&str>,
+    invite: Option<&str>,
+    body: &str,
+) -> Reply {
     let mut req = Request::builder().method(method).uri(uri);
     if let Some(value) = auth {
         req = req.header("authorization", value);
+    }
+    if let Some(value) = invite {
+        req = req.header("x-invite-code", value);
     }
     let res = app
         .clone()
@@ -80,6 +101,15 @@ async fn send(app: &Router, method: &str, uri: &str, auth: Option<&str>, body: &
             assert!(
                 !v.to_str().unwrap_or("").contains(key),
                 "a response header echoes the key"
+            );
+        }
+    }
+    if let Some(value) = invite.filter(|v| !v.is_empty()) {
+        assert!(!body.contains(value), "the response body echoes the invite");
+        for (_, v) in &headers {
+            assert!(
+                !v.to_str().unwrap_or("").contains(value),
+                "a response header echoes the invite"
             );
         }
     }
@@ -994,4 +1024,136 @@ async fn the_sqlite_files_never_contain_the_raw_key() {
             }
         }
     }
+}
+
+// ---- Invite code and global caps ----------------------------------------------------
+
+async fn put_invite(h: &Harness, key: &str, invite: Option<&str>) -> Reply {
+    send_invite(
+        &h.app,
+        "PUT",
+        "/api/v1/progress",
+        Some(&bearer(key)),
+        invite,
+        &document(&[]).to_string(),
+    )
+    .await
+}
+
+fn assert_invite_required(reply: &Reply) {
+    assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
+    assert_eq!(reply.json(), json!({ "error": "invite_required" }));
+    assert_api_headers(reply);
+}
+
+fn assert_capacity_reached(reply: &Reply) {
+    assert_eq!(
+        reply.status,
+        StatusCode::INSUFFICIENT_STORAGE,
+        "{}",
+        reply.body
+    );
+    assert_eq!(reply.json(), json!({ "error": "capacity_reached" }));
+    assert_api_headers(reply);
+}
+
+#[tokio::test]
+async fn a_new_key_with_the_right_invite_is_created() {
+    let h = harness();
+    let doc = document(&[("10283-1", entry(T1, &[("3023", 71, 8)]))]);
+    let reply = put(&h, KEY_A, &doc).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.json(), doc);
+    assert_eq!(row_count(&h), 1);
+}
+
+#[tokio::test]
+async fn a_new_key_without_an_invite_is_403_invite_required_and_stores_nothing() {
+    let h = harness();
+    let reply = put_invite(&h, KEY_A, None).await;
+    assert_invite_required(&reply);
+    assert_eq!(row_count(&h), 0);
+    assert_eq!(get(&h, KEY_A).await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_new_key_with_a_wrong_invite_is_403_invite_required_and_stores_nothing() {
+    let h = harness();
+    let upper = TEST_INVITE_CODE.to_uppercase();
+    let long = "a".repeat(129);
+    for invite in ["some-other-code", upper.as_str(), "", long.as_str()] {
+        let reply = put_invite(&h, KEY_A, Some(invite)).await;
+        assert_invite_required(&reply);
+        assert_eq!(row_count(&h), 0, "invite {invite:?} stored something");
+    }
+}
+
+#[tokio::test]
+async fn with_no_invite_configured_every_new_key_is_refused_but_existing_keys_sync() {
+    let h = harness_with(|cfg| cfg.invite_code = None);
+    let reply = put_invite(&h, KEY_A, Some(TEST_INVITE_CODE)).await;
+    assert_invite_required(&reply);
+    assert_eq!(row_count(&h), 0);
+
+    // A row that exists already still syncs, with or without a header.
+    let conn = Store::open(&h.db_path).unwrap();
+    let seeded = serde_json::from_value(document(&[])).unwrap();
+    Store::put(&conn, &sha_hex(KEY_B), &seeded, NOW).unwrap();
+    assert_eq!(
+        put_invite(&h, KEY_B, None).await.status,
+        StatusCode::OK,
+        "an existing key needs no invite"
+    );
+    assert_eq!(get(&h, KEY_B).await.status, StatusCode::OK);
+}
+
+fn sha_hex(key: &str) -> String {
+    Sha256::digest(key.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+#[tokio::test]
+async fn an_existing_key_never_needs_the_invite() {
+    let h = harness();
+    assert_eq!(
+        put_invite(&h, KEY_A, Some(TEST_INVITE_CODE)).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(put_invite(&h, KEY_A, None).await.status, StatusCode::OK);
+    assert_eq!(
+        put_invite(&h, KEY_A, Some("wrong")).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(get(&h, KEY_A).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_key_cap_refuses_a_new_key_but_not_an_existing_one() {
+    let h = harness_with(|cfg| cfg.max_keys = 1);
+    assert_eq!(put(&h, KEY_A, &document(&[])).await.status, StatusCode::OK);
+    let reply = put(&h, KEY_B, &document(&[])).await;
+    assert_capacity_reached(&reply);
+    assert_eq!(row_count(&h), 1);
+    assert_eq!(put(&h, KEY_A, &document(&[])).await.status, StatusCode::OK);
+    assert_eq!(get(&h, KEY_B).await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_byte_cap_refuses_a_new_key_but_not_an_existing_one() {
+    let h = harness_with(|cfg| cfg.max_total_bytes = 1);
+    assert_eq!(put(&h, KEY_A, &document(&[])).await.status, StatusCode::OK);
+    let reply = put(&h, KEY_B, &document(&[])).await;
+    assert_capacity_reached(&reply);
+    assert_eq!(row_count(&h), 1);
+    assert_eq!(put(&h, KEY_A, &document(&[])).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_invite_is_checked_before_the_caps() {
+    let h = harness_with(|cfg| cfg.max_keys = 0);
+    assert_invite_required(&put_invite(&h, KEY_A, Some("wrong")).await);
+    assert_capacity_reached(&put_invite(&h, KEY_A, Some(TEST_INVITE_CODE)).await);
+    assert_eq!(row_count(&h), 0);
 }

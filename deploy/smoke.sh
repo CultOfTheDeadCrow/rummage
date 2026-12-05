@@ -70,13 +70,15 @@ cp -R "$DATA_DIR" "$CTX/v1"
 "$ENGINE" run -d --name rummage-data-smoke -p "127.0.0.1:$DATA_PORT:80" rummage-data:smoke >/dev/null
 "$ENGINE" volume create rummage-sync-smoke-data >/dev/null
 "$ENGINE" run -d --name rummage-sync-smoke -v rummage-sync-smoke-data:/data \
+  -e SYNC_INVITE_CODE=smoke-invite-code \
   -p "127.0.0.1:$SYNC_PORT:8080" rummage-sync:smoke >/dev/null
 
 WAIT_INTERVAL=2 sh deploy/check.sh \
   --web "http://127.0.0.1:$WEB_PORT" --data "http://127.0.0.1:$DATA_PORT" \
   --build-id smoke --data-tag smoke-data --wait 30 \
   --web-container rummage-web-smoke --data-container rummage-data-smoke \
-  --sync "http://127.0.0.1:$SYNC_PORT" --sync-container rummage-sync-smoke --sync-build-id smoke
+  --sync "http://127.0.0.1:$SYNC_PORT" --sync-container rummage-sync-smoke --sync-build-id smoke \
+  --sync-invite-code smoke-invite-code
 
 # The operator backup command runs inside the distroless container and writes a dated
 # snapshot into /data/backups on the volume (SYNC-11).

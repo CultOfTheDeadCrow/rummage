@@ -15,6 +15,8 @@ export interface SyncStatus {
   lastSyncedAt: string | null;
   /** A stored short code ('key-rejected', 'clock-ahead', ...), or null. */
   lastError: string | null;
+  /** The invite code the user entered for the sync server, or null. */
+  inviteCode: string | null;
   /** The latest attempt failed at the network level (never shown as an error). */
   offlineNow: boolean;
   /** Counts up after every sync that applied or removed a set, so lists know to reload. */
@@ -35,6 +37,7 @@ const INITIAL: SyncStatus = {
   running: false,
   lastSyncedAt: null,
   lastError: null,
+  inviteCode: null,
   offlineNow: false,
   revision: 0,
 };

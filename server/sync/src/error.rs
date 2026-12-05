@@ -25,6 +25,12 @@ pub enum ApiError {
     /// A per-IP limiter is empty. Carries whole seconds for the `Retry-After` header.
     #[error("rate limited")]
     RateLimited { retry_after_secs: u64 },
+    /// A PUT would create a new key but carries no valid invite code (or none is configured).
+    #[error("invite code required")]
+    InviteRequired,
+    /// A new key was refused because the global key count or stored-bytes cap is reached.
+    #[error("capacity reached")]
+    CapacityReached,
     #[error("internal error")]
     Internal,
 }
@@ -39,6 +45,8 @@ impl ApiError {
             | ApiError::ClockAhead { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             ApiError::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ApiError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
+            ApiError::InviteRequired => StatusCode::FORBIDDEN,
+            ApiError::CapacityReached => StatusCode::INSUFFICIENT_STORAGE,
             ApiError::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -52,6 +60,8 @@ impl ApiError {
             ApiError::PayloadTooLarge => "payload_too_large",
             ApiError::ClockAhead { .. } => "clock_ahead",
             ApiError::RateLimited { .. } => "rate_limited",
+            ApiError::InviteRequired => "invite_required",
+            ApiError::CapacityReached => "capacity_reached",
             ApiError::Internal => "internal",
         }
     }

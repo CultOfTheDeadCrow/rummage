@@ -1,5 +1,5 @@
 import type { SyncDocument } from '../../data/types';
-import { KEEPALIVE_MAX_BYTES, getProgress, putProgress } from '../api';
+import { KEEPALIVE_MAX_BYTES, cleanInviteCode, getProgress, putProgress } from '../api';
 
 const KEY = '7K3MQX9P4D2RW8NBT5VH6JCEZA';
 const DOC: SyncDocument = { schemaVersion: 1, sets: {} };
@@ -65,6 +65,22 @@ describe('answers', () => {
       code: 'rate-limited',
     });
     expect(await put(reply(500, 'oops'))).toEqual({ kind: 'error', code: 'server' });
+  });
+
+  it('maps 403 invite_required and 507 to their own codes, and any other 403 to server', async () => {
+    expect(await put(reply(403, { error: 'invite_required' }))).toEqual({
+      kind: 'error',
+      code: 'invite-required',
+    });
+    expect(await put(reply(403, { error: 'something_else' }))).toEqual({
+      kind: 'error',
+      code: 'server',
+    });
+    expect(await put(reply(403, 'forbidden'))).toEqual({ kind: 'error', code: 'server' });
+    expect(await put(reply(507, { error: 'capacity_reached' }))).toEqual({
+      kind: 'error',
+      code: 'capacity-reached',
+    });
   });
 
   it('a 200 with an invalid or unparsable body is a server error', async () => {
@@ -143,5 +159,54 @@ describe('keepalive', () => {
     const fetchImpl = reply(200, DOC);
     await putProgress(KEY, big, { fetchImpl, keepalive: true });
     expect(flag(fetchImpl)).toBe(false);
+  });
+});
+
+describe('invite code', () => {
+  it('a PUT with an invite code sends X-Invite-Code, never in the URL or the body', async () => {
+    const fetchImpl = reply(200, DOC);
+    await putProgress(KEY, DOC, { fetchImpl, inviteCode: 'family-code' });
+    const [url, init] = (fetchImpl as jest.Mock).mock.calls[0] as [string, RequestInit];
+    expect(init.headers).toEqual({
+      Authorization: `Bearer ${KEY}`,
+      'Content-Type': 'application/json',
+      'X-Invite-Code': 'family-code',
+    });
+    expect(url).toBe('/api/v1/progress');
+    expect(String(init.body)).not.toContain('family-code');
+  });
+
+  it('a PUT with a null or missing invite code sends no such header', async () => {
+    for (const inviteCode of [null, undefined, '']) {
+      const fetchImpl = reply(200, DOC);
+      await putProgress(KEY, DOC, { fetchImpl, inviteCode });
+      const init = (fetchImpl as jest.Mock).mock.calls[0][1] as RequestInit;
+      expect(Object.keys(init.headers as object)).not.toContain('X-Invite-Code');
+    }
+  });
+
+  it('a GET never sends it', async () => {
+    const fetchImpl = reply(200, DOC);
+    await getProgress(KEY, { fetchImpl, inviteCode: 'family-code' });
+    const init = (fetchImpl as jest.Mock).mock.calls[0][1] as RequestInit;
+    expect(init.headers).toEqual({ Authorization: `Bearer ${KEY}` });
+  });
+});
+
+describe('cleanInviteCode', () => {
+  it('trims what the user typed', () => {
+    expect(cleanInviteCode('  family-code ')).toBe('family-code');
+  });
+
+  it('refuses an empty or blank code, spaces inside and non-ASCII characters', () => {
+    expect(cleanInviteCode('')).toBeNull();
+    expect(cleanInviteCode('   ')).toBeNull();
+    expect(cleanInviteCode('two words')).toBeNull();
+    expect(cleanInviteCode('é-code')).toBeNull();
+  });
+
+  it('keeps 128 characters and refuses 129', () => {
+    expect(cleanInviteCode('!'.repeat(128))).toBe('!'.repeat(128));
+    expect(cleanInviteCode('!'.repeat(129))).toBeNull();
   });
 });

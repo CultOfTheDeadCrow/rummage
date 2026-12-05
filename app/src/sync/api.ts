@@ -3,7 +3,8 @@ import { checkDocument } from './document';
 
 // The client of the sync service (SYNC-05, SYNC-08). The key goes only in the Authorization header
 // of a same-origin request (T-06-13): never in a URL, a body, a console message or an error text,
-// and nothing here throws, so no error carries it either.
+// and nothing here throws, so no error carries it either. The family invite code is handled the
+// same way: only the X-Invite-Code header of a PUT, never a URL, a body or a message.
 
 export const PROGRESS_URL = '/api/v1/progress';
 
@@ -13,7 +14,17 @@ export const REQUEST_TIMEOUT_MS = 15_000;
 /** Largest body sent with `keepalive`: the browser caps keepalive bodies at 64 KiB (Pitfall 4). */
 export const KEEPALIVE_MAX_BYTES = 60_000;
 
-export type SyncErrorCode = 'key-rejected' | 'clock-ahead' | 'refused' | 'rate-limited' | 'server';
+/** The longest invite code the server takes (bytes; every accepted character is one byte). */
+export const INVITE_MAX_LENGTH = 128;
+
+export type SyncErrorCode =
+  | 'key-rejected'
+  | 'clock-ahead'
+  | 'refused'
+  | 'rate-limited'
+  | 'invite-required'
+  | 'capacity-reached'
+  | 'server';
 
 export type SyncApiResult =
   | { kind: 'ok'; doc: SyncDocument }
@@ -27,11 +38,28 @@ export interface SyncRequestOptions {
   /** Tests inject a fake; the app uses the global fetch. */
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** The family invite code, sent as X-Invite-Code on a PUT only (the server wants it for new keys). */
+  inviteCode?: string | null;
 }
 
 export interface SyncApi {
-  put(key: string, doc: SyncDocument, options?: { keepalive?: boolean }): Promise<SyncApiResult>;
+  put(
+    key: string,
+    doc: SyncDocument,
+    options?: { keepalive?: boolean; inviteCode?: string | null },
+  ): Promise<SyncApiResult>;
   get(key: string): Promise<SyncApiResult>;
+}
+
+/**
+ * What the user typed as an invite code, or null when the server would not take it: trimmed, 1 to 128
+ * characters, each one visible ASCII (U+0021 to U+007E). The same rule keeps `fetch` from throwing on
+ * a header value it cannot encode, which the client would report as offline.
+ */
+export function cleanInviteCode(text: string): string | null {
+  const code = text.trim();
+  if (code.length === 0 || code.length > INVITE_MAX_LENGTH) return null;
+  return /^[\x21-\x7e]+$/.test(code) ? code : null;
 }
 
 function errorCode(status: number, body: unknown): SyncErrorCode {
@@ -41,6 +69,8 @@ function errorCode(status: number, body: unknown): SyncErrorCode {
   if (status === 422) return code === 'clock_ahead' ? 'clock-ahead' : 'refused';
   if (status === 413) return 'refused';
   if (status === 429) return 'rate-limited';
+  if (status === 403 && code === 'invite_required') return 'invite-required';
+  if (status === 507) return 'capacity-reached';
   return 'server';
 }
 
@@ -58,6 +88,7 @@ async function request(
       body !== undefined && new TextEncoder().encode(body).length <= KEEPALIVE_MAX_BYTES;
     const headers: Record<string, string> = { Authorization: `Bearer ${key}` };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (method === 'PUT' && options.inviteCode) headers['X-Invite-Code'] = options.inviteCode;
     let response: Response;
     let text: string;
     try {

@@ -5,6 +5,7 @@
 # Usage: check.sh [--web URL] [--data URL] [--sync URL] [--live] [--build-id PREFIX]
 #                 [--data-tag TAG] [--sync-build-id PREFIX] [--wait SECONDS]
 #                 [--web-container NAME] [--data-container NAME] [--sync-container NAME]
+#                 [--sync-invite-code CODE]
 #
 # Prints "PASS {name}" once all assertions of one request hold, "FAIL {name}: {detail}"
 # at the first failure (exit 1), and "rummage checks ok" last. Names start with
@@ -17,6 +18,8 @@
 #
 # The sync checks need no real key: they use fresh random keys. Only container mode (not
 # --live) creates a document, so a live run never writes to the live database (SYNC-10).
+# Container mode also needs --sync-invite-code, the SYNC_INVITE_CODE the container runs with:
+# a new key without it must answer 403 invite_required, and one with it is created.
 #
 # --live also checks the Traefik headers and makes exactly one real /img/ request,
 # the only upstream touch to the Rebrickable CDN (D-11).
@@ -25,6 +28,7 @@ usage() {
   echo "usage: check.sh [--web URL] [--data URL] [--sync URL] [--live] [--build-id PREFIX]" >&2
   echo "                [--data-tag TAG] [--sync-build-id PREFIX] [--wait SECONDS]" >&2
   echo "                [--web-container NAME] [--data-container NAME] [--sync-container NAME]" >&2
+  echo "                [--sync-invite-code CODE]" >&2
   exit 2
 }
 
@@ -39,6 +43,7 @@ WAIT=0
 WEB_CONTAINER=""
 DATA_CONTAINER=""
 SYNC_CONTAINER=""
+SYNC_INVITE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -53,6 +58,7 @@ while [ $# -gt 0 ]; do
     --web-container) [ $# -ge 2 ] || usage; WEB_CONTAINER=$2; shift 2 ;;
     --data-container) [ $# -ge 2 ] || usage; DATA_CONTAINER=$2; shift 2 ;;
     --sync-container) [ $# -ge 2 ] || usage; SYNC_CONTAINER=$2; shift 2 ;;
+    --sync-invite-code) [ $# -ge 2 ] || usage; SYNC_INVITE=$2; shift 2 ;;
     *) usage ;;
   esac
 done
@@ -462,12 +468,21 @@ if [ -n "$SYNC" ]; then
 
   # Container mode only: a live run never creates a document in the live database.
   if [ -n "$SYNC_CONTAINER" ] && [ "$LIVE" = 0 ]; then
+    [ -n "$SYNC_INVITE" ] || fail "sync create" "container mode needs --sync-invite-code (the container's SYNC_INVITE_CODE)"
+
+    _k=$(fresh_key)
+    fetch "sync create without invite" "$SYNC" /api/v1/progress -X PUT -H 'Content-Type: application/json' \
+      -H "Authorization: Bearer $_k" --data "$EMPTY_DOC"
+    expect_status "sync create without invite" 403
+    grep -q 'invite_required' "$TMP/b" || fail "sync create without invite" "body has no invite_required: $(head -c 200 "$TMP/b")"
+    pass "sync create without invite: PUT with a fresh key answers 403 invite_required"
+
     _k=$(fresh_key)
     fetch "sync create" "$SYNC" /api/v1/progress -X PUT -H 'Content-Type: application/json' \
-      -H "Authorization: Bearer $_k" --data "$EMPTY_DOC"
+      -H "Authorization: Bearer $_k" -H "X-Invite-Code: $SYNC_INVITE" --data "$EMPTY_DOC"
     expect_status "sync create" 200
     grep -q 'schemaVersion' "$TMP/b" || fail "sync create" "body has no schemaVersion: $(head -c 200 "$TMP/b")"
-    pass "sync create: PUT with a fresh key answers 200 and the document"
+    pass "sync create: PUT with a fresh key and the invite answers 200 and the document"
 
     fetch "sync read back" "$SYNC" /api/v1/progress -H "Authorization: Bearer $_k"
     expect_status "sync read back" 200

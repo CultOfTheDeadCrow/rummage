@@ -15,7 +15,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use rummage_sync::api::{AppState, router};
-use rummage_sync::config::{Config, RateLimits};
+use rummage_sync::config::{Config, RateLimits, TEST_INVITE_CODE};
 use rummage_sync::doc::parse_iso;
 use rummage_sync::store::Store;
 use serde_json::json;
@@ -82,6 +82,7 @@ async fn send(app: &Router, method: &str, uri: &str, auth: Option<&str>, body: &
     if let Some(value) = auth {
         req = req.header("authorization", value);
     }
+    req = req.header("x-invite-code", TEST_INVITE_CODE);
     let res = app
         .clone()
         .oneshot(req.body(Body::from(body.to_string())).unwrap())
@@ -362,5 +363,48 @@ async fn the_key_of_a_rate_limited_or_refused_request_is_not_logged_either() {
         "{statuses:?}"
     );
     assert_eq!(access_lines(&buffer).len(), 4);
+    assert_clean(&buffer);
+}
+
+/// The invite code, right or wrong, is never logged.
+#[tokio::test]
+async fn the_invite_code_never_reaches_the_log() {
+    const CANARY_INVITE: &str = "CANARY-INVITE-CODE";
+    let (buffer, _guard) = capture();
+    let (app, _dir) = app(RateLimits::unlimited());
+    let auth = format!("Bearer {CANARY_KEY}");
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/v1/progress")
+        .header("authorization", &auth)
+        .header("x-invite-code", CANARY_INVITE);
+    let res = app
+        .clone()
+        .oneshot(req.body(Body::from(valid_document())).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    res.into_body().collect().await.unwrap();
+
+    let status = send(
+        &app,
+        "PUT",
+        "/api/v1/progress",
+        Some(&auth),
+        &valid_document(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let text = buffer.text();
+    assert!(
+        !text.contains(CANARY_INVITE),
+        "a wrong invite was logged:\n{text}"
+    );
+    assert!(
+        !text.contains(TEST_INVITE_CODE),
+        "the invite was logged:\n{text}"
+    );
     assert_clean(&buffer);
 }

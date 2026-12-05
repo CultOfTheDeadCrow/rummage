@@ -2,8 +2,10 @@
 //!
 //! - `general`: every request, any route (a flood of anything);
 //! - `new_key`: a PUT that would create a row, consumed inside the write transaction
-//!   only when the stored row is absent, so syncing an existing key never spends it;
-//! - `failed_get`: a GET that answers 404, so key guessing is slow and a family's
+//!   only when the stored row is absent, so syncing an existing key never spends it. It
+//!   is spent on every new-key attempt first, before the invite code is checked;
+//! - `failed_get`: a GET that answers 404, and a new-key PUT with a missing or wrong
+//!   invite code, so guessing a key or the invite code is slow and a family's
 //!   successful syncs never count.
 //!
 //! The client IP is the rightmost `X-Forwarded-For` entry (the one Traefik appends, so

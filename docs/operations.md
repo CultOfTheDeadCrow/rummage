@@ -349,11 +349,33 @@ stored. Things worth knowing when operating it:
 - Documents not accessed for 18 months are deleted by the cleanup, which runs when the service starts
   and every 24 hours (`rummage-sync cleanup` does the same by hand). A lost key is therefore not
   recoverable, and an abandoned one disappears.
-- The service rate-limits and size-limits requests itself; the Traefik route only forwards.
+- The service rate-limits and size-limits requests itself, and it guards new keys with an invite code
+  and global caps (see Configuration below); the Traefik route only forwards.
 - Deploys: Deploy puts the sync image on staging with the web image, Promote puts it on production
   (`sync_tag`). The first start of a new environment creates an empty database on the fresh volume.
 - Monitoring: add an Uptime Kuma HTTPS keyword monitor on `https://<host>/api/v1/health` (keyword
   `"status":"ok"`) for each environment, in the infra repo's monitoring setup.
+
+### Configuration
+
+The service reads these environment variables. The first four are set in the image; the last three
+are the invite code and the global caps that keep strangers from filling the disk.
+
+- `SYNC_DB_PATH`, `SYNC_BACKUP_DIR`, `SYNC_BIND` and `SYNC_BUILD_ID`: set in the image
+  (`/data/progress.sqlite`, `/data/backups`, `0.0.0.0:8080`, the build id).
+- `SYNC_INVITE_CODE`: a secret, set in the infra repo's environment for `rummage-sync-staging` and
+  `rummage-sync-production`, with a different value for each. Never commit it to this repo and never
+  bake it into the image. It must be 1 to 128 visible ASCII characters with no spaces, or the service
+  refuses to start; at least 12 random characters are recommended. A PUT for a key the server has
+  never stored must carry it in the `X-Invite-Code` header, else it gets 403 `invite_required`.
+  When it is unset the service starts, logs a warning and refuses every new key with 403
+  `invite_required`, while existing keys keep syncing. Changing it never affects existing keys. Give
+  it to family members setting up a first device or generating a new key; the app asks for it in
+  Settings.
+- `SYNC_MAX_KEYS` (default 100) and `SYNC_MAX_TOTAL_BYTES` (default 104857600, 100 MiB): when the
+  store holds that many keys or that many bytes of documents, new keys get 507 `capacity_reached`
+  and existing keys keep working. To raise a cap, set the variable and redeploy. The 18-month cleanup
+  frees room.
 
 ## Backup and restore
 

@@ -10,7 +10,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt;
 use rummage_sync::api::{AppState, router};
-use rummage_sync::config::{Config, RateLimits};
+use rummage_sync::config::{Config, RateLimits, TEST_INVITE_CODE};
 use rummage_sync::doc::parse_iso;
 use rummage_sync::store::Store;
 use serde_json::{Value, json};
@@ -80,9 +80,24 @@ async fn send(
     xff: Option<&str>,
     body: &str,
 ) -> Reply {
+    send_invite(h, method, uri, key, xff, Some(TEST_INVITE_CODE), body).await
+}
+
+async fn send_invite(
+    h: &Harness,
+    method: &str,
+    uri: &str,
+    key: Option<&str>,
+    xff: Option<&str>,
+    invite: Option<&str>,
+    body: &str,
+) -> Reply {
     let mut req = Request::builder().method(method).uri(uri);
     if let Some(key) = key {
         req = req.header("authorization", format!("Bearer {key}"));
+    }
+    if let Some(invite) = invite {
+        req = req.header("x-invite-code", invite);
     }
     if let Some(xff) = xff {
         req = req.header("x-forwarded-for", xff);
@@ -330,4 +345,47 @@ async fn an_invalid_put_does_not_use_the_new_key_budget() {
         put(&h, KEY_1, Some(IP_A), &empty_doc()).await.status,
         StatusCode::OK
     );
+}
+
+// ---- Invite code and the limiters ---------------------------------------------------
+
+async fn put_with_invite(h: &Harness, key: &str, ip: &str, invite: &str) -> Reply {
+    send_invite(
+        h,
+        "PUT",
+        "/api/v1/progress",
+        Some(key),
+        Some(ip),
+        Some(invite),
+        &empty_doc(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn wrong_invites_spend_the_failed_lookup_budget() {
+    let h = harness(limits(|rl| rl.failed_get_burst = 1));
+    let first = put_with_invite(&h, KEY_1, IP_A, "wrong-code").await;
+    assert_eq!(first.status, StatusCode::FORBIDDEN, "{}", first.body);
+    assert_eq!(first.json(), json!({ "error": "invite_required" }));
+
+    let second = put_with_invite(&h, KEY_2, IP_A, "wrong-code").await;
+    assert_rate_limited(&second);
+
+    // Another address has its own budget, and a right invite never consults it.
+    let other = put_with_invite(&h, KEY_3, IP_B, "wrong-code").await;
+    assert_eq!(other.status, StatusCode::FORBIDDEN);
+    let right = put_with_invite(&h, KEY_4, IP_A, TEST_INVITE_CODE).await;
+    assert_eq!(right.status, StatusCode::OK, "{}", right.body);
+    assert_eq!(row_count(&h), 1);
+}
+
+#[tokio::test]
+async fn the_new_key_budget_is_spent_before_the_invite_is_checked() {
+    let h = harness(limits(|rl| rl.new_key_burst = 1));
+    let wrong = put_with_invite(&h, KEY_1, IP_A, "wrong-code").await;
+    assert_eq!(wrong.status, StatusCode::FORBIDDEN);
+    let right = put_with_invite(&h, KEY_2, IP_A, TEST_INVITE_CODE).await;
+    assert_rate_limited(&right);
+    assert_eq!(row_count(&h), 0);
 }

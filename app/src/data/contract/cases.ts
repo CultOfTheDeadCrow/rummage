@@ -926,7 +926,7 @@ export const fullCases: ContractCase<Repositories>[] = [
     async run({ syncState }) {
       checkEqual(
         await syncState.get(),
-        { syncKey: null, lastSyncedAt: null, lastError: null, syncEnabled: true },
+        { syncKey: null, lastSyncedAt: null, lastError: null, syncEnabled: true, inviteCode: null },
         'empty sync state',
       );
     },
@@ -935,7 +935,13 @@ export const fullCases: ContractCase<Repositories>[] = [
     name: 'syncState.update returns and stores the merged state',
     async run({ syncState }) {
       const returned = await syncState.update({ lastError: 'x' });
-      const expected = { syncKey: null, lastSyncedAt: null, lastError: 'x', syncEnabled: true };
+      const expected = {
+        syncKey: null,
+        lastSyncedAt: null,
+        lastError: 'x',
+        syncEnabled: true,
+        inviteCode: null,
+      };
       checkEqual(returned, expected, 'update result');
       checkEqual(await syncState.get(), expected, 'get after update');
     },
@@ -1156,6 +1162,20 @@ export const fullCases: ContractCase<Repositories>[] = [
     },
   },
   {
+    name: 'syncState keeps a stored invite code through later updates',
+    async run({ syncState }) {
+      await syncState.update({ inviteCode: 'family-code' });
+      await syncState.update({ lastError: 'server' });
+      checkEqual((await syncState.get()).inviteCode, 'family-code', 'inviteCode after an update');
+      await syncState.ensureSyncKey(KEY_A);
+      checkEqual(
+        (await syncState.get()).inviteCode,
+        'family-code',
+        'inviteCode after ensureSyncKey',
+      );
+    },
+  },
+  {
     name: 'ensureSyncKey stores the candidate on an empty store and keeps a stored key',
     async run({ syncState }) {
       const first = await syncState.ensureSyncKey(KEY_A);
@@ -1184,7 +1204,13 @@ export const fullCases: ContractCase<Repositories>[] = [
       await syncState.ensureSyncKey(KEY_A);
       checkEqual(
         await syncState.get(),
-        { syncKey: KEY_A, lastSyncedAt: T1, lastError: null, syncEnabled: false },
+        {
+          syncKey: KEY_A,
+          lastSyncedAt: T1,
+          lastError: null,
+          syncEnabled: false,
+          inviteCode: null,
+        },
         'state after ensureSyncKey',
       );
     },

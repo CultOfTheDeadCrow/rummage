@@ -2,7 +2,9 @@
 # Build context is the repo root:
 #   docker build -f deploy/sync/Dockerfile --build-arg BUILD_ID=sha-abc1234 -t rummage-sync .
 # The image holds no secret and no key: the sync key only ever arrives in a request's
-# Authorization header. It runs as the distroless nonroot user (uid 65532), so /data and
+# Authorization header, and SYNC_INVITE_CODE (the family invite a new key needs) is a
+# run-time secret from the infra repo's environment, never set here. SYNC_MAX_KEYS and
+# SYNC_MAX_TOTAL_BYTES have defaults in code. It runs as the distroless nonroot user (uid 65532), so /data and
 # /data/backups are created here and handed to that user: a fresh named volume mounted at
 # /data inherits this ownership and stays writable. /data/backups holds only the dated
 # VACUUM INTO snapshots; the infra repo's restic run copies that directory off-site.

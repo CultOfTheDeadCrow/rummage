@@ -129,6 +129,27 @@ describe('errorCopy', () => {
   });
 });
 
+describe('invite and capacity errors', () => {
+  it('have their own copy in the action', () => {
+    expect(errorCopy('invite-required')).toBe(
+      'This sync server needs an invite code before it saves a new sync key. Enter the code below. Your counts are safe on this device.',
+    );
+    expect(errorCopy('capacity-reached')).toBe(
+      "The sync server is full and can't take new sync keys right now. Your counts are safe on this device. Tap Sync now to try again.",
+    );
+  });
+
+  it('are an error status line with that text', () => {
+    for (const code of ['invite-required', 'capacity-reached']) {
+      expect(statusLine(input({ lastError: code }), NOW)).toEqual({
+        kind: 'error',
+        text: errorCopy(code),
+        sub: null,
+      });
+    }
+  });
+});
+
 describe('noticeCopy', () => {
   it('gives the Sets sentence for clock-ahead and key-rejected only', () => {
     expect(noticeCopy('clock-ahead')).toBe("Sync is paused because this device's clock is ahead.");
@@ -136,6 +157,8 @@ describe('noticeCopy', () => {
     expect(noticeCopy('server')).toBeNull();
     expect(noticeCopy('rate-limited')).toBeNull();
     expect(noticeCopy('refused')).toBeNull();
+    expect(noticeCopy('invite-required')).toBe('Sync needs an invite code.');
+    expect(noticeCopy('capacity-reached')).toBeNull();
     expect(noticeCopy(null)).toBeNull();
   });
 });
