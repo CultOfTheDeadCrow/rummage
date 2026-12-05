@@ -22,6 +22,9 @@ RUN mkdir -p /tmp/no-data && RUMMAGE_DATA_DIR=/tmp/no-data npx expo export --pla
  && node scripts/build-sw.mjs
 
 FROM docker.io/library/nginx:alpine
+# Base images can lag Alpine security fixes by weeks (CVE scan in hetzner-deployment);
+# upgrade the installed packages so every rebuild ships what Alpine has already fixed.
+RUN apk upgrade --no-cache
 # The source label links the GHCR package to this repository.
 LABEL org.opencontainers.image.source="https://github.com/CultOfTheDeadCrow/rummage" \
       org.opencontainers.image.title="rummage-web"

@@ -9,6 +9,9 @@
 # deploy/smoke.sh does exactly this against the golden fixture.
 
 FROM docker.io/library/nginx:alpine
+# Base images can lag Alpine security fixes by weeks (CVE scan in hetzner-deployment);
+# upgrade the installed packages so every rebuild ships what Alpine has already fixed.
+RUN apk upgrade --no-cache
 ARG DATA_TAG=unknown
 ARG DUMPS_SHA256=unknown
 ARG DATA_VERSION=unknown
