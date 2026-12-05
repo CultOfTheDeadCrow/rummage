@@ -62,7 +62,12 @@ function harness() {
   const store = createSyncStore();
   const calls: string[] = [];
   let nowMs = T0 + 10_000;
-  const puts: { key: string; doc: SyncDocument; keepalive: boolean | undefined }[] = [];
+  const puts: {
+    key: string;
+    doc: SyncDocument;
+    keepalive: boolean | undefined;
+    inviteCode: string | null | undefined;
+  }[] = [];
   let answer: (doc: SyncDocument) => Promise<SyncApiResult> = async (sent) => ({
     kind: 'ok',
     doc: sent,
@@ -76,7 +81,12 @@ function harness() {
   const api: SyncApi = {
     async put(key, sent, options) {
       calls.push('put');
-      puts.push({ key, doc: sent, keepalive: options?.keepalive });
+      puts.push({
+        key,
+        doc: sent,
+        keepalive: options?.keepalive,
+        inviteCode: options?.inviteCode,
+      });
       return answer(sent);
     },
     async get() {
@@ -312,5 +322,58 @@ describe('no lost tap', () => {
     h.reply(async (sent) => ({ kind: 'ok', doc: sent }));
     await h.engine.sync('debounce');
     expect(h.puts[1].doc.sets['ENG-1'].found).toEqual([['3001', 1, 1]]);
+  });
+});
+
+describe('invite code', () => {
+  it('sends no code until one is stored, then the stored code', async () => {
+    const h = harness();
+    await h.engine.start();
+    expect(h.puts[0].inviteCode).toBeNull();
+    await h.repositories.syncState.update({ inviteCode: 'family-code' });
+    await h.engine.sync('manual');
+    expect(h.puts[1].inviteCode).toBe('family-code');
+  });
+
+  it.each(['invite-required', 'capacity-reached'] as const)(
+    'stops automatic syncs while the server answered %s, but not a manual one',
+    async (code) => {
+      const h = harness();
+      h.reply(async () => ({ kind: 'error', code }));
+      await h.engine.start();
+      expect(h.puts).toHaveLength(1);
+      expect((await h.repositories.syncState.get()).lastError).toBe(code);
+      expect(h.store.get().lastError).toBe(code);
+
+      for (const reason of ['debounce', 'resume', 'online', 'hidden', 'start'] as const) {
+        await h.engine.sync(reason);
+      }
+      expect(h.puts).toHaveLength(1);
+
+      await h.engine.sync('manual');
+      expect(h.puts).toHaveLength(2);
+    },
+  );
+
+  it('setInviteCode stores and publishes the code and syncs once with it', async () => {
+    const h = harness();
+    h.reply(async () => ({ kind: 'error', code: 'invite-required' }));
+    await h.engine.start();
+    h.reply(async (sent) => ({ kind: 'ok', doc: sent }));
+
+    await h.engine.setInviteCode('family-code');
+    expect((await h.repositories.syncState.get()).inviteCode).toBe('family-code');
+    expect(h.store.get().inviteCode).toBe('family-code');
+    expect(h.puts).toHaveLength(2);
+    expect(h.puts[1].inviteCode).toBe('family-code');
+    expect(h.store.get().lastError).toBeNull();
+    expect((await h.repositories.syncState.get()).lastError).toBeNull();
+  });
+
+  it('reload publishes the stored invite code', async () => {
+    const h = harness();
+    await h.repositories.syncState.update({ inviteCode: 'family-code' });
+    await h.engine.reload();
+    expect(h.store.get().inviteCode).toBe('family-code');
   });
 });

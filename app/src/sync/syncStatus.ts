@@ -34,6 +34,10 @@ const ERROR_COPY: Record<string, string> = {
   server:
     'The sync server had a problem. Your counts are safe on this device. Sync will try again.',
   'rate-limited': 'Too many sync requests. Sync will try again in a minute.',
+  'invite-required':
+    'This sync server needs an invite code before it saves a new sync key. Enter the code below. Your counts are safe on this device.',
+  'capacity-reached':
+    "The sync server is full and can't take new sync keys right now. Your counts are safe on this device. Tap Sync now to try again.",
   refused:
     'The server refused this progress because it is too large. Your counts are safe on this device.',
 };
@@ -41,6 +45,7 @@ const ERROR_COPY: Record<string, string> = {
 const NOTICE_COPY: Record<string, string> = {
   'clock-ahead': "Sync is paused because this device's clock is ahead.",
   'key-rejected': "Sync can't use your sync key.",
+  'invite-required': 'Sync needs an invite code.',
 };
 
 /** The Settings copy for a stored error code; an unknown code reads as a server problem. */
@@ -48,7 +53,7 @@ export function errorCopy(code: string): string {
   return ERROR_COPY[code] ?? ERROR_COPY.server;
 }
 
-/** The Sets-screen sentence for the two errors the user must act on; null for every other code. */
+/** The Sets-screen sentence for the errors the user must act on; null for every other code. */
 export function noticeCopy(code: string | null): string | null {
   return code === null ? null : (NOTICE_COPY[code] ?? null);
 }

@@ -34,8 +34,13 @@ import { applyVersions, DEXIE_VERSIONS } from './schema';
 // The Dexie engine (the storage pick, APP-03): the spike variant and the app's repositories.
 // The schema is the spec's data model: ui_state holds the per-set Hide found flag; sync_state stays empty until a later phase.
 type PartKey = [string, string, number];
-// A row stored before the Sync switch existed has no syncEnabled: that reads as on (D-11).
-type SyncRow = Omit<SyncState, 'syncEnabled'> & { id: number; syncEnabled?: boolean };
+// A row stored before the Sync switch existed has no syncEnabled: that reads as on (D-11). A row
+// stored before the invite code existed has no inviteCode: that reads as null.
+type SyncRow = Omit<SyncState, 'syncEnabled' | 'inviteCode'> & {
+  id: number;
+  syncEnabled?: boolean;
+  inviteCode?: string | null;
+};
 
 const SYNC_ROW_ID = 1;
 const CATALOG_KEY = 'catalog';
@@ -44,6 +49,7 @@ const EMPTY_SYNC: SyncState = {
   lastSyncedAt: null,
   lastError: null,
   syncEnabled: true,
+  inviteCode: null,
 };
 
 export class RummageDexie extends Dexie {
@@ -81,6 +87,7 @@ function toSyncState(row: SyncRow): SyncState {
     lastSyncedAt: row.lastSyncedAt,
     lastError: row.lastError,
     syncEnabled: row.syncEnabled ?? true,
+    inviteCode: row.inviteCode ?? null,
   };
 }
 

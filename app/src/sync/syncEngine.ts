@@ -13,7 +13,10 @@ import { syncStore, type SyncStore } from './syncStore';
 // the api module (its Authorization header); nothing here logs or stores it elsewhere.
 
 export type SyncReason =
-  'start' | 'resume' | 'debounce' | 'hidden' | 'online' | 'manual' | 'enabled' | 'key';
+  'start' | 'resume' | 'debounce' | 'hidden' | 'online' | 'manual' | 'enabled' | 'key' | 'invite';
+
+/** Syncs the user started, which run even while the server waits for an invite code or has no room. */
+const USER_REASONS: readonly SyncReason[] = ['manual', 'enabled', 'key', 'invite'];
 
 /** What one finished sync applied: the server's document and the result per set in it. */
 export interface SyncResultBatch {
@@ -41,6 +44,8 @@ export interface SyncEngine {
   reload(): Promise<void>;
   /** Stores the Sync switch (D-11); turning it on syncs straight away. */
   setEnabled(on: boolean): Promise<void>;
+  /** Stores the invite code the server asked for and syncs again. Never logs the code. */
+  setInviteCode(code: string): Promise<void>;
   subscribeResults(cb: (batch: SyncResultBatch) => void): () => void;
 }
 
@@ -60,6 +65,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       enabled: state.syncEnabled,
       lastSyncedAt: state.lastSyncedAt,
       lastError: state.lastError,
+      inviteCode: state.inviteCode,
     });
   }
 
@@ -67,13 +73,25 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     const state = await repositories.syncState.get();
     if (!state.syncEnabled || !state.syncKey) return;
     const key = state.syncKey;
+    // While the server waits for an invite code or is full, only a sync the user started goes on.
+    // Every refused new-key PUT spends the server's per-IP new-key budget, and automatic retries would
+    // turn this message into "Too many sync requests" and hide the Invite code field.
+    if (
+      (state.lastError === 'invite-required' || state.lastError === 'capacity-reached') &&
+      !USER_REASONS.includes(reason)
+    ) {
+      return;
+    }
 
     store.publish({ running: true });
     // Every queued tap is stored before the document is built (D-14). A failed write does not stop
     // the sync: what is stored is still worth backing up.
     await deps.drainAll();
     const rows = await repositories.sync.readForSync(now());
-    const result = await api.put(key, buildDocument(rows), { keepalive: reason === 'hidden' });
+    const result = await api.put(key, buildDocument(rows), {
+      keepalive: reason === 'hidden',
+      inviteCode: state.inviteCode,
+    });
 
     if (result.kind === 'offline') {
       store.publish({ offlineNow: true });
@@ -159,6 +177,11 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       await repositories.syncState.update({ syncEnabled: on });
       store.publish({ enabled: on });
       if (on) await sync('enabled');
+    },
+    async setInviteCode(code) {
+      await repositories.syncState.update({ inviteCode: code });
+      store.publish({ inviteCode: code });
+      await sync('invite');
     },
     subscribeResults(cb) {
       listeners.add(cb);

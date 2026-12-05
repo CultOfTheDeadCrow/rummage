@@ -51,6 +51,7 @@ export function createMemoryRepositories(): Repositories {
     lastSyncedAt: null,
     lastError: null,
     syncEnabled: true,
+    inviteCode: null,
   };
   let catalog: Catalog | null = null;
   // The per-set view settings, one row per set like the ui_state store.

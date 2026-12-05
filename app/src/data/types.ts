@@ -124,6 +124,11 @@ export interface SyncState {
   lastError: string | null;
   /** The Sync switch (D-11). A stored row without the field means true. */
   syncEnabled: boolean;
+  /**
+   * The family invite code the sync server asks for before it saves a new sync key; null until the
+   * user enters one. A stored row without the field means null.
+   */
+  inviteCode: string | null;
 }
 
 // The sync document (SYNC-05, SYNC-06): exactly the JSON the sync service stores, one entry per set.
