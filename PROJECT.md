@@ -341,7 +341,7 @@ On app start, when online, fetch `meta.json`. If a set's `dataVersion` is older,
   - The client sends its full document.
   - The server **merges** it with the stored one (see below), stores the result and returns the merged document.
   - The client applies the merged result locally.
-  - If the key is unknown, the server creates it.
+  - If the key is unknown, the server creates it, but only with a valid `X-Invite-Code` header and while below the global caps.
 - `GET /api/v1/health`: a health check.
 
 Document:
@@ -399,6 +399,7 @@ Document:
     - limits on the number of sets per document and parts per set
     - check the set number format
   - **Rate limiting** per IP, on PUTs (creating new keys) and on failed GETs (e.g. `tower_governor`).
+  - **Invite code and global caps on new keys only:** a new key needs the family invite code (`SYNC_INVITE_CODE`, compared in constant time over SHA-256 digests; missing or wrong gives 403 `invite_required`, fail closed when unset, never logged or echoed). The total number of keys (`SYNC_MAX_KEYS`) and stored bytes (`SYNC_MAX_TOTAL_BYTES`) are capped (507 `capacity_reached`). Existing keys are never affected.
   - **Logging:**
     - never log the `Authorization` header or the key
     - only log the first 8 characters of `key_hash`

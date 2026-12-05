@@ -14,6 +14,8 @@ export interface RecordedRequest {
   /** The query string, '' when there is none (the key must never be in it). */
   search: string;
   authorization: string | null;
+  /** The X-Invite-Code header, or null. */
+  inviteCode: string | null;
   body: string | null;
 }
 
@@ -38,8 +40,12 @@ const BEARER = /^Bearer ([0-9A-HJKMNP-TV-Z]{26})$/;
 /**
  * `shared: true` maps every key to one document, so two devices with different keys still see the
  * same state (the "same key on two devices" case without typing a key into the second one).
+ * `inviteCode` makes the fake answer like a server with SYNC_INVITE_CODE set: a PUT for a key with no
+ * stored document needs a matching X-Invite-Code header, else 403 invite_required.
  */
-export function createFakeSyncServer(options: { shared?: boolean } = {}): FakeSyncServer {
+export function createFakeSyncServer(
+  options: { shared?: boolean; inviteCode?: string } = {},
+): FakeSyncServer {
   const docs = new Map<string, SyncDocument>();
   const failures: { status: number; body: unknown }[] = [];
   let offline = false;
@@ -64,6 +70,7 @@ export function createFakeSyncServer(options: { shared?: boolean } = {}): FakeSy
       path: url.pathname,
       search: url.search,
       authorization: (await request.headerValue('authorization')) ?? null,
+      inviteCode: (await request.headerValue('x-invite-code')) ?? null,
       body: request.postData(),
     });
     if (offline) return route.abort('failed');
@@ -91,6 +98,13 @@ export function createFakeSyncServer(options: { shared?: boolean } = {}): FakeSy
       return stored ? json(200, stored) : json(404, { error: 'unknown_key' });
     }
     if (request.method() === 'PUT') {
+      if (
+        options.inviteCode !== undefined &&
+        !docs.has(slot(key)) &&
+        (await request.headerValue('x-invite-code')) !== options.inviteCode
+      ) {
+        return json(403, { error: 'invite_required' });
+      }
       let incoming: SyncDocument;
       try {
         incoming = JSON.parse(request.postData() ?? '') as SyncDocument;

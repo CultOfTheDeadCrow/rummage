@@ -10,8 +10,13 @@ import { SyncKeyBox, spokenKey } from '../SyncKeyBox';
 // Plan 06-09: the key box (D-03) and Copy key (SYNC-02) inside the Sync & backup card.
 
 jest.mock('../../sync/clipboard', () => ({ copyText: jest.fn() }));
+const mockSetInviteCode = jest.fn((_code: string) => Promise.resolve());
 jest.mock('../../sync/syncEngine', () => ({
-  getSyncEngine: () => ({ sync: jest.fn(), setEnabled: jest.fn(() => Promise.resolve()) }),
+  getSyncEngine: () => ({
+    sync: jest.fn(),
+    setEnabled: jest.fn(() => Promise.resolve()),
+    setInviteCode: (code: string) => mockSetInviteCode(code),
+  }),
 }));
 
 const KEY = '7K3MQX9P4D2RW8NBT5VH6JCEZA';
@@ -27,6 +32,7 @@ function renderCard() {
 
 beforeEach(async () => {
   copy.mockReset();
+  mockSetInviteCode.mockClear();
   await act(async () => {
     syncStore.publish({
       loaded: true,
@@ -35,6 +41,7 @@ beforeEach(async () => {
       running: false,
       lastSyncedAt: null,
       lastError: null,
+      inviteCode: null,
       offlineNow: false,
       keyFailed: false,
     });
@@ -132,5 +139,60 @@ describe('SyncCard key block', () => {
     ).toBeTruthy();
     expect(screen.getByText('Copy key')).toBeTruthy();
     expect(screen.queryByText('Copied')).toBeNull();
+  });
+});
+
+describe('SyncCard invite code', () => {
+  const REJECTED = "The server didn't accept this invite code. Check it and save it again.";
+
+  it.each([null, 'capacity-reached'])(
+    'shows no Invite code field when lastError is %s',
+    async (lastError) => {
+      await act(async () => syncStore.publish({ lastError }));
+      await renderCard();
+      expect(screen.queryByText('Invite code')).toBeNull();
+      expect(screen.queryByLabelText('Invite code')).toBeNull();
+    },
+  );
+
+  it('asks for the code with a label, an explanation and a labelled input', async () => {
+    await act(async () => syncStore.publish({ lastError: 'invite-required' }));
+    await renderCard();
+    expect(screen.getByText('Invite code')).toBeTruthy();
+    expect(
+      screen.getByText(/only saves new sync keys for people who have its invite code/),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Invite code')).toBeTruthy();
+    expect(screen.queryByText(REJECTED)).toBeNull();
+  });
+
+  it('saves the trimmed code once', async () => {
+    await act(async () => syncStore.publish({ lastError: 'invite-required' }));
+    await renderCard();
+    await fireEvent.changeText(screen.getByLabelText('Invite code'), '  family-code ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save invite code' }));
+    expect(mockSetInviteCode).toHaveBeenCalledTimes(1);
+    expect(mockSetInviteCode).toHaveBeenCalledWith('family-code');
+  });
+
+  it('explains a code with spaces in words and disables Save', async () => {
+    await act(async () => syncStore.publish({ lastError: 'invite-required' }));
+    await renderCard();
+    await fireEvent.changeText(screen.getByLabelText('Invite code'), 'two words');
+    expect(
+      screen.getByText('Invite codes use letters, numbers and symbols, with no spaces.'),
+    ).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Save invite code' });
+    expect(button.props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(button);
+    expect(mockSetInviteCode).not.toHaveBeenCalled();
+  });
+
+  it('says in words when a stored code was not accepted', async () => {
+    await act(async () =>
+      syncStore.publish({ lastError: 'invite-required', inviteCode: 'old-code' }),
+    );
+    await renderCard();
+    expect(screen.getByText(REJECTED)).toBeTruthy();
   });
 });

@@ -8,6 +8,7 @@ import { useSyncState } from '../sync/syncStore';
 import { useTheme } from '../theme/ThemeProvider';
 import { sync as syncTokens } from '../theme/tokens';
 import { AppText } from './AppText';
+import { InviteCodeField } from './InviteCodeField';
 import { PrimaryButton } from './PrimaryButton';
 import { SwitchRow } from './SwitchRow';
 import { SyncKeyBox } from './SyncKeyBox';
@@ -119,6 +120,13 @@ export function SyncCard() {
           />
         ) : null}
       </View>
+      {enabled && sync.lastError === 'invite-required' ? (
+        <InviteCodeField
+          initial={sync.inviteCode}
+          rejected={sync.inviteCode !== null}
+          onSave={(code) => getSyncEngine().setInviteCode(code)}
+        />
+      ) : null}
       <View style={divider} />
       <View style={{ gap: space.l }}>
         <View style={{ gap: space.xs }}>
