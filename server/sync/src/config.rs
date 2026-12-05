@@ -6,11 +6,21 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::doc::DocLimits;
+use crate::keyauth::{INVITE_MAX_LEN, InviteCode};
 
 const DEFAULT_DB_PATH: &str = "/data/progress.sqlite";
 const DEFAULT_BACKUP_DIR: &str = "/data/backups";
 const DEFAULT_BIND: &str = "0.0.0.0:8080";
 const DEFAULT_BUILD_ID: &str = "dev";
+
+/// Default global cap on the number of stored keys.
+pub const DEFAULT_MAX_KEYS: u64 = 100;
+
+/// Default global cap on stored document bytes (100 MiB).
+pub const DEFAULT_MAX_TOTAL_BYTES: u64 = 104_857_600;
+
+/// The invite code `for_tests` configures.
+pub const TEST_INVITE_CODE: &str = "test-invite-code";
 
 /// The request body limit, 1 MiB (D-23, replacing the 512 KB of the requirements).
 /// A fully found 1,500-part set is 17 to 27 KB, so this is far above real use.
@@ -70,11 +80,19 @@ pub struct Config {
     pub body_limit_bytes: usize,
     pub doc_limits: DocLimits,
     pub rate_limits: RateLimits,
+    /// The family invite code a new key needs, from `SYNC_INVITE_CODE`. `None` means every
+    /// new key is refused (fail closed). Only its digest is held.
+    pub invite_code: Option<InviteCode>,
+    /// Global cap on stored keys (`SYNC_MAX_KEYS`): a new key is refused once reached.
+    pub max_keys: u64,
+    /// Global cap on stored document bytes (`SYNC_MAX_TOTAL_BYTES`).
+    pub max_total_bytes: u64,
 }
 
 impl Config {
     /// `SYNC_DB_PATH`, `SYNC_BACKUP_DIR`, `SYNC_BIND` and `SYNC_BUILD_ID`, each with a default for the
-    /// container layout.
+    /// container layout, plus `SYNC_INVITE_CODE` (unset or empty: new keys are refused),
+    /// `SYNC_MAX_KEYS` (default 100) and `SYNC_MAX_TOTAL_BYTES` (default 100 MiB).
     pub fn from_env() -> Result<Config, String> {
         let db_path = env_or("SYNC_DB_PATH", DEFAULT_DB_PATH);
         let backup_dir = env_or("SYNC_BACKUP_DIR", DEFAULT_BACKUP_DIR);
@@ -82,6 +100,14 @@ impl Config {
         let bind = bind
             .parse::<SocketAddr>()
             .map_err(|e| format!("SYNC_BIND `{bind}` is not a socket address: {e}"))?;
+        let invite_code = match std::env::var("SYNC_INVITE_CODE") {
+            Ok(v) if !v.is_empty() => Some(InviteCode::parse(&v).ok_or_else(|| {
+                format!(
+                    "SYNC_INVITE_CODE must be 1 to {INVITE_MAX_LEN} visible ASCII characters without spaces"
+                )
+            })?),
+            _ => None,
+        };
         Ok(Config {
             db_path: PathBuf::from(db_path),
             backup_dir: PathBuf::from(backup_dir),
@@ -90,6 +116,9 @@ impl Config {
             body_limit_bytes: BODY_LIMIT_BYTES,
             doc_limits: DocLimits::default(),
             rate_limits: RateLimits::default(),
+            invite_code,
+            max_keys: env_u64("SYNC_MAX_KEYS", DEFAULT_MAX_KEYS)?,
+            max_total_bytes: env_u64("SYNC_MAX_TOTAL_BYTES", DEFAULT_MAX_TOTAL_BYTES)?,
         })
     }
 
@@ -104,7 +133,19 @@ impl Config {
             body_limit_bytes: BODY_LIMIT_BYTES,
             doc_limits: DocLimits::default(),
             rate_limits: RateLimits::unlimited(),
+            invite_code: InviteCode::parse(TEST_INVITE_CODE),
+            max_keys: u64::MAX,
+            max_total_bytes: u64::MAX,
         }
+    }
+}
+
+fn env_u64(name: &str, default: u64) -> Result<u64, String> {
+    match std::env::var(name) {
+        Ok(v) if !v.is_empty() => v
+            .parse::<u64>()
+            .map_err(|e| format!("{name} `{v}` is not a whole number: {e}")),
+        _ => Ok(default),
     }
 }
 

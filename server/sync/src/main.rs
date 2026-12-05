@@ -64,6 +64,11 @@ fn cleanup_once() -> Result<(), String> {
 
 async fn run() -> Result<(), String> {
     let cfg = Config::from_env()?;
+    if cfg.invite_code.is_none() {
+        tracing::warn!(
+            "SYNC_INVITE_CODE is not set: new sync keys are refused, existing keys keep syncing"
+        );
+    }
     if let Some(dir) = cfg.db_path.parent() {
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("cannot create the data directory: {e}"))?;

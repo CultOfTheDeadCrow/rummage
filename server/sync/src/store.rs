@@ -17,6 +17,15 @@ const SCHEMA_USER_VERSION: i64 = 1;
 
 pub struct Store;
 
+/// How much the store holds, for the global caps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Usage {
+    /// Number of stored keys.
+    pub keys: u64,
+    /// Total bytes of stored document text.
+    pub bytes: u64,
+}
+
 impl Store {
     /// Open (or create) the database in WAL mode and make sure the table exists.
     pub fn open(path: &Path) -> Result<Connection, StoreError> {
@@ -75,6 +84,20 @@ impl Store {
             params![key_hash, text, now_iso],
         )?;
         Ok(())
+    }
+
+    /// The number of keys and the total bytes of their documents. The `CAST` makes
+    /// `length` count bytes rather than characters.
+    pub fn usage(conn: &Connection) -> Result<Usage, StoreError> {
+        let (keys, bytes): (i64, i64) = conn.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(length(CAST(doc AS BLOB))), 0) FROM progress",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        Ok(Usage {
+            keys: u64::try_from(keys).unwrap_or(0),
+            bytes: u64::try_from(bytes).unwrap_or(0),
+        })
     }
 
     /// Record that the key was used, without touching the document.
