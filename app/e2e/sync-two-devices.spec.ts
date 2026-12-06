@@ -1,4 +1,11 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+  type Route,
+} from '@playwright/test';
 
 import { addSetFromSearch, openSetCard, readStoredCount } from './helpers';
 import { createFakeSyncServer, installSyncFake, type FakeSyncServer } from './syncFake';
@@ -34,6 +41,19 @@ async function newDevice(browser: Browser, server: FakeSyncServer): Promise<Devi
 }
 
 const putsOf = (server: FakeSyncServer) => server.requests.filter((r) => r.method === 'PUT');
+
+const BLACK_TILE = 'part-tile-32062|0';
+const BLACK_PLUS = 'Found one more Technic Axle 2 Notched, Black';
+
+/** The count text of the black axle tile (Blacks pile), for example "1 / 2". */
+function blackCount(page: Page) {
+  return page.getByTestId(BLACK_TILE).getByTestId('stepper-count');
+}
+
+/** The chip of a pile in the rail, pressed or not. */
+function pileChip(page: Page, name: RegExp, pressed?: boolean) {
+  return page.getByRole('button', { name, ...(pressed === undefined ? {} : { pressed }) });
+}
 
 /** The count text of the connector tile on a page, for example "2 / 12". */
 function connectorCount(page: Page) {
@@ -98,6 +118,197 @@ test('the open set updates live from the other device', async ({ browser }) => {
       await b.page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload),
     ).toBe(true);
     await expect(b.page.getByText('Counts updated from another device.')).toHaveCount(1);
+  } finally {
+    await a.context.close();
+    await b.context.close();
+  }
+});
+
+test('a merge adds one Synced from another device line', async ({ browser }) => {
+  const server = createFakeSyncServer({ shared: true });
+  const a = await newDevice(browser, server);
+  const b = await newDevice(browser, server);
+  try {
+    await bothOpenTheSet(a, b, server);
+    const history = b.page.getByRole('button', { name: 'Recent changes', exact: true });
+    const sheetTitle = b.page.getByRole('heading', { name: 'Recent changes', level: 2 });
+    const close = b.page.getByRole('button', { name: 'Close recent changes', exact: true });
+
+    await tapConnector(a.page, 2, 2);
+    await setVisibility(a.page, 'hidden');
+    await expect.poll(() => server.doc('shared')?.sets[SET]?.found).toEqual([['32174', 72, 2]]);
+    await setVisibility(b.page, 'visible');
+    await expect(connectorCount(b.page)).toHaveText('2 / 12', { timeout: 5000 });
+
+    // The newest row says so, has no Undo button and no empty slot for one.
+    await history.click();
+    await expect(sheetTitle).toBeVisible();
+    const lines = b.page.getByText('Synced from another device', { exact: true });
+    await expect(lines).toHaveCount(1);
+    const row = b.page.locator('[data-testid^="change-row-"]').first();
+    await expect(row.getByText('Synced from another device', { exact: true })).toBeVisible();
+    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(b.page.getByRole('button', { name: /^Undo: / })).toHaveCount(0);
+    await close.click();
+    await expect(sheetTitle).toHaveCount(0);
+
+    // A second remote change and a resume: still one such row at the top, not two.
+    await tapConnector(a.page, 1, 3);
+    await setVisibility(a.page, 'hidden');
+    await expect.poll(() => server.doc('shared')?.sets[SET]?.found).toEqual([['32174', 72, 3]]);
+    await setVisibility(b.page, 'visible');
+    await expect(connectorCount(b.page)).toHaveText('3 / 12', { timeout: 5000 });
+    await history.click();
+    await expect(sheetTitle).toBeVisible();
+    await expect(lines).toHaveCount(1);
+    await expect(b.page.getByRole('button', { name: /^Undo: / })).toHaveCount(0);
+    await close.click();
+  } finally {
+    await a.context.close();
+    await b.context.close();
+  }
+});
+
+test('a local tap is never reverted by a merge', async ({ browser }) => {
+  const server = createFakeSyncServer({ shared: true });
+  const a = await newDevice(browser, server);
+  const b = await newDevice(browser, server);
+  try {
+    await bothOpenTheSet(a, b, server);
+
+    // A has changes B does not know yet.
+    await tapConnector(a.page, 2, 2);
+    await setVisibility(a.page, 'hidden');
+    await expect.poll(() => server.doc('shared')?.sets[SET]?.found).toEqual([['32174', 72, 2]]);
+
+    // B comes back and starts to sync; its request is held while B taps in the Blacks pile, so the
+    // tap is made during the request and is not in what B uploaded.
+    const held: Route[] = [];
+    await b.page.route('**/api/v1/progress', async (route) => {
+      if (route.request().method() === 'PUT') held.push(route);
+      else await route.fallback();
+    });
+    await pileChip(b.page, /^Blacks, \d+ left/).click();
+    await setVisibility(b.page, 'visible');
+    await expect.poll(() => held.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    await b.page.getByRole('button', { name: BLACK_PLUS, exact: true }).click();
+    await expect(blackCount(b.page)).toHaveText('1 / 2');
+    await expect.poll(() => readStoredCount(b.page, SET, '32062', 0)).toBe(1);
+
+    // The reply arrives with A's set, older than the tap: the tap stays, on screen and in storage.
+    await Promise.all(held.splice(0).map((route) => route.fallback()));
+    const seen: string[] = [];
+    const until = Date.now() + 3000;
+    while (Date.now() < until) {
+      seen.push((await blackCount(b.page).textContent()) ?? '');
+      await b.page.waitForTimeout(100);
+    }
+    expect(seen.length).toBeGreaterThan(10);
+    expect(seen.filter((text) => text !== '1 / 2' && text !== '2 / 2')).toEqual([]);
+    expect(await readStoredCount(b.page, SET, '32062', 0)).toBeGreaterThanOrEqual(1);
+  } finally {
+    await a.context.close();
+    await b.context.close();
+  }
+});
+
+test('the selected pile does not move', async ({ browser }) => {
+  const server = createFakeSyncServer({ shared: true });
+  const a = await newDevice(browser, server);
+  const b = await newDevice(browser, server);
+  try {
+    await bothOpenTheSet(a, b, server);
+    await expect(pileChip(b.page, /^Dark grays, /, true)).toBeVisible();
+
+    // A moves to the Blacks pile, counts there and goes to the background.
+    await pileChip(a.page, /^Blacks, \d+ left/).click();
+    await a.page.getByRole('button', { name: BLACK_PLUS, exact: true }).click();
+    await expect.poll(() => readStoredCount(a.page, SET, '32062', 0)).toBe(1);
+    await setVisibility(a.page, 'hidden');
+    await expect.poll(() => server.doc('shared')?.sets[SET]?.found).toEqual([['32062', 0, 1]]);
+
+    // B merges it: its Blacks chip counts one less, the chip that is selected on B stays Dark
+    // grays, and the grid is still the Dark grays grid.
+    await setVisibility(b.page, 'visible');
+    await expect(pileChip(b.page, /^Blacks, 5 left/)).toBeVisible({ timeout: 5000 });
+    await expect(pileChip(b.page, /^Dark grays, /, true)).toBeVisible();
+    await expect(pileChip(b.page, /^Blacks, /, true)).toHaveCount(0);
+    await expect(connectorCount(b.page)).toBeVisible();
+  } finally {
+    await a.context.close();
+    await b.context.close();
+  }
+});
+
+test('both devices end with the same counts', async ({ browser }) => {
+  const server = createFakeSyncServer({ shared: true });
+  const a = await newDevice(browser, server);
+  const b = await newDevice(browser, server);
+  try {
+    await bothOpenTheSet(a, b, server);
+
+    // A counts a connector, B counts a black axle, one after the other.
+    await tapConnector(a.page, 1, 1);
+    await pileChip(b.page, /^Blacks, \d+ left/).click();
+    await b.page.getByRole('button', { name: BLACK_PLUS, exact: true }).click();
+    await expect.poll(() => readStoredCount(b.page, SET, '32062', 0)).toBe(1);
+
+    // Both go to the background and come back, twice.
+    for (let round = 0; round < 2; round++) {
+      await setVisibility(a.page, 'hidden');
+      await setVisibility(b.page, 'hidden');
+      await expect.poll(() => putsOf(server).length).toBeGreaterThan(0);
+      await setVisibility(a.page, 'visible');
+      await setVisibility(b.page, 'visible');
+      await a.page.waitForTimeout(800);
+    }
+
+    const counts = async (page: Page) => [
+      await readStoredCount(page, SET, '32174', 72),
+      await readStoredCount(page, SET, '32062', 0),
+    ];
+    await expect
+      .poll(async () => JSON.stringify(await counts(a.page)), { timeout: 15_000 })
+      .toBe(JSON.stringify(await counts(b.page)));
+    const final = await counts(a.page);
+    expect(final).toEqual(await counts(b.page));
+    // One whole set entry won, never a mix that lost both taps.
+    expect(final[0] === 1 || final[1] === 1).toBe(true);
+  } finally {
+    await a.context.close();
+    await b.context.close();
+  }
+});
+
+test('a set removed on another device closes here', async ({ browser }) => {
+  const server = createFakeSyncServer({ shared: true });
+  const a = await newDevice(browser, server);
+  const b = await newDevice(browser, server);
+  try {
+    await bothOpenTheSet(a, b, server);
+
+    // A removes the set (More actions, Remove set, confirm) and goes to the background.
+    await a.page.getByRole('button', { name: 'More actions', exact: true }).click();
+    await a.page.getByRole('menuitem', { name: 'Remove set', exact: true }).click();
+    await expect(a.page.locator('[role="dialog"]')).toHaveCount(1);
+    await a.page.getByRole('button', { name: 'Remove set', exact: true }).click();
+    await expect(a.page.getByText('No sets yet. Add one to start sorting.')).toBeVisible();
+    await setVisibility(a.page, 'hidden');
+    await expect
+      .poll(() => server.doc('shared')?.sets[SET]?.deletedAt ?? null, { timeout: 5000 })
+      .not.toBeNull();
+
+    // B resumes: the open set is replaced by the message and a Back control; nothing can be counted.
+    await setVisibility(b.page, 'visible');
+    await expect(
+      b.page.getByText('This set was removed on another device.', { exact: true }),
+    ).toBeVisible({ timeout: 5000 });
+    await expect(b.page.getByRole('button', { name: /^Back/ })).toBeVisible();
+    await expect(b.page.getByRole('button', { name: /^Found one more / })).toHaveCount(0);
+    expect(await readStoredCount(b.page, SET, '32174', 72)).toBeNull();
+
+    await b.page.getByRole('button', { name: /^Back/ }).click();
+    await expect(b.page.getByText('No sets yet. Add one to start sorting.')).toBeVisible();
   } finally {
     await a.context.close();
     await b.context.close();

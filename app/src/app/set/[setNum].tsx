@@ -453,7 +453,11 @@ export default function SetScreen() {
   const setNum = isValidSetNum(raw) ? raw : null;
   const state = useSortingSet(setNum);
 
-  if (state.status === 'ready') return <SortingScreen key={state.set.setNum} ready={state} />;
+  // A set removed on another device while it was open (Y12): the message below replaces the screen.
+  const removedElsewhere = state.status === 'ready' && state.removedElsewhere;
+  if (state.status === 'ready' && !removedElsewhere) {
+    return <SortingScreen key={state.set.setNum} ready={state} />;
+  }
 
   const headerPaddingX = Math.max(space.screenX, insets.left, insets.right);
 
@@ -479,6 +483,16 @@ export default function SetScreen() {
           style={{ marginTop: space.xxl, marginHorizontal: headerPaddingX }}
         >
           {"This set isn't on this device."}
+        </AppText>
+      ) : null}
+
+      {removedElsewhere ? (
+        <AppText
+          variant="body"
+          color="textMuted"
+          style={{ marginTop: space.xxl, marginHorizontal: headerPaddingX }}
+        >
+          This set was removed on another device.
         </AppText>
       ) : null}
 

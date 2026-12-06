@@ -36,21 +36,29 @@ export interface RecentChangesSheetProps {
   queue: WriteQueue;
 }
 
-// What the sheet needs to know about the part of one entry: its key and how many it needs. A part
-// the store does not know cannot be undone, so its row is disabled rather than throwing.
-function requiredOf(store: SortingStore, entry: ChangeEntry): { key: string; required: number } {
+// What a row needs to know about the part of its entry: its key, and whether and by how much Undo
+// would change it. A sync entry names no part and has no Undo (D-15), and a part the store does not
+// know cannot be undone: both rows are disabled rather than throwing.
+function undoState(
+  store: SortingStore,
+  entry: ChangeEntry,
+): { key: string; delta: number; disabled: boolean } {
   const key = partKey(entry.partNum, entry.colorId);
+  if (entry.kind === 'sync') return { key, delta: 0, disabled: true };
+  let required = 0;
+  let found = 0;
   try {
-    return { key, required: store.part(key).required };
+    required = store.part(key).required;
+    found = store.getFound(key);
   } catch {
-    return { key, required: 0 };
+    // An unknown part: required 0 makes the clamped result equal the count, so Undo is disabled.
   }
+  return { key, ...undoChange(entry, found, required) };
 }
 
 // True when Undo on this row would change nothing (the same rule the row's button follows).
 function undoIsDisabled(store: SortingStore, entry: ChangeEntry): boolean {
-  const { key, required } = requiredOf(store, entry);
-  return undoChange(entry, store.getFound(key), required).disabled;
+  return undoState(store, entry).disabled;
 }
 
 // The same banner as the grid's, above the list, while a write has failed (D-02). The sheet stays
@@ -84,8 +92,7 @@ function ChangeRow({
   buttonRef: (node: ComponentRef<typeof Pressable> | null) => void;
 }) {
   const { color, space } = useTheme();
-  const { key, required } = requiredOf(store, entry);
-  const { delta, disabled } = undoChange(entry, store.getFound(key), required);
+  const { key, delta, disabled } = undoState(store, entry);
   const text = entryText(entry);
   const isSync = entry.kind === 'sync';
   return (
