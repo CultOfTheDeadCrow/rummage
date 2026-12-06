@@ -13,6 +13,14 @@ import { SyncKeyBox, spokenKey } from '../SyncKeyBox';
 // Plan 06-09: the key box (D-03) and Copy key (SYNC-02) inside the Sync & backup card.
 
 jest.mock('../../sync/clipboard', () => ({ copyText: jest.fn() }));
+// The card hides the QR code when Settings loses focus; outside a navigator, focus is "always".
+jest.mock('expo-router', () => ({
+  ...jest.requireActual('expo-router'),
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('react').useEffect(effect, [effect]);
+  },
+}));
 jest.mock('../../sync/keyFlows', () => ({ generateNewKey: jest.fn() }));
 const mockSetInviteCode = jest.fn((_code: string) => Promise.resolve());
 jest.mock('../../sync/syncEngine', () => ({
@@ -287,5 +295,53 @@ describe('SyncCard new-key dialog (Y6)', () => {
     expect(screen.getByRole('button', { name: 'Cancel' }).props.accessibilityState).toMatchObject({
       disabled: false,
     });
+  });
+});
+
+describe('SyncCard QR code (Y3)', () => {
+  it('is hidden by default and Show QR code toggles it, announcing the state', async () => {
+    await renderCard();
+    expect(screen.queryByTestId('qr-tile')).toBeNull();
+    const show = screen.getByRole('button', { name: 'Show QR code' });
+    expect(show.props.accessibilityState).toMatchObject({ expanded: false });
+
+    await fireEvent.press(show);
+    expect(screen.getByTestId('qr-tile')).toBeTruthy();
+    const hide = screen.getByRole('button', { name: 'Hide QR code' });
+    expect(hide.props.accessibilityState).toMatchObject({ expanded: true });
+    expect(screen.getByText(/Point your other device's camera at this code/)).toBeTruthy();
+
+    await fireEvent.press(hide);
+    expect(screen.queryByTestId('qr-tile')).toBeNull();
+  });
+
+  it('the tile label never contains the key', async () => {
+    await renderCard();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show QR code' }));
+    const tile = screen.getByTestId('qr-tile');
+    expect(tile.props.accessibilityLabel).toBe(
+      'QR code of your sync key. The key is also shown as text above.',
+    );
+    expect(tile.props.accessibilityLabel).not.toContain(KEY);
+    expect(tile.props['aria-label']).not.toContain(KEY);
+  });
+
+  it('with no key the QR button is disabled', async () => {
+    await act(async () => syncStore.publish({ key: null }));
+    await renderCard();
+    expect(
+      screen.getByRole('button', { name: 'Show QR code' }).props.accessibilityState,
+    ).toMatchObject({ disabled: true });
+  });
+
+  it('a key that cannot be drawn shows the failure line and keeps the key text and Copy key', async () => {
+    // Lower case cannot be held by the alphanumeric mode, so the matrix throws.
+    await act(async () => syncStore.publish({ key: KEY.toLowerCase() }));
+    await renderCard();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show QR code' }));
+    expect(screen.getByText("Couldn't draw the QR code. Copy the key text instead.")).toBeTruthy();
+    expect(screen.queryByTestId('qr-tile')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy key' })).toBeTruthy();
+    expect(screen.getByTestId('sync-key')).toBeTruthy();
   });
 });

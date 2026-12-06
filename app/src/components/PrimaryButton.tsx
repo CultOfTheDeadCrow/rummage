@@ -19,6 +19,8 @@ export interface PrimaryButtonProps {
    * only accompanies them.
    */
   variant?: 'primary' | 'secondary' | 'destructive';
+  /** A button that shows or hides something (Show QR code): exposes aria-expanded. */
+  expanded?: boolean;
   /** Defaults to the label; give it when the visible label is a bare verb ("Undo"). */
   accessibilityLabel?: string;
   /** The Pressable, so focus can be moved to the button (the confirm dialog opens on Cancel). */
@@ -35,6 +37,7 @@ export function PrimaryButton({
   disabled = false,
   busy = false,
   variant = 'primary',
+  expanded,
   accessibilityLabel,
   buttonRef,
 }: PrimaryButtonProps) {
@@ -54,7 +57,8 @@ export function PrimaryButton({
       ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled, busy }}
+      accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }) }}
+      aria-expanded={expanded}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({

@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { copyText } from '../sync/clipboard';
@@ -7,6 +7,7 @@ import { formatKey } from '../sync/key';
 import { generateNewKey } from '../sync/keyFlows';
 import { getSyncEngine } from '../sync/syncEngine';
 import { useSyncState } from '../sync/syncStore';
+import { subscribeSyncTriggers } from '../sync/triggers';
 import { useRepositories } from '../data/RepositoriesProvider';
 import { useTheme } from '../theme/ThemeProvider';
 import { sync as syncTokens } from '../theme/tokens';
@@ -16,6 +17,7 @@ import { focusNodeWhenReady } from './focusNode';
 import { Icon } from './Icon';
 import { InviteCodeField } from './InviteCodeField';
 import { PrimaryButton } from './PrimaryButton';
+import { QrCode } from './QrCode';
 import { SwitchRow } from './SwitchRow';
 import { SyncKeyBox } from './SyncKeyBox';
 import { SyncStatusLine } from './SyncStatusLine';
@@ -133,6 +135,23 @@ export function SyncCard() {
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const generateRow = useRef<ComponentRef<typeof Pressable>>(null);
+  // The QR code (D-02): hidden by default, never stored, and hidden again when Settings loses focus
+  // or the app goes to the background, so it is not left on a screen someone else can see.
+  const [qrOpen, setQrOpen] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      return () => setQrOpen(false);
+    }, []),
+  );
+  useEffect(
+    () =>
+      subscribeSyncTriggers({
+        onHidden: () => setQrOpen(false),
+        onVisible: () => undefined,
+        onOnline: () => undefined,
+      }),
+    [],
+  );
 
   // The stored switch value loads with the sync state, so it is never shown in a guessed state.
   if (!sync.loaded) return null;
@@ -238,7 +257,7 @@ export function SyncCard() {
             </AppText>
           )}
         </View>
-        {/* Two equal buttons wrap under each other at large text; plan 06-13 adds Show QR code. */}
+        {/* Two equal buttons wrap under each other at large text. */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
           <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 140 }}>
             <PrimaryButton
@@ -248,7 +267,17 @@ export function SyncCard() {
               onPress={onCopy}
             />
           </View>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 140 }}>
+            <PrimaryButton
+              label={qrOpen ? 'Hide QR code' : 'Show QR code'}
+              variant="secondary"
+              disabled={!sync.key}
+              expanded={qrOpen}
+              onPress={() => setQrOpen((open) => !open)}
+            />
+          </View>
         </View>
+        {qrOpen && sync.key ? <QrCode keyText={sync.key} /> : null}
         <AppText accessibilityLiveRegion="polite" style={HIDDEN}>
           {copied ? 'Key copied' : ''}
         </AppText>

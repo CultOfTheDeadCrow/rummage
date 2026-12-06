@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { addSetFromSearch, openSetCard, readStoredCount } from './helpers';
+import { formatKey } from '../src/sync/key';
 import { createFakeSyncServer, installSyncFake } from './syncFake';
 
 // SYNC-03 (plan 06-13, D-04 to D-07): a key is typed or pasted into the in-app entry screen, checked
@@ -254,4 +255,46 @@ test('key rows are off while Sync is off', async ({ page, context }) => {
   await page.getByRole('tab', { name: 'Sets' }).click();
   await expect(page.getByText('No sets yet. Add one to start sorting.')).toBeVisible();
   await expect(page.getByRole('button', { name: OFFER })).toHaveCount(0);
+});
+
+// SYNC-02 (plan 06-13, D-01, D-02): the key as a QR code another device's camera can read, only on
+// request, and never left on screen.
+
+test('the QR stays hidden until asked and hides again', async ({ page, context }) => {
+  await installSyncFake(context, createFakeSyncServer());
+  const key = await openSettings(page);
+  const tile = page.getByRole('img', { name: /QR code of your sync key/ });
+  await expect(tile).toHaveCount(0);
+
+  // Show: the tile is drawn, the button says Hide and announces its state, the label never speaks the key.
+  await page.getByRole('button', { name: 'Show QR code' }).click();
+  await expect(tile).toBeVisible();
+  const hide = page.getByRole('button', { name: 'Hide QR code' });
+  await expect(hide).toHaveAttribute('aria-expanded', 'true');
+  const label = (await tile.getAttribute('aria-label')) ?? '';
+  expect(label).toBe('QR code of your sync key. The key is also shown as text above.');
+  expect(label).not.toContain(key);
+  expect(label).not.toContain(formatKey(key));
+  await expect(page.getByText(/Point your other device's camera at this code/)).toBeVisible();
+  // 200 px square, with the key text still shown above it.
+  const box = await tile.boundingBox();
+  expect(box?.width).toBe(200);
+  expect(box?.height).toBe(200);
+  await expect(page.getByTestId('sync-key')).toHaveText(KEY_TEXT);
+
+  // Settings loses focus: hidden again.
+  await page.getByRole('tab', { name: 'Sets' }).click();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByRole('button', { name: 'Show QR code' })).toBeVisible();
+  await expect(tile).toHaveCount(0);
+
+  // The app goes to the background: hidden again.
+  await page.getByRole('button', { name: 'Show QR code' }).click();
+  await expect(tile).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(tile).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show QR code' })).toBeVisible();
 });
