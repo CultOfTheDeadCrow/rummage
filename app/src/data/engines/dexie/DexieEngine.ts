@@ -167,9 +167,52 @@ export function createDexieEngine(name: string): DexieEngine {
     return { setNum, unusedImageUrls };
   }
 
+  // Keeps the newest HISTORY_KEEP entries of a set: primary keys of the set's entries ascend by id.
+  // The count is a cheap index read; the keys are fetched only when something must go.
+  async function pruneHistory(setNum: string): Promise<void> {
+    const kept = await db.change_log.where('setNum').equals(setNum).count();
+    if (kept > HISTORY_KEEP) {
+      const keys = await db.change_log.where('setNum').equals(setNum).primaryKeys();
+      await db.change_log.bulkDelete(keys.slice(0, keys.length - HISTORY_KEEP));
+    }
+  }
+
+  // The one "Synced from another device" line of a merge that changed counts (D-15), written in the
+  // merge's own transaction. While the newest entry already is a sync entry the merge updates that
+  // entry's time and end count instead of adding a row. It names no part, so Undo has nothing to undo.
+  async function recordSyncEntry(
+    setNum: string,
+    from: number,
+    to: number,
+    nowIso: string,
+  ): Promise<void> {
+    const newest = await db.change_log.where('setNum').equals(setNum).last();
+    if (newest && newest.kind === 'sync') {
+      await db.change_log.update(newest.id, { at: nowIso, to });
+      return;
+    }
+    const fields: Omit<ChangeEntry, 'id'> = {
+      setNum,
+      partNum: '',
+      colorId: 0,
+      partName: '',
+      colorName: '',
+      from,
+      to,
+      kind: 'sync',
+      at: nowIso,
+    };
+    await db.change_log.add(fields as ChangeEntry);
+    await pruneHistory(setNum);
+  }
+
   // The decision and write of one remote entry, run inside a transaction over REMOVE_TABLES and
   // shared by applyRemoteSet and restoreSet (D-14).
-  async function applyRemoteInTx(setNum: string, remote: SyncSetEntry): Promise<ApplyRemoteResult> {
+  async function applyRemoteInTx(
+    setNum: string,
+    remote: SyncSetEntry,
+    nowIso: string,
+  ): Promise<ApplyRemoteResult> {
     const row = await db.sets.get(setNum);
     const parts =
       row && row.deletedAt === null
@@ -186,6 +229,9 @@ export function createDexieEngine(name: string): DexieEngine {
       await db.set_parts.update([setNum, c.partNum, c.colorId], { found: c.found });
     }
     await db.sets.put(plan.next);
+    // Only a merge that changed counts leaves a history line; a changed shopping flag or pile does not.
+    if (plan.changed.length > 0)
+      await recordSyncEntry(setNum, before, plan.next.partsFound, nowIso);
     return {
       kind: 'applied',
       changed: plan.changed,
@@ -343,13 +389,7 @@ export function createDexieEngine(name: string): DexieEngine {
 
             const fields = toEntryWithoutId(part, part.found, to, change.kind, nowIso);
             const id = await db.change_log.add(fields as ChangeEntry);
-            // Prune to the newest HISTORY_KEEP: primary keys of the set's entries ascend by id. The
-            // count is a cheap index read; the keys are fetched only when something must go.
-            const kept = await db.change_log.where('setNum').equals(setNum).count();
-            if (kept > HISTORY_KEEP) {
-              const keys = await db.change_log.where('setNum').equals(setNum).primaryKeys();
-              await db.change_log.bulkDelete(keys.slice(0, keys.length - HISTORY_KEEP));
-            }
+            await pruneHistory(setNum);
             return { found: to, entry: { ...fields, id } };
           }),
         );
@@ -431,9 +471,9 @@ export function createDexieEngine(name: string): DexieEngine {
 
       // One transaction: the row and its parts are read here, so the decision is made against what
       // is stored now, not against anything read before the network call (D-14).
-      applyRemoteSet: (setNum, remote) =>
+      applyRemoteSet: (setNum, remote, nowIso) =>
         guarded(() =>
-          db.transaction('rw', ...REMOVE_TABLES, () => applyRemoteInTx(setNum, remote)),
+          db.transaction('rw', ...REMOVE_TABLES, () => applyRemoteInTx(setNum, remote, nowIso)),
         ),
 
       // One transaction over the set row and its parts: the row and its counts land together or not
@@ -443,7 +483,7 @@ export function createDexieEngine(name: string): DexieEngine {
         guarded(() =>
           db.transaction('rw', ...REMOVE_TABLES, async () => {
             const row = await db.sets.get(file.setNum);
-            if (row && row.deletedAt === null) return applyRemoteInTx(file.setNum, remote);
+            if (row && row.deletedAt === null) return applyRemoteInTx(file.setNum, remote, nowIso);
             // No live row: only a remote that is not beaten by a local tombstone restores the set.
             const plan = planRemote(row, [], remote);
             if (plan.kind === 'kept-local' || plan.kind === 'unchanged') {

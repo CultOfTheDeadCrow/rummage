@@ -87,6 +87,7 @@ function ChangeRow({
   const { key, required } = requiredOf(store, entry);
   const { delta, disabled } = undoChange(entry, store.getFound(key), required);
   const text = entryText(entry);
+  const isSync = entry.kind === 'sync';
   return (
     <View
       testID={`change-row-${entry.id}`}
@@ -99,6 +100,8 @@ function ChangeRow({
         ...(first ? null : { borderTopWidth: 1, borderTopColor: color.border }),
       }}
     >
+      {/* A sync row marks itself with an icon; the words carry the meaning (UI-SPEC Y9). */}
+      {isSync ? <Icon name="refresh" size={16} color="textMuted" /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <AppText variant="body" numberOfLines={2}>
           {text}
@@ -107,16 +110,18 @@ function ChangeRow({
           {relativeTime(entry.at, new Date())}
         </AppText>
       </View>
-      <View style={{ flexShrink: 0 }}>
-        <PrimaryButton
-          variant="secondary"
-          label="Undo"
-          accessibilityLabel={`Undo: ${text}`}
-          disabled={disabled}
-          buttonRef={buttonRef}
-          onPress={() => onUndo(entry, key, delta)}
-        />
-      </View>
+      {isSync ? null : (
+        <View style={{ flexShrink: 0 }}>
+          <PrimaryButton
+            variant="secondary"
+            label="Undo"
+            accessibilityLabel={`Undo: ${text}`}
+            disabled={disabled}
+            buttonRef={buttonRef}
+            onPress={() => onUndo(entry, key, delta)}
+          />
+        </View>
+      )}
     </View>
   );
 }
