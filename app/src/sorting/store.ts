@@ -43,6 +43,14 @@ export interface SortingStore {
   settle(key: string, stored: number, idle: boolean): void;
   /** A write failed: show the stored value again (D-02). */
   revert(key: string, stored: number): void;
+  /**
+   * A sync merge stored `found` for this part (D-14). With no tap waiting (the shown count is the
+   * stored one) the new count is shown at once, through the same path as a tap, so totals, piles and
+   * a completed part's pending move follow. With a tap waiting nothing changes here: the database
+   * already holds the merged count, and that tap's own settle shows the merged count plus its delta,
+   * so a count the user just tapped never jumps back. An unknown key is ignored.
+   */
+  applyRemote(key: string, found: number): void;
 
   // Placement (D-08, D-09): which section each part of the open pile sits in. A part whose
   // completion changed stays where it is until a flush, so nothing moves under the finger.
@@ -329,6 +337,15 @@ export function createSortingStore(parts: SetPartRecord[]): SortingStore {
       const e = entry(key);
       e.stored = stored;
       show(key, e, stored);
+      startMoveTimerIfIdle(key);
+    },
+
+    applyRemote(key, found) {
+      const e = entries.get(key);
+      if (!e || e.shown !== e.stored) return;
+      const next = clamp(e, found);
+      e.stored = next;
+      show(key, e, next);
       startMoveTimerIfIdle(key);
     },
 

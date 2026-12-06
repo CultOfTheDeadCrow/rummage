@@ -236,22 +236,29 @@ function SortingScreen({ ready }: { ready: ReadySet }) {
     [nav.pile, store, lookup, pileSort],
   );
 
-  // What the screen reader hears after a choice of order; the live region below stays mounted so
-  // the change of its text is announced (UI-SPEC Y10).
-  const [announcement, setAnnouncement] = useState('');
+  // What the screen reader hears: the choice of order (UI-SPEC Y10) or, when a sync merge changed
+  // counts after that choice, the live update (UI-SPEC Y12). The region below stays mounted so the
+  // change of its text is announced. `at` is the merge count when the order was chosen, so a later
+  // merge wins without an effect setting state. The tiles, rings and footer follow a merge in place
+  // through the store; only screen readers need telling, with no toast and no focus move.
+  const [sortNote, setSortNote] = useState<{ text: string; at: number } | null>(null);
+  const announcement =
+    ready.remoteUpdate > (sortNote?.at ?? 0)
+      ? 'Counts updated from another device.'
+      : (sortNote?.text ?? '');
 
   // Choosing an order is an explicit action, so it applies at once: the rail re-sorts and the
   // selected pile stays (D-18, UI-SPEC Y10). The choice is stored by the hook.
   const onPileSort = useCallback(
     (sort: PileSort) => {
       setPileSort(sort);
-      setAnnouncement(`Piles sorted: ${PILE_SORT_LABELS[sort]}`);
+      setSortNote({ text: `Piles sorted: ${PILE_SORT_LABELS[sort]}`, at: ready.remoteUpdate });
       setNav((prev) => ({
         pile: prev.pile,
         order: railOrder(store.pileTotals(), lookup.familyOrder, sort, lookup.familyName),
       }));
     },
-    [setPileSort, store, lookup],
+    [setPileSort, store, lookup, ready.remoteUpdate],
   );
 
   // The rows are recomputed only when something moved (structure version), the column count, the

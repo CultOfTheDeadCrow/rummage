@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { loadCatalog } from '../catalog/loadCatalog';
 import { useRepositories } from '../data/RepositoriesProvider';
 import type { Catalog, PileSort, SetPartRecord, SetRecord } from '../data/types';
+import { registerOpenSet } from '../sync/syncBridge';
 import { catalogLookup, type CatalogLookup } from './catalogLookup';
 import { createSorting, type Sorting, type SortingActions } from './createSorting';
 import { registerQueue } from './queueRegistry';
-import type { SortingStore } from './store';
+import { partKey, type SortingStore } from './store';
 import type { WriteQueue } from './writeQueue';
 
 export type SortingSetState =
@@ -28,6 +29,11 @@ export type SortingSetState =
       pileSort: PileSort;
       /** Shows the new order at once and stores it in the background. */
       setPileSort(sort: PileSort): void;
+      /**
+       * Counts how many times a sync merge changed counts of this set while it was open. The screen
+       * announces the change to screen readers; the tiles already follow through the store (D-14).
+       */
+      remoteUpdate: number;
     };
 
 interface Loaded {
@@ -133,6 +139,25 @@ export function useSortingSet(setNum: string | null): SortingSetState {
     };
   }, [loadedSorting]);
 
+  // A sync merge that changed counts of this open set (D-14): the new counts go into the store, which
+  // updates the tiles, rings and footer in place, and the counter below tells the screen to announce it.
+  // Registered only for a built sorting, and unregistered when it is replaced or the screen goes away.
+  const loadedSetNum = loaded?.setNum ?? null;
+  const [remote, setRemote] = useState<{ sorting: Sorting; updates: number } | null>(null);
+  useEffect(() => {
+    if (!loadedSorting || loadedSetNum === null) return;
+    const { store } = loadedSorting;
+    return registerOpenSet(loadedSetNum, (event) => {
+      if (event.kind !== 'applied') return;
+      for (const p of event.changed) store.applyRemote(partKey(p.partNum, p.colorId), p.found);
+      setRemote((prev) => ({
+        sorting: loadedSorting,
+        updates: (prev?.sorting === loadedSorting ? prev.updates : 0) + 1,
+      }));
+    });
+  }, [loadedSorting, loadedSetNum]);
+  const remoteUpdate = remote !== null && remote.sorting === loadedSorting ? remote.updates : 0;
+
   const answered = setNum !== null && loaded?.setNum === setNum ? loaded : null;
 
   const hideFound =
@@ -190,12 +215,15 @@ export function useSortingSet(setNum: string | null): SortingSetState {
       setHideFound: () => undefined,
       pileSort: 'catalog',
       setPileSort: () => undefined,
+      remoteUpdate: 0,
     };
   }, [answered, setNum]);
 
   return useMemo<SortingSetState>(
     () =>
-      base.status === 'ready' ? { ...base, hideFound, setHideFound, pileSort, setPileSort } : base,
-    [base, hideFound, setHideFound, pileSort, setPileSort],
+      base.status === 'ready'
+        ? { ...base, hideFound, setHideFound, pileSort, setPileSort, remoteUpdate }
+        : base,
+    [base, hideFound, setHideFound, pileSort, setPileSort, remoteUpdate],
   );
 }
