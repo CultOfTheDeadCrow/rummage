@@ -196,14 +196,26 @@ test('a local tap is never reverted by a merge', async ({ browser }) => {
     await expect.poll(() => readStoredCount(b.page, SET, '32062', 0)).toBe(1);
 
     // The reply arrives with A's set, older than the tap: the tap stays, on screen and in storage.
+    // The tile's text is sampled inside the page every 50 ms, so a slow test runner cannot skip over
+    // a moment where the count dropped.
+    await b.page.evaluate((testId) => {
+      const w = window as unknown as { __samples: (string | null)[]; __sampler: number };
+      w.__samples = [];
+      w.__sampler = window.setInterval(() => {
+        const node = document.querySelector(
+          `[data-testid="${testId}"] [data-testid="stepper-count"]`,
+        );
+        w.__samples.push(node ? node.textContent : null);
+      }, 50);
+    }, BLACK_TILE);
     await Promise.all(held.splice(0).map((route) => route.fallback()));
-    const seen: string[] = [];
-    const until = Date.now() + 3000;
-    while (Date.now() < until) {
-      seen.push((await blackCount(b.page).textContent()) ?? '');
-      await b.page.waitForTimeout(100);
-    }
-    expect(seen.length).toBeGreaterThan(10);
+    await b.page.waitForTimeout(3000);
+    const seen = await b.page.evaluate(() => {
+      const w = window as unknown as { __samples: (string | null)[]; __sampler: number };
+      window.clearInterval(w.__sampler);
+      return w.__samples;
+    });
+    expect(seen.length).toBeGreaterThan(5);
     expect(seen.filter((text) => text !== '1 / 2' && text !== '2 / 2')).toEqual([]);
     expect(await readStoredCount(b.page, SET, '32062', 0)).toBeGreaterThanOrEqual(1);
   } finally {
