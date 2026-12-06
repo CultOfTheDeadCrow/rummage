@@ -130,7 +130,14 @@ export const sync = {
   detailImageMinHeight: 120,
   syncingDelayMs: 400,
   copiedMs: 2000,
+  // The QR tile of the sync key (UI-SPEC Y3): 200 px square including the quiet zone, 4 modules.
+  qrSize: 200,
+  qrQuietModules: 4,
 } as const;
+
+// The two QR colours (UI-SPEC Color): a QR code is read by a camera, so it is dark modules on a white
+// field in both themes, whatever the palette says. The only colours outside the palette.
+export const qr = { dark: '#111214', light: '#FFFFFF' } as const;
 
 // How far below the top a screen's first row starts (gap G-05-3, WebKit bug 301994). Kept out of
 // `space`, which must equal DESIGN.md value for value; the rule that uses these is in screenTop.ts.
@@ -158,6 +165,7 @@ export const darkTheme = {
   radius,
   space,
   size,
+  qr,
 };
 
 export type Theme = typeof darkTheme;
