@@ -7,6 +7,8 @@ import type { Repositories } from '../../data/repositories';
 import type { SetFile } from '../../data/types';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { createSorting } from '../createSorting';
+import { deliverResults } from '../../sync/syncBridge';
+import { partKey } from '../store';
 import { useSortingSet, type SortingSetState } from '../useSortingSet';
 
 // Plan 03-07 (WR-04): the store, the write queue and the tap actions are built once per loaded set,
@@ -152,5 +154,96 @@ describe('useSortingSet', () => {
     await waitFor(() => expect(latest?.status).toBe('failed'));
 
     expect(console.warn).toHaveBeenCalledWith('Could not load the set:', boom);
+  });
+
+  describe('a sync merge while the set is open (D-14, Y12)', () => {
+    const batch = (result: Parameters<typeof deliverResults>[0]['results'][string]) => ({
+      remote: { schemaVersion: 1 as const, sets: {} },
+      results: { [SET]: result },
+    });
+
+    it('puts the merged counts into the store and counts the update', async () => {
+      const repos = await seededRepos();
+      await render(tree(repos, true));
+      const first = await ready();
+      expect(first.remoteUpdate).toBe(0);
+
+      await act(async () => {
+        deliverResults(
+          batch({
+            kind: 'applied',
+            changed: [{ partNum: 'A', colorId: 4, found: 2 }],
+            partsFoundBefore: 0,
+            partsFoundAfter: 2,
+          }),
+        );
+      });
+
+      await waitFor(() => expect((latest as Ready).remoteUpdate).toBe(1));
+      const now = latest as Ready;
+      expect(now.store).toBe(first.store); // the same store: no remount
+      expect(now.store.getFound(partKey('A', 4))).toBe(2);
+      expect(now.removedElsewhere).toBe(false);
+    });
+
+    it('ignores results that changed no count and results of another set', async () => {
+      const repos = await seededRepos();
+      await render(tree(repos, true));
+      const first = await ready();
+
+      await act(async () => {
+        deliverResults(batch({ kind: 'kept-local' }));
+        deliverResults(batch({ kind: 'unchanged' }));
+        deliverResults({
+          remote: { schemaVersion: 1, sets: {} },
+          results: {
+            'OTHER-1': {
+              kind: 'applied',
+              changed: [{ partNum: 'A', colorId: 4, found: 3 }],
+              partsFoundBefore: 0,
+              partsFoundAfter: 3,
+            },
+          },
+        });
+      });
+
+      expect((latest as Ready).remoteUpdate).toBe(0);
+      expect(first.store.getFound(partKey('A', 4))).toBe(0);
+    });
+
+    it('marks the set removed elsewhere and turns its actions into no-ops', async () => {
+      const repos = await seededRepos();
+      await render(tree(repos, true));
+      const first = await ready();
+
+      await act(async () => {
+        deliverResults(batch({ kind: 'removed', unusedImageUrls: [] }));
+      });
+
+      await waitFor(() => expect((latest as Ready).removedElsewhere).toBe(true));
+      const now = latest as Ready;
+      now.actions.step(partKey('A', 4), 1);
+      now.actions.fill(partKey('A', 4));
+      expect(now.actions.undo(partKey('A', 4), -1, 1)).toBe(false);
+      expect(first.store.getFound(partKey('A', 4))).toBe(0);
+    });
+
+    it('stops listening when the screen goes away', async () => {
+      const repos = await seededRepos();
+      const view = await render(tree(repos, false));
+      const { store } = await ready();
+      await view.unmount();
+
+      deliverResults(
+        batch({
+          kind: 'applied',
+          changed: [{ partNum: 'A', colorId: 4, found: 3 }],
+          partsFoundBefore: 0,
+          partsFoundAfter: 3,
+        }),
+      );
+
+      expect(store.getFound(partKey('A', 4))).toBe(0);
+    });
   });
 });

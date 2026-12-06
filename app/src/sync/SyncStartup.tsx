@@ -7,6 +7,7 @@ import { subscribeLocalChanges } from './changeNotifier';
 import { createRestorer, registerAppRestorer } from './restore';
 import { restoreStore } from './restoreStore';
 import { createSyncScheduler } from './scheduler';
+import { deliverResults } from './syncBridge';
 import { attachSyncRepositories, getSyncEngine } from './syncEngine';
 import { syncStore } from './syncStore';
 import { subscribeSyncTriggers } from './triggers';
@@ -45,6 +46,8 @@ export function SyncStartup(): null {
     });
     registerAppRestorer(restorer);
     const unsubscribeResults = getSyncEngine().subscribeResults(restorer.handle);
+    // The set open on screen follows what the merge brought, without a reload (D-14).
+    const unsubscribeOpenSet = getSyncEngine().subscribeResults(deliverResults);
 
     const scheduler = createSyncScheduler({
       run: (reason) => {
@@ -64,6 +67,7 @@ export function SyncStartup(): null {
     return () => {
       clearTimeout(timer);
       unsubscribeResults();
+      unsubscribeOpenSet();
       registerAppRestorer(null);
       unsubscribeChanges();
       unsubscribeTriggers();

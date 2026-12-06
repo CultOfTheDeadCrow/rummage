@@ -90,7 +90,10 @@ export interface SetPartRecord {
 // history entry being undone (applied clamped, never restored as an absolute value) and that
 // entry's id: storage deletes the entry in the same write and records no entry of its own (D-16).
 // ChangeKind keeps 'undo' because rows of that kind written before D-16 still exist on devices.
-export type ChangeKind = 'step' | 'fill' | 'undo';
+// 'sync' is the one summary line of a merge from another device (D-15): it names no part (partNum '',
+// colorId 0, empty names), `from` and `to` are the set's found total before and after, and it has no
+// Undo. It is never part of a Change, only of a stored entry.
+export type ChangeKind = 'step' | 'fill' | 'undo' | 'sync';
 
 export type Change =
   | { kind: 'step'; delta: 1 | -1 }

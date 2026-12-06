@@ -49,6 +49,20 @@ describe('entryText', () => {
     ).toBe('−12 Plate 1 x 2 · Black');
   });
 
+  it('words a sync entry as Synced from another device, whatever its totals are', () => {
+    const sync = entry({
+      kind: 'sync',
+      partNum: '',
+      colorId: 0,
+      partName: '',
+      colorName: '',
+      from: 4,
+      to: 9,
+    });
+    expect(entryText(sync)).toBe('Synced from another device');
+    expect(entryText({ ...sync, from: 9, to: 4 })).toBe('Synced from another device');
+  });
+
   it('words an undo that adds parts as +n', () => {
     expect(entryText(entry({ kind: 'undo', from: 2, to: 5 }))).toBe('+3 Brick 2 x 4 · Red');
   });
@@ -118,6 +132,17 @@ describe('undoChange', () => {
     // The entry took 3 -> 5; two more taps made the count 7. Undo is -2, so 5, not 3.
     const { delta } = undoChange(entry({ from: 3, to: 5 }), 7, 12);
     expect(7 + delta).toBe(5);
+  });
+});
+
+describe('undoChange of a sync entry', () => {
+  const sync = entry({ kind: 'sync', partNum: '', colorId: 0, partName: '', colorName: '' });
+
+  it('is disabled for every count, so the row has no Undo (D-15)', () => {
+    for (const found of [0, 3, 12]) {
+      expect(undoChange({ ...sync, from: 2, to: 9 }, found, 12).disabled).toBe(true);
+    }
+    expect(undoChange({ ...sync, from: 2, to: 9 }, 5, 0)).toEqual({ delta: 0, disabled: true });
   });
 });
 

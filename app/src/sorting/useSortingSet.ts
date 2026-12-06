@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { loadCatalog } from '../catalog/loadCatalog';
 import { useRepositories } from '../data/RepositoriesProvider';
 import type { Catalog, PileSort, SetPartRecord, SetRecord } from '../data/types';
+import { registerOpenSet } from '../sync/syncBridge';
 import { catalogLookup, type CatalogLookup } from './catalogLookup';
 import { createSorting, type Sorting, type SortingActions } from './createSorting';
 import { registerQueue } from './queueRegistry';
-import type { SortingStore } from './store';
+import { partKey, type SortingStore } from './store';
 import type { WriteQueue } from './writeQueue';
 
 export type SortingSetState =
@@ -28,6 +29,16 @@ export type SortingSetState =
       pileSort: PileSort;
       /** Shows the new order at once and stores it in the background. */
       setPileSort(sort: PileSort): void;
+      /**
+       * Counts how many times a sync merge changed counts of this set while it was open. The screen
+       * announces the change to screen readers; the tiles already follow through the store (D-14).
+       */
+      remoteUpdate: number;
+      /**
+       * True once a sync removed this set on another device while it was open (Y12). The screen then
+       * shows the removed message with the Back control, and `actions` change nothing.
+       */
+      removedElsewhere: boolean;
     };
 
 interface Loaded {
@@ -43,6 +54,13 @@ interface Loaded {
 }
 
 const LOADING: SortingSetState = { status: 'loading' };
+
+// The actions of a set that was removed on another device: every call does nothing (Y12).
+const NO_ACTIONS: SortingActions = {
+  step: () => undefined,
+  fill: () => undefined,
+  undo: () => false,
+};
 
 /**
  * Loads a set, its parts and the catalog, and builds the store, the write queue and the tap actions
@@ -133,6 +151,40 @@ export function useSortingSet(setNum: string | null): SortingSetState {
     };
   }, [loadedSorting]);
 
+  // A sync merge that changed counts of this open set (D-14): the new counts go into the store, which
+  // updates the tiles, rings and footer in place, and the counter below tells the screen to announce it.
+  // Registered only for a built sorting, and unregistered when it is replaced or the screen goes away.
+  const loadedSetNum = loaded?.setNum ?? null;
+  // A removal elsewhere ends the visit: nothing may be written for a set that is gone.
+  const [remote, setRemote] = useState<{
+    sorting: Sorting;
+    updates: number;
+    removed: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (!loadedSorting || loadedSetNum === null) return;
+    const { store } = loadedSorting;
+    return registerOpenSet(loadedSetNum, (event) => {
+      if (event.kind === 'removed') {
+        setRemote((prev) => ({
+          sorting: loadedSorting,
+          updates: prev?.sorting === loadedSorting ? prev.updates : 0,
+          removed: true,
+        }));
+        return;
+      }
+      for (const p of event.changed) store.applyRemote(partKey(p.partNum, p.colorId), p.found);
+      setRemote((prev) => ({
+        sorting: loadedSorting,
+        updates: (prev?.sorting === loadedSorting ? prev.updates : 0) + 1,
+        removed: prev?.sorting === loadedSorting && prev.removed,
+      }));
+    });
+  }, [loadedSorting, loadedSetNum]);
+  const remoteNow = remote !== null && remote.sorting === loadedSorting ? remote : null;
+  const remoteUpdate = remoteNow?.updates ?? 0;
+  const removedElsewhere = remoteNow?.removed ?? false;
+
   const answered = setNum !== null && loaded?.setNum === setNum ? loaded : null;
 
   const hideFound =
@@ -190,12 +242,25 @@ export function useSortingSet(setNum: string | null): SortingSetState {
       setHideFound: () => undefined,
       pileSort: 'catalog',
       setPileSort: () => undefined,
+      remoteUpdate: 0,
+      removedElsewhere: false,
     };
   }, [answered, setNum]);
 
   return useMemo<SortingSetState>(
     () =>
-      base.status === 'ready' ? { ...base, hideFound, setHideFound, pileSort, setPileSort } : base,
-    [base, hideFound, setHideFound, pileSort, setPileSort],
+      base.status === 'ready'
+        ? {
+            ...base,
+            actions: removedElsewhere ? NO_ACTIONS : base.actions,
+            hideFound,
+            setHideFound,
+            pileSort,
+            setPileSort,
+            remoteUpdate,
+            removedElsewhere,
+          }
+        : base,
+    [base, hideFound, setHideFound, pileSort, setPileSort, remoteUpdate, removedElsewhere],
   );
 }

@@ -161,6 +161,112 @@ describe('SortingStore', () => {
   });
 });
 
+describe('applyRemote (a sync merge, D-14)', () => {
+  it('shows the merged count on an idle key and keeps totals and piles in step', () => {
+    const store = createSortingStore([part('A', 12, 'reds', 2), part('B', 5, 'blues', 1)]);
+    const onA = jest.fn();
+    const onB = jest.fn();
+    const onTotals = jest.fn();
+    store.subscribeKey(A, onA);
+    store.subscribeKey(B, onB);
+    store.subscribeTotals(onTotals);
+
+    store.applyRemote(A, 7);
+
+    expect(store.getFound(A)).toBe(7);
+    expect(store.getStored(A)).toBe(7);
+    expect(store.setTotals()).toEqual({ required: 17, found: 8 });
+    expect(store.pileTotal('reds')).toEqual({ familyId: 'reds', required: 12, found: 7 });
+    expect(onA).toHaveBeenCalledTimes(1);
+    expect(onTotals).toHaveBeenCalledTimes(1);
+    expect(onB).not.toHaveBeenCalled();
+  });
+
+  it('clamps to 0..required and ignores an unknown key', () => {
+    const store = createSortingStore([part('A', 12, 'reds', 2)]);
+    store.applyRemote(A, 40);
+    expect(store.getFound(A)).toBe(12);
+    store.applyRemote(A, -3);
+    expect(store.getFound(A)).toBe(0);
+    expect(() => store.applyRemote(partKey('ZZ', 9), 3)).not.toThrow();
+    expect(store.setTotals()).toEqual({ required: 12, found: 0 });
+  });
+
+  it('changes nothing on a key with a tap waiting, and the tap settles on the merged count plus its delta', async () => {
+    // The merge stored 5 for A; the user's + was queued on top of it, so storage answers 6.
+    const parts = [part('A', 12), part('B', 5)];
+    const storage = fakeStorage(parts);
+    storage.stored.set(A, 5);
+    const { store, actions } = createSorting(parts, storage.apply);
+
+    actions.step(A, 1);
+    expect(store.getFound(A)).toBe(1);
+    store.applyRemote(A, 5);
+    expect(store.getFound(A)).toBe(1); // never jumps back or sideways under the finger
+    expect(store.getStored(A)).toBe(0);
+
+    await flush();
+    expect(store.getFound(A)).toBe(6);
+    expect(store.getStored(A)).toBe(6);
+  });
+
+  it('shows a remote lower count only when no tap is waiting', () => {
+    const store = createSortingStore([part('A', 12, 'reds', 4)]);
+    store.step(A, 1); // shown 5, stored 4: a write is on its way
+    store.applyRemote(A, 1);
+    expect(store.getFound(A)).toBe(5);
+    store.settle(A, 5, true);
+    store.applyRemote(A, 1);
+    expect(store.getFound(A)).toBe(1);
+  });
+
+  describe('placement', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    function pileStore() {
+      const store = createSortingStore([
+        part('A', 2, 'reds', 1),
+        part('B', 5, 'reds', 5),
+        part('C', 1, 'blues'),
+      ]);
+      store.setActivePile('reds');
+      return store;
+    }
+    const pending = (store: ReturnType<typeof createSortingStore>) =>
+      [...store.pendingKeys()].sort();
+
+    it('marks a part the merge completes as pending, and moves it only after the move delay', () => {
+      const store = pileStore();
+      const onStructure = jest.fn();
+      store.subscribeStructure(onStructure);
+
+      store.applyRemote(A, 2);
+      expect(pending(store)).toEqual([A]);
+      expect(onStructure).not.toHaveBeenCalled(); // nothing moves under a finger
+
+      jest.advanceTimersByTime(1000 + 150);
+      expect(pending(store)).toEqual([]);
+      expect(onStructure).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks a part the merge un-completes as pending too', () => {
+      const store = pileStore();
+      store.applyRemote(B, 2);
+      expect(pending(store)).toEqual([B]);
+      jest.advanceTimersByTime(1000 + 150);
+      expect(pending(store)).toEqual([]);
+    });
+
+    it('moves a completed part of another pile at once, without a pending move', () => {
+      const store = pileStore();
+      store.applyRemote(partKey('C', 1), 1);
+      expect(pending(store)).toEqual([]);
+      expect(store.getFound(partKey('C', 1))).toBe(1);
+    });
+  });
+});
+
 describe('write queue failure and retry', () => {
   it('reverts a failed key, drops its later writes, records them in order, other keys keep writing', async () => {
     const { store, actions, queue, failing, calls } = setup();

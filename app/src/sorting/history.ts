@@ -11,11 +11,16 @@ const HOUR_MS = 60 * MINUTE_MS;
 
 const DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 
+/** The summary line of a merge from another device (D-15, UI-SPEC Y9). */
+export const SYNC_ENTRY_TEXT = 'Synced from another device';
+
 /**
  * "+1 <part> · <colour>", "−1 …", "Filled <a>→<b> …". Anything else is worded by its applied delta
- * (`to − from`), so an undone fill reads "−12 …" and an undo of a −1 reads "+1 …".
+ * (`to − from`), so an undone fill reads "−12 …" and an undo of a −1 reads "+1 …". A sync entry
+ * names no part: it reads "Synced from another device".
  */
 export function entryText(entry: ChangeEntry): string {
+  if (entry.kind === 'sync') return SYNC_ENTRY_TEXT;
   const what = `${entry.partName} · ${entry.colorName}`;
   if (entry.kind === 'fill') return `Filled ${entry.from}${ARROW}${entry.to} ${what}`;
   const delta = entry.to - entry.from;
@@ -43,13 +48,15 @@ export function relativeTime(atIso: string, now: Date): string {
 
 /**
  * Undo applies the opposite delta, clamped to 0..required, never an old absolute value (D-07).
- * It is disabled when the clamped result equals the current count.
+ * It is disabled when the clamped result equals the current count. A sync entry has no Undo at all,
+ * so it is always disabled and its row shows no button.
  */
 export function undoChange(
   entry: ChangeEntry,
   currentFound: number,
   required: number,
 ): { delta: number; disabled: boolean } {
+  if (entry.kind === 'sync') return { delta: 0, disabled: true };
   const delta = entry.from - entry.to;
   const next = Math.max(0, Math.min(required, currentFound + delta));
   return { delta, disabled: next === currentFound };

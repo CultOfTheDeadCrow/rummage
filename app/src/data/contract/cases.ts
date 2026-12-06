@@ -2,7 +2,12 @@
 // Dexie again in a real browser on the /spike page and in Playwright. No Jest and no Node APIs, so a
 // browser page can run them too.
 
-import type { ProgressRepository, Repositories, SetsRepository } from '../repositories';
+import {
+  HISTORY_KEEP,
+  type ProgressRepository,
+  type Repositories,
+  type SetsRepository,
+} from '../repositories';
 import type { Change, SetFile, SetFilePart, SyncSetEntry } from '../types';
 
 /** The part of Repositories the first group of cases needs: add a set, load a set, write a tap. */
@@ -1427,6 +1432,196 @@ export const fullCases: ContractCase<Repositories>[] = [
         ['SYNC-1'],
         'no row appeared for the unknown set',
       );
+    },
+  },
+  {
+    name: 'applyRemoteSet that changes counts adds one sync history entry in the same transaction',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await progress.setFound('SYNC-1', '32062', 0, 2, T2);
+      const [step] = await progress.listChanges('SYNC-1'); // setFound writes no entry
+      checkEqual(step, undefined, 'setFound leaves no history');
+
+      const result = await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T3, found: [['32174', 72, 5]] }),
+        T3,
+      );
+      checkEqual((result as { kind: string }).kind, 'applied', 'result');
+
+      const entries = await progress.listChanges('SYNC-1');
+      checkEqual(entries.length, 1, 'one entry');
+      const { id: _id, ...entry } = entries[0];
+      void _id;
+      checkEqual(
+        entry,
+        {
+          setNum: 'SYNC-1',
+          partNum: '',
+          colorId: 0,
+          partName: '',
+          colorName: '',
+          from: 2,
+          to: 5,
+          kind: 'sync',
+          at: T3,
+        },
+        'the sync entry: found total before and after, no part',
+      );
+    },
+  },
+  {
+    name: 'a second changing apply updates the newest sync entry, a step in between starts a new one',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      const t4 = new Date(Date.parse(T3) + 60_000).toISOString();
+      const t5 = new Date(Date.parse(T3) + 120_000).toISOString();
+      const t6 = new Date(Date.parse(T3) + 180_000).toISOString();
+
+      await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T2, found: [['32174', 72, 3]] }),
+        T2,
+      );
+      await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T3, found: [['32174', 72, 7]] }),
+        t4,
+      );
+      let entries = await progress.listChanges('SYNC-1');
+      checkEqual(entries.length, 1, 'coalesced into one row');
+      checkEqual(
+        [entries[0].kind, entries[0].from, entries[0].to, entries[0].at],
+        ['sync', 0, 7, t4],
+        'the row keeps its start, takes the new end and time',
+      );
+
+      // A real tap in between: the next merge adds its own row after it.
+      await progress.applyChange('SYNC-1', '32062', 0, { kind: 'step', delta: 1 }, t5);
+      await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: t6, found: [['32174', 72, 9]] }),
+        t6,
+      );
+      entries = await progress.listChanges('SYNC-1');
+      checkEqual(
+        entries.map((e) => e.kind),
+        ['sync', 'step', 'sync'],
+        'sync, step, sync (newest first)',
+      );
+    },
+  },
+  {
+    name: 'applyRemoteSet writes no history when no count changed or the local side wins',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await progress.applyChange('SYNC-1', '32174', 72, { kind: 'step', delta: 1 }, T2);
+      const before = await progress.listChanges('SYNC-1');
+      checkEqual(before.length, 1, 'the step');
+
+      // Older remote: kept-local.
+      checkEqual(
+        (
+          await sync.applyRemoteSet(
+            'SYNC-1',
+            remoteEntry({ updatedAt: T1, found: [['32174', 72, 9]] }),
+            T3,
+          )
+        ).kind,
+        'kept-local',
+        'kept-local',
+      );
+      // Newer remote with the same counts but another shopping flag and pile: applied, no count moved.
+      const same = await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({
+          updatedAt: T3,
+          onShoppingList: true,
+          currentPile: 'reds',
+          found: [['32174', 72, 1]],
+        }),
+        T3,
+      );
+      checkEqual(
+        [(same as { kind: string }).kind, (same as { changed: unknown[] }).changed.length],
+        ['applied', 0],
+        'applied with an empty changed list',
+      );
+      // The same entry again: unchanged.
+      checkEqual(
+        (
+          await sync.applyRemoteSet(
+            'SYNC-1',
+            remoteEntry({
+              updatedAt: T3,
+              onShoppingList: true,
+              currentPile: 'reds',
+              found: [['32174', 72, 1]],
+            }),
+            T3,
+          )
+        ).kind,
+        'unchanged',
+        'unchanged',
+      );
+      checkEqual(await progress.listChanges('SYNC-1'), before, 'history is exactly as before');
+    },
+  },
+  {
+    name: 'a remote tombstone and restoreSet write no sync history',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T2, found: [['32174', 72, 3]] }),
+        T2,
+      );
+      checkEqual((await progress.listChanges('SYNC-1')).length, 1, 'the merge entry');
+      await sync.applyRemoteSet('SYNC-1', remoteEntry({ updatedAt: T3, deletedAt: T3 }), T3);
+      checkEqual(await progress.listChanges('SYNC-1'), [], 'a removal drops the history');
+
+      await sync.restoreSet(
+        syncSet(),
+        remoteEntry({ updatedAt: T3, found: [['32174', 72, 4]] }),
+        T3,
+      );
+      checkEqual(await progress.listChanges('SYNC-1'), [], 'a restored set starts with no history');
+    },
+  },
+  {
+    name: 'sync history entries are pruned to HISTORY_KEEP and are not part of the sync document',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      // HISTORY_KEEP steps fill the log, then one merge: the oldest step goes, the sync entry is newest.
+      const kept = HISTORY_KEEP;
+      for (let i = 0; i < kept; i++) {
+        const delta = i % 2 === 0 ? 1 : -1;
+        await progress.applyChange('SYNC-1', '32062', 0, { kind: 'step', delta }, T2);
+      }
+      const full = await progress.listChanges('SYNC-1', { limit: kept + 50 });
+      checkEqual(full.length, kept, 'the log is full');
+
+      await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T3, found: [['32174', 72, 6]] }),
+        T3,
+      );
+      const after = await progress.listChanges('SYNC-1', { limit: kept + 50 });
+      checkEqual(after.length, kept, 'still HISTORY_KEEP rows');
+      checkEqual(after[0].kind, 'sync', 'the sync entry is the newest');
+      checkEqual(after[after.length - 1].id, full[full.length - 2].id, 'the oldest step went');
+
+      const [row] = await sync.readForSync(T3);
+      checkEqual(
+        Object.keys(row).sort(),
+        ['found', 'set'],
+        'readForSync carries the row and its counts only',
+      );
+      const flat = JSON.stringify(row);
+      check(!flat.includes('Synced') && !flat.includes('"kind":"sync"'), 'no history in the row');
+      for (const field of ['hideFound', 'pileSort', 'change_log']) {
+        check(!flat.includes(field), `no ${field} in what sync reads`);
+      }
     },
   },
   {

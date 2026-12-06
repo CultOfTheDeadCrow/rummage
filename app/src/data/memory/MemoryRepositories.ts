@@ -80,10 +80,38 @@ export function createMemoryRepositories(): Repositories {
     return { setNum, unusedImageUrls };
   }
 
+  // The one "Synced from another device" line of a merge that changed counts (D-15). While the newest
+  // entry already is a sync entry it gets the merge's time and end count instead of a new row. It
+  // names no part, so Undo has nothing to undo.
+  function recordSyncEntry(setNum: string, from: number, to: number, nowIso: string): void {
+    const log = changes.get(setNum) ?? [];
+    const newest = log[log.length - 1];
+    if (newest && newest.kind === 'sync') {
+      newest.at = nowIso;
+      newest.to = to;
+      return;
+    }
+    log.push({
+      id: nextEntryId++,
+      setNum,
+      partNum: '',
+      colorId: 0,
+      partName: '',
+      colorName: '',
+      from,
+      to,
+      kind: 'sync',
+      at: nowIso,
+    });
+    if (log.length > HISTORY_KEEP) log.splice(0, log.length - HISTORY_KEEP);
+    changes.set(setNum, log);
+  }
+
   // The decision and write of one remote entry (D-14), shared by applyRemoteSet and restoreSet.
   function applyRemote(
     setNum: string,
     remote: Parameters<typeof planRemote>[2],
+    nowIso: string,
   ): ApplyRemoteResult {
     const row = sets.get(setNum);
     const rows = row && row.deletedAt === null ? (parts.get(setNum) ?? []) : [];
@@ -99,6 +127,8 @@ export function createMemoryRepositories(): Repositories {
       if (part) part.found = c.found;
     }
     sets.set(setNum, copySet(plan.next));
+    // Only a merge that changed counts leaves a history line; a changed shopping flag or pile does not.
+    if (plan.changed.length > 0) recordSyncEntry(setNum, before, plan.next.partsFound, nowIso);
     return {
       kind: 'applied',
       changed: plan.changed,
@@ -322,14 +352,14 @@ export function createMemoryRepositories(): Repositories {
       },
 
       // Synchronous from the read to the write: nothing can change the row in between (D-14).
-      async applyRemoteSet(setNum, remote) {
-        return applyRemote(setNum, remote);
+      async applyRemoteSet(setNum, remote, nowIso) {
+        return applyRemote(setNum, remote, nowIso);
       },
 
       // Synchronous from the read to the write, so the set row and its counts land together (SYNC-07).
       async restoreSet(file, remote, nowIso) {
         const row = sets.get(file.setNum);
-        if (row?.deletedAt === null) return applyRemote(file.setNum, remote);
+        if (row?.deletedAt === null) return applyRemote(file.setNum, remote, nowIso);
         // No live row: only a remote that is not beaten by a local tombstone restores the set.
         const plan = planRemote(row, [], remote);
         if (plan.kind === 'kept-local' || plan.kind === 'unchanged') return { kind: plan.kind };

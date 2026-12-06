@@ -118,7 +118,8 @@ export interface ProgressRepository {
   /**
    * The set's history, newest first by id: at most `limit` entries (default HISTORY_PAGE), and only
    * entries with an id lower than `beforeId` when it is given, which is how the next page is read.
-   * Rows of kind 'undo' (written before D-16) are skipped and do not count toward the limit.
+   * Rows of kind 'undo' (written before D-16) are skipped and do not count toward the limit; rows
+   * of kind 'sync' (a merge from another device, D-15) are listed like any other.
    * [] for an unknown set.
    */
   listChanges(setNum: string, options?: ChangePage): Promise<ChangeEntry[]>;
@@ -186,7 +187,12 @@ export interface SyncRepository {
    * as removeSet does, with the remote deletedAt and updatedAt, and reports the unused image URLs.
    * The same entry applied twice gives 'unchanged' the second time.
    *
-   * `nowIso` is not used by the apply yet; it is kept for the history entry of plan 06-14.
+   * A winning entry that changed at least one count also writes one history entry of kind 'sync' in
+   * the same transaction (D-15): partNum '', colorId 0, empty partName and colorName, `from` and `to`
+   * the set's partsFound before and after, `at` = nowIso. While the set's newest entry already is a
+   * sync entry it is updated (`at` = nowIso, `to` = partsFound after) instead of adding a row, and
+   * the set's entries are pruned to the newest HISTORY_KEEP. Any other result, and an apply that
+   * changed no count, writes no entry. History is local: readForSync never carries it.
    */
   applyRemoteSet(setNum: string, remote: SyncSetEntry, nowIso: string): Promise<ApplyRemoteResult>;
 

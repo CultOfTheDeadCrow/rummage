@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -242,6 +242,34 @@ describe('RecentChangesSheet', () => {
     await renderSheet(h);
     expect(await screen.findByText('+1 Part A · Red')).toBeTruthy();
     expect(screen.getByText('Just now')).toBeTruthy();
+  });
+
+  it('shows a sync entry as one row with its words, an icon and no Undo button (D-15)', async () => {
+    const h = await harness(async (repos) => {
+      await step(repos, 'A', 1);
+      // A merge from another device: one summary row written with the merge, newest of the set.
+      await repos.sync.applyRemoteSet(
+        SET,
+        {
+          updatedAt: new Date(Date.now() + 1000).toISOString(),
+          deletedAt: null,
+          dataVersion: 'test',
+          onShoppingList: false,
+          currentPile: null,
+          found: [['B', 4, 5]],
+        },
+        new Date().toISOString(),
+      );
+    });
+    await renderSheet(h);
+    expect(await screen.findByText('Synced from another device')).toBeTruthy();
+    const [syncRow, stepRow] = screen.getAllByTestId(/^change-row-/);
+    // The sync row has no Undo and no empty slot; the step row below it keeps its Undo.
+    expect(within(syncRow).queryAllByRole('button')).toHaveLength(0);
+    expect(within(stepRow).getAllByRole('button')).toHaveLength(1);
+    expect(undoButtons()).toHaveLength(1);
+    expect(undoButtons()[0].props.accessibilityLabel).toBe('Undo: +1 Part A · Red');
+    expect(within(syncRow).getByText('Just now')).toBeTruthy();
   });
 
   it('applies the opposite delta on Undo and removes that step, adding none', async () => {
