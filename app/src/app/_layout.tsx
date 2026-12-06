@@ -34,6 +34,8 @@ function RootStack() {
       <Stack.Screen name="(tabs)" />
       {/* D-11. fullScreenModal covers the tab bar on web (verified in e2e, RESEARCH A2). */}
       <Stack.Screen name="add" options={{ presentation: 'fullScreenModal' }} />
+      {/* D-04: the only way to enter a sync key (never a link), same presentation as add. */}
+      <Stack.Screen name="sync-key" options={{ presentation: 'fullScreenModal' }} />
       {/* D-13: the set screen a card opens; Phase 3 replaces it. */}
       <Stack.Screen name="set/[setNum]" />
     </Stack>

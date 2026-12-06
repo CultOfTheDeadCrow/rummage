@@ -1,0 +1,174 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { addSetFromSearch, openSetCard, readStoredCount } from './helpers';
+import { createFakeSyncServer, installSyncFake } from './syncFake';
+
+// SYNC-03 (plan 06-13, D-04 to D-07): a key is typed or pasted into the in-app entry screen, checked
+// with the server first, and only then saved. The device's own sets are kept and joined with the
+// saved progress; a wrong key changes nothing.
+
+const KEY_TEXT = /^[0-7][0-9A-HJKMNP-TV-Z]{3}(-[0-9A-HJKMNP-TV-Z]{4}){5}-[0-9A-HJKMNP-TV-Z]{2}$/;
+const LEOPARD = '1403-1';
+const HELMET =
+  'Duplo Figure, Early, Helmet Black, Yellow Legs, Green Suspenders and Black Bear Head Print, Yellow';
+const BIONICLE = '65415-1';
+const OFFER = 'Using Rummage on another device? Enter your sync key';
+const UNKNOWN_KEY = '7K3MQX9P4D2RW8NBT5VH6JCEZA';
+
+/** Opens Settings with a full load (like opening the app on it) and returns the device's key. */
+async function openSettings(page: Page): Promise<string> {
+  await page.goto('/settings');
+  const key = page.getByTestId('sync-key');
+  await expect(key).toHaveText(KEY_TEXT);
+  return ((await key.textContent()) ?? '').replaceAll('-', '');
+}
+
+/** What a person might type for a key: lower case, groups apart, 0 as o and 1 as l. */
+function sloppy(key: string): string {
+  return (key.match(/.{1,4}/g) ?? [])
+    .join(' ')
+    .toLowerCase()
+    .replaceAll('0', 'o')
+    .replaceAll('1', 'l');
+}
+
+test("a second device takes the first device's key and both sets meet", async ({
+  browser,
+  baseURL,
+}) => {
+  const server = createFakeSyncServer();
+  const a = await browser.newContext({ baseURL });
+  const b = await browser.newContext({ baseURL });
+  await installSyncFake(a, server);
+  await installSyncFake(b, server);
+  const pageA = await a.newPage();
+  const pageB = await b.newPage();
+  // Images stay on their way, so a restored set stays in the state the spec looks at.
+  await pageB.route('**/img/**', () => {});
+
+  // Device A: Racing Leopard with one part found, synced.
+  await pageA.goto('/');
+  await addSetFromSearch(pageA, 'leopard', /^Racing Leopard/);
+  await openSetCard(pageA, new RegExp(`^Racing Leopard, ${LEOPARD}`));
+  await pageA.getByRole('button', { name: `Found one more ${HELMET}`, exact: true }).click();
+  await expect.poll(() => readStoredCount(pageA, LEOPARD, '75729pr0007', 14)).toBe(1);
+  const keyA = await openSettings(pageA);
+  await expect
+    .poll(() => server.doc(keyA)?.sets[LEOPARD]?.found, { timeout: 15_000 })
+    .toEqual([['75729pr0007', 14, 1]]);
+
+  // Device B (fresh): its own set, then A's key typed the sloppy way.
+  await pageB.goto('/');
+  await addSetFromSearch(pageB, '65415', /^Bionicle Value Pack/);
+  // The card, not the search result of the same name: the set must be stored before the reload.
+  await expect(
+    pageB.getByRole('button', { name: /^Bionicle Value Pack, 65415-1, \d+ percent found/ }),
+  ).toBeVisible();
+  const keyB = await openSettings(pageB);
+  expect(keyB).not.toBe(keyA);
+
+  await pageB.getByRole('button', { name: 'Use an existing sync key' }).click();
+  await expect(pageB.getByRole('heading', { name: 'Use an existing sync key' })).toBeVisible();
+  const field = pageB.getByRole('textbox', { name: 'Sync key' });
+  await expect(field).toBeFocused();
+  await field.fill(sloppy(keyA));
+  await expect(pageB.getByText('26 of 26 characters')).toBeVisible();
+  await pageB.getByRole('button', { name: 'Use this key' }).click();
+
+  // The screen closes and Settings shows A's key.
+  await expect(pageB.getByRole('heading', { name: 'Use an existing sync key' })).toHaveCount(0);
+  await expect(pageB.getByTestId('sync-key')).toHaveText(KEY_TEXT);
+  expect(((await pageB.getByTestId('sync-key').textContent()) ?? '').replaceAll('-', '')).toBe(
+    keyA,
+  );
+
+  // B's Sets list has A's set (restored) and its own set.
+  await pageB.getByRole('tab', { name: 'Sets' }).click();
+  await expect(pageB.getByRole('button', { name: /^Bionicle Value Pack, 65415-1/ })).toBeVisible();
+  await expect(pageB.getByRole('button', { name: /^Racing Leopard, 1403-1/ })).toBeVisible();
+
+  // The document under A's key holds both sets, and nothing was ever sent in a URL.
+  await expect
+    .poll(() => Object.keys(server.doc(keyA)?.sets ?? {}).sort(), { timeout: 15_000 })
+    .toEqual([LEOPARD, BIONICLE]);
+  for (const request of server.requests) expect(request.search).toBe('');
+
+  await a.close();
+  await b.close();
+});
+
+test('an unknown key keeps the current one', async ({ page, context }) => {
+  const server = createFakeSyncServer();
+  await installSyncFake(context, server);
+  const current = await openSettings(page);
+  await expect.poll(() => server.requests.some((r) => r.method === 'PUT')).toBe(true);
+
+  await page.getByRole('button', { name: 'Use an existing sync key' }).click();
+  const field = page.getByRole('textbox', { name: 'Sync key' });
+  await field.fill(UNKNOWN_KEY);
+  await page.getByRole('button', { name: 'Use this key' }).click();
+
+  await expect(
+    page.getByText('No saved progress for this key. Check it and try again.'),
+  ).toBeVisible();
+  // The field keeps its text and focus so a typo can be fixed.
+  await expect(field).toHaveValue(UNKNOWN_KEY);
+  await expect(field).toBeFocused();
+
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('sync-key')).toHaveText(KEY_TEXT);
+  expect(((await page.getByTestId('sync-key').textContent()) ?? '').replaceAll('-', '')).toBe(
+    current,
+  );
+  // Nothing was saved under the unknown key: the server never saw a PUT for it.
+  expect(
+    server.requests.some((r) => r.method === 'PUT' && r.authorization === `Bearer ${UNKNOWN_KEY}`),
+  ).toBe(false);
+});
+
+test('the entry screen explains a wrong length, a bad character and the same key', async ({
+  page,
+  context,
+}) => {
+  const server = createFakeSyncServer();
+  await installSyncFake(context, server);
+  const current = await openSettings(page);
+  await page.getByRole('button', { name: 'Use an existing sync key' }).click();
+  const field = page.getByRole('textbox', { name: 'Sync key' });
+  const press = () => page.getByRole('button', { name: 'Use this key' }).click();
+
+  // Empty: the button stays enabled and reports the length.
+  await expect(page.getByText('0 of 26 characters')).toBeVisible();
+  await press();
+  await expect(
+    page.getByText('A sync key has 26 letters and numbers. You entered 0.'),
+  ).toBeVisible();
+
+  await field.fill('7K3M-QX9P');
+  await expect(page.getByText('8 of 26 characters')).toBeVisible();
+  await press();
+  await expect(
+    page.getByText('A sync key has 26 letters and numbers. You entered 8.'),
+  ).toBeVisible();
+
+  await field.fill('U'.repeat(26));
+  await press();
+  await expect(
+    page.getByText('A sync key never contains the letter U or symbols. Check it and try again.'),
+  ).toBeVisible();
+
+  await field.fill(sloppy(current));
+  await press();
+  await expect(page.getByText('This device already uses that key.')).toBeVisible();
+});
+
+test('the empty Sets screen offers the key entry', async ({ page, context }) => {
+  await installSyncFake(context, createFakeSyncServer());
+  await page.goto('/');
+  await expect(page.getByText('No sets yet. Add one to start sorting.')).toBeVisible();
+  const offer = page.getByRole('button', { name: OFFER });
+  await expect(offer).toBeVisible();
+
+  await offer.click();
+  await expect(page.getByRole('heading', { name: 'Use an existing sync key' })).toBeVisible();
+});

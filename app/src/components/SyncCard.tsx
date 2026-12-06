@@ -1,5 +1,6 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { copyText } from '../sync/clipboard';
 import { formatKey } from '../sync/key';
@@ -8,6 +9,7 @@ import { useSyncState } from '../sync/syncStore';
 import { useTheme } from '../theme/ThemeProvider';
 import { sync as syncTokens } from '../theme/tokens';
 import { AppText } from './AppText';
+import { Icon } from './Icon';
 import { InviteCodeField } from './InviteCodeField';
 import { PrimaryButton } from './PrimaryButton';
 import { SwitchRow } from './SwitchRow';
@@ -27,12 +29,52 @@ const DESCRIPTION_ON =
   'Saves your counts under your sync key and shares them with your other devices.';
 const DESCRIPTION_OFF = 'Your counts stay on this device until you turn sync on.';
 
+interface KeyRowProps {
+  label: string;
+  onPress: () => void;
+  disabled: boolean;
+  /** The label colour while enabled; a disabled row always reads `disabled`. */
+  tone?: 'text' | 'danger';
+  chevron?: boolean;
+}
+
+// One row of the key actions (UI-SPEC Y4): at least 44 high, a button role. Disabled while Sync is
+// off, with no press state; the hint under the rows says why.
+function KeyRow({ label, onPress, disabled, tone = 'text', chevron = false }: KeyRowProps) {
+  const { space, size } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      aria-disabled={disabled}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        minHeight: size.touch,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: space.l,
+      }}
+    >
+      <AppText variant="body" color={disabled ? 'disabled' : tone} style={{ flexShrink: 1 }}>
+        {label}
+      </AppText>
+      {chevron ? (
+        <Icon name="chevronRight" size={20} color={disabled ? 'disabled' : 'textMuted'} />
+      ) : null}
+    </Pressable>
+  );
+}
+
 /**
  * The "Sync & backup" card of Settings (UI-SPEC Y1): the Sync switch, the status line with Sync now,
  * and the sync key block. Plan 06-13 adds the QR code and the two key rows.
  */
 export function SyncCard() {
   const { color, space, radius } = useTheme();
+  const router = useRouter();
   const sync = useSyncState();
   // What the switch shows. After a failed save the on-screen value stays for the session (Y4).
   const [shown, setShown] = useState<boolean | null>(null);
@@ -167,6 +209,15 @@ export function SyncCard() {
             "Anyone with this key can see and change your progress. Save it in your password manager: without it, your progress can't be restored."
           }
         </AppText>
+      </View>
+      <View style={divider} />
+      <View>
+        <KeyRow
+          label="Use an existing sync key"
+          chevron
+          disabled={!enabled}
+          onPress={() => router.push('/sync-key')}
+        />
       </View>
     </View>
   );

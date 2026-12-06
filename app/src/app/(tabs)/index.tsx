@@ -5,12 +5,14 @@ import { ScrollView, View } from 'react-native';
 import { loadCatalog } from '../../catalog/loadCatalog';
 import { AppText } from '../../components/AppText';
 import { InstallBanner } from '../../components/InstallBanner';
+import { KeyOffer } from '../../components/KeyOffer';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SetsList } from '../../components/SetsList';
 import { SyncNotice } from '../../components/SyncNotice';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import type { Catalog, SetRecord } from '../../data/types';
 import { catalogLookup } from '../../sorting/catalogLookup';
+import { useRestoreEntries } from '../../sync/restoreStore';
 import { useSyncState } from '../../sync/syncStore';
 import { useScreenTopPadding } from '../../theme/screenTop';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -34,7 +36,8 @@ export default function SetsScreen() {
   // Counts up after a sync that changed or removed sets (06-05): reloading on it updates the cards
   // in place. `stored` stays on screen while the read runs, so there is no loading state and no
   // scroll reset (UI-SPEC Y7).
-  const { revision } = useSyncState();
+  const { revision, loaded: syncLoaded, enabled: syncEnabled } = useSyncState();
+  const restoring = useRestoreEntries();
 
   // Reload on focus so a set added in the modal shows without a manual refresh.
   useFocusEffect(
@@ -103,11 +106,17 @@ export default function SetsScreen() {
             <PrimaryButton label="Try again" onPress={() => setAttempt((n) => n + 1)} />
           </View>
         ) : stored ? (
-          <SetsList
-            sets={stored}
-            lookup={lookup}
-            onOpen={(setNum) => router.push(`/set/${setNum}`)}
-          />
+          <View>
+            <SetsList
+              sets={stored}
+              lookup={lookup}
+              onOpen={(setNum) => router.push(`/set/${setNum}`)}
+            />
+            {/* D-04, Y7: only with zero sets, nothing restoring, Sync on and everything loaded. */}
+            {stored.length === 0 && restoring.length === 0 && syncLoaded && syncEnabled ? (
+              <KeyOffer />
+            ) : null}
+          </View>
         ) : null}
       </View>
     </ScrollView>
