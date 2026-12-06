@@ -1,6 +1,6 @@
 import type { Repositories } from '../data/repositories';
 import { getProgress, type SyncApiResult } from './api';
-import { cleanKey, keyProblem } from './key';
+import { cleanKey, generateKey, keyProblem } from './key';
 import { getSyncEngine, type SyncEngine } from './syncEngine';
 
 // The two ways a device changes its sync key by hand (SYNC-03, SYNC-04). A key is only ever typed
@@ -35,11 +35,13 @@ export function checkEnteredKey(raw: string, currentKey: string | null): Entered
 export interface KeyFlowDeps {
   getProgress(key: string): Promise<SyncApiResult>;
   engine(): Pick<SyncEngine, 'reload' | 'sync'>;
+  newKey(): string;
 }
 
 const defaultDeps: KeyFlowDeps = {
   getProgress: (key) => getProgress(key),
   engine: () => getSyncEngine(),
+  newKey: () => generateKey(),
 };
 
 /** Publishes the stored key and starts a sync under it without waiting for the sync. */
@@ -82,4 +84,19 @@ export async function useExistingKey(
   }
   await adopt(deps.engine());
   return 'saved';
+}
+
+/**
+ * Replaces this device's key with a new random one in one write (D-08). Every set stays on the
+ * device, the old key's server document is left alone (D-10: there is no delete), and the first push
+ * under the new key is started without waiting for it, so an offline or failed push never undoes the
+ * new key. Rejects when the local save fails, with the old key still in place.
+ */
+export async function generateNewKey(
+  repositories: Repositories,
+  deps: KeyFlowDeps = defaultDeps,
+): Promise<void> {
+  const key = deps.newKey();
+  await repositories.syncState.update({ syncKey: key, lastSyncedAt: null, lastError: null });
+  await adopt(deps.engine());
 }

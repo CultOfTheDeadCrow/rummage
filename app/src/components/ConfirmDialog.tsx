@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentRef } from 'react';
+import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import { useReducedMotion } from '../sorting/useReducedMotion';
@@ -19,6 +19,10 @@ export interface ConfirmDialogProps {
   busy: boolean;
   /** A failure line shown above the buttons; both buttons stay enabled so the user can retry. */
   error: string | null;
+  /** Extra content between the body and the failure line (the new-key dialog's key box). It scrolls with the body. */
+  children?: ReactNode;
+  /** `destructive` (default) for the confirm button; `primary` for a confirmation that removes nothing. */
+  confirmVariant?: 'destructive' | 'primary';
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -36,6 +40,8 @@ function DialogBody({
   busyLabel,
   busy,
   error,
+  children,
+  confirmVariant = 'destructive',
   onCancel,
   onConfirm,
 }: Omit<ConfirmDialogProps, 'visible'>) {
@@ -61,7 +67,7 @@ function DialogBody({
   );
   const confirm = (
     <PrimaryButton
-      variant="destructive"
+      variant={confirmVariant}
       label={busy ? busyLabel : confirmLabel}
       accessibilityLabel={busy ? busyLabel : confirmLabel}
       disabled={busy}
@@ -118,6 +124,7 @@ function DialogBody({
           <AppText nativeID={BODY_ID} variant="body" color="textSoft">
             {body}
           </AppText>
+          {children ? <View style={{ marginTop: space.l, gap: space.l }}>{children}</View> : null}
         </ScrollView>
         {error ? (
           <AppText variant="body" color="danger" aria-live="assertive">

@@ -172,3 +172,86 @@ test('the empty Sets screen offers the key entry', async ({ page, context }) => 
   await offer.click();
   await expect(page.getByRole('heading', { name: 'Use an existing sync key' })).toBeVisible();
 });
+
+// SYNC-04 (plan 06-13, D-08 to D-11): a new key keeps every set on the device, shows the old key one
+// last time, and leaves the old key's document on the server. Nothing about keys works while Sync is off.
+
+test('a new key keeps the sets and leaves the old document', async ({ page, context }) => {
+  const server = createFakeSyncServer();
+  await installSyncFake(context, server);
+  await page.goto('/');
+  await addSetFromSearch(page, 'leopard', /^Racing Leopard/);
+  await expect(
+    page.getByRole('button', { name: /^Racing Leopard, 1403-1, \d+ percent found/ }),
+  ).toBeVisible();
+  const oldKey = await openSettings(page);
+  await expect
+    .poll(() => Object.keys(server.doc(oldKey)?.sets ?? {}), { timeout: 15_000 })
+    .toEqual([LEOPARD]);
+
+  // The dialog shows the current key and why to keep it, and opens on Cancel.
+  await page.getByRole('button', { name: 'Generate a new key' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Generate a new key?', level: 2 })).toBeVisible();
+  await expect(dialog.getByTestId('sync-key-old')).toHaveText(KEY_TEXT);
+  expect(((await dialog.getByTestId('sync-key-old').textContent()) ?? '').replaceAll('-', '')).toBe(
+    oldKey,
+  );
+  await expect(
+    dialog.getByText("You'll need this key to get back to the old progress."),
+  ).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Copy key' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+
+  // Cancel changes nothing.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Generate a new key' })).toBeFocused();
+  expect(((await page.getByTestId('sync-key').textContent()) ?? '').replaceAll('-', '')).toBe(
+    oldKey,
+  );
+
+  // Confirm: a different key, the sets stay, the first push goes out under the new key.
+  await page.getByRole('button', { name: 'Generate a new key' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Generate new key' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      ((await page.getByTestId('sync-key').textContent()) ?? '').replaceAll('-', ''),
+    )
+    .not.toBe(oldKey);
+  await expect(page.getByTestId('sync-key')).toHaveText(KEY_TEXT);
+  const newKey = ((await page.getByTestId('sync-key').textContent()) ?? '').replaceAll('-', '');
+  await expect(page.getByText('New sync key created.')).toBeAttached();
+
+  await expect
+    .poll(() => Object.keys(server.doc(newKey)?.sets ?? {}), { timeout: 15_000 })
+    .toEqual([LEOPARD]);
+  // The old key's document is left alone: there is no delete, so the old key still works (D-10).
+  expect(Object.keys(server.doc(oldKey)?.sets ?? {})).toEqual([LEOPARD]);
+  expect(server.requests.some((r) => r.method === 'DELETE')).toBe(false);
+
+  await page.getByRole('tab', { name: 'Sets' }).click();
+  await expect(page.getByRole('button', { name: /^Racing Leopard, 1403-1/ })).toBeVisible();
+});
+
+test('key rows are off while Sync is off', async ({ page, context }) => {
+  await installSyncFake(context, createFakeSyncServer());
+  await openSettings(page);
+  const existing = page.getByRole('button', { name: 'Use an existing sync key' });
+  const generate = page.getByRole('button', { name: 'Generate a new key' });
+  await expect(existing).toBeEnabled();
+  await expect(generate).toBeEnabled();
+  await expect(page.getByText('Turn sync on to use or change your key.')).toHaveCount(0);
+
+  await page.getByRole('switch', { name: 'Sync' }).click();
+  await expect(existing).toBeDisabled();
+  await expect(generate).toBeDisabled();
+  await expect(page.getByText('Turn sync on to use or change your key.')).toBeVisible();
+
+  // The offer on the empty Sets screen is hidden too.
+  await page.getByRole('tab', { name: 'Sets' }).click();
+  await expect(page.getByText('No sets yet. Add one to start sorting.')).toBeVisible();
+  await expect(page.getByRole('button', { name: OFFER })).toHaveCount(0);
+});

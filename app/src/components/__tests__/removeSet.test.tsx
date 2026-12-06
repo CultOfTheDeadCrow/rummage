@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
+import { Text } from 'react-native';
 
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { ConfirmDialog, type ConfirmDialogProps } from '../ConfirmDialog';
@@ -84,6 +85,20 @@ describe('ConfirmDialog', () => {
       screen.getByTestId('confirm-dialog-scrim', { includeHiddenElements: true }),
     );
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders children between the body and the failure line, and confirmVariant is optional', async () => {
+    await dialog({ children: <Text>Extra content</Text>, error: ERROR });
+    expect(screen.getByText('Extra content')).toBeTruthy();
+    expect(screen.getByText(ERROR)).toBeTruthy();
+    // The default confirm button still reads and acts as before.
+    expect(screen.getByRole('button', { name: 'Remove set' })).toBeTruthy();
+  });
+
+  it('confirmVariant primary still renders a working confirm button', async () => {
+    const { onConfirm } = await dialog({ confirmVariant: 'primary' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove set' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
   it('shows nothing while not visible', async () => {
