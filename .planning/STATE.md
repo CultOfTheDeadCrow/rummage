@@ -4,10 +4,10 @@ current_phase: 06
 current_phase_name: Sync
 status: executing
 stopped_at: Session resumed, proceeding to resume
-last_updated: "2026-12-06T09:20:17.732Z"
+last_updated: "2026-12-06T11:27:44.418Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 06 execution resumed (wave continue)
-state_head: 26d1e2860a9183d23671123ea6a592668322daca
+state_head: 1c352db196fe703ea0b722b686aa50b0f938517f
 progress:
   total_phases: 8
   completed_phases: 5
@@ -145,6 +145,7 @@ Open questions that need the user:
 | 261129-e6j | Spike page Back control and Settings Rebrickable footnote (UI review blockers) | 2026-11-29 | 9ee8783 | [261129-e6j-fix-spike-back-control-and-settings-rebr](./quick/261129-e6j-fix-spike-back-control-and-settings-rebr/) |
 | 261130-cg8 | Fix Phase 03 review warnings WR-01 (disposed store move timer) and WR-02 (useSortingSet stuck loading) | 2026-11-30 | cbbcf04 | [261130-cg8-fix-phase-03-review-warnings-wr-01-dispo](./quick/261130-cg8-fix-phase-03-review-warnings-wr-01-dispo/) |
 | 261205-uxz | Sync server abuse protection: invite code for new keys and global key/storage caps | 2026-12-05 | bfcba17 | [261205-uxz-sync-server-abuse-protection-global-caps](./quick/261205-uxz-sync-server-abuse-protection-global-caps/) |
+| 4 | Pin cross-spawn to 7.1.2 (npm override) to clear the critical npm audit finding | 2026-12-06 | 1c352db | — |
 
 ## Deferred Items
 
