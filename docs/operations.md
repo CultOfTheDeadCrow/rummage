@@ -250,6 +250,24 @@ on the VPS (the disk is assumed to be 40 GB, shared with other apps).
 Web `sha-` images are not pruned in GHCR yet (about 65 MB each; Promote needs only the one staging
 serves). That is a follow-up, not a blocker.
 
+## Containers on the VPS
+
+The stacks run in **rootful** Podman, reached through the system socket `/run/podman/podman.sock`
+(`scripts/deploy.sh` sets `DOCKER_HOST` to it; `deadshot` may use it through the socket's group).
+A plain `podman ps` as `deadshot` looks at the empty rootless store and lists nothing, and a
+rootless `podman volume` command would silently create a new, empty volume. So every command
+below goes through the socket, and anything that mounts volumes (the restic scripts) runs as root:
+
+```sh
+P="podman --url unix:///run/podman/podman.sock"
+$P ps --format '{{.Names}}'
+```
+
+Compose prefixes the names: the services are the containers `hetzner-deployment-<service>-1`, for
+example `hetzner-deployment-rummage-sync-production-1` and `hetzner-deployment-traefik-1`, and the
+volumes `hetzner-deployment_<volume>`. When `compose/backup.yml` runs on its own, compose warns
+about "orphan containers" (every live service): ignore it and never pass `--remove-orphans`.
+
 ## Log rotation
 
 The nginx containers and the sync container log to stdout and stderr, so rotation belongs to the
@@ -257,7 +275,8 @@ container engine. The
 infra repo sets no `logging:` options. Check what the VPS actually does:
 
 ```sh
-podman info --format '{{.Host.LogDriver}}'
+P="podman --url unix:///run/podman/podman.sock"   # the containers are rootful; see "Containers on the VPS"
+$P info --format '{{.Host.LogDriver}}'
 journalctl --disk-usage
 grep -R SystemMaxUse /etc/systemd/journald.conf /etc/systemd/journald.conf.d 2>/dev/null
 ```
@@ -278,12 +297,13 @@ curl -s -o /dev/null -H 'Authorization: Bearer CANARY-0123456789' https://rummag
 curl -s -o /dev/null -H 'Authorization: Bearer CANARY-0123456789' https://rummage-staging.infinite-sidequests.dev/api/v1/progress
 
 # on the VPS: the canary must appear 0 times, while the request itself must appear
-podman logs --since 10m traefik 2>&1 | grep -c CANARY
-podman logs --since 10m traefik 2>&1 | grep -c 'rummage-staging'
+P="podman --url unix:///run/podman/podman.sock"   # the containers are rootful; see "Containers on the VPS"
+$P logs --since 10m hetzner-deployment-traefik-1 2>&1 | grep -c CANARY
+$P logs --since 10m hetzner-deployment-traefik-1 2>&1 | grep -c 'rummage-sync-staging'
 ```
 
 The first count must be 0 and the second at least 1. Also check the sync container itself:
-`podman logs --since 10m rummage-sync-staging 2>&1 | grep -c CANARY` must print 0 while the same log
+`$P logs --since 10m hetzner-deployment-rummage-sync-staging-1 2>&1 | grep -c CANARY` must print 0 while the same log
 holds the `/api/v1/progress` request line.
 
 ### Observed on the VPS (2026-11-30)
@@ -394,20 +414,22 @@ How it is backed up, in two steps:
 2. On the host, the infra repo's restic run (`scripts/restic-backup.sh`, cron 02:00 daily, to
    Cloudflare R2, encrypted client-side) mounts `rummage_sync_production` read-only at
    `/backup-source/rummage-sync` and backs up `/backup-source/rummage-sync/backups` only. It keeps
-   the newest 2 restic snapshots (`restic forget --keep-last 2 --prune`), each of which holds the
+   the newest 2 restic snapshots of the whole repository (snapshots are taken with `--host hetzner`,
+   then `restic forget --group-by "" --keep-last 2 --prune`), each of which holds the
    dated files present at that time. `deploy/check-infra.py` fails if the mount is missing or
    writable, or if the bare `/backup-source/rummage-sync` directory is in the backup list.
 
 A backup by hand (before a risky change, or the first time, to confirm it lands in R2):
 
 ```sh
-podman exec rummage-sync-production /usr/local/bin/rummage-sync backup
-./scripts/restic-backup.sh
+P="podman --url unix:///run/podman/podman.sock"   # the containers are rootful; see "Containers on the VPS"
+$P exec hetzner-deployment-rummage-sync-production-1 /usr/local/bin/rummage-sync backup
+cd ~/hetzner-deployment && sudo ./scripts/restic-backup.sh   # as root, like the cron job
 ```
 
 The first command prints the path of the new dated file. It refuses to run when the database file
 does not exist, so it can never create and back up an empty one. After the second, list the
-snapshots with `restic snapshots` in the restic container (see `docs/BACKUPS.md`) and confirm the
+snapshots with `restic snapshots` in the restic container, as root (see `docs/BACKUPS.md`), and confirm the
 new snapshot holds the file (`restic ls latest | grep rummage-sync`).
 
 Restore the production database from a snapshot. The service is stopped for the copy, so a sync
@@ -416,19 +438,20 @@ during the restore simply fails and retries later; devices keep working offline.
 ```sh
 # 1. Restore the restic snapshot into a scratch directory (never straight into the live volume).
 #    The script runs `restic restore <snapshot> --target <dir>` in the restic container.
-./scripts/restic-restore.sh latest /tmp/rummage-restore      # or a snapshot id from `restic snapshots`
+cd ~/hetzner-deployment && sudo ./scripts/restic-restore.sh latest /tmp/rummage-restore   # or a snapshot id
 ls /tmp/rummage-restore/backup-source/rummage-sync/backups/  # pick a day: progress-YYYY-MM-DD.sqlite
 
 # 2. Check the chosen file.
 sqlite3 /tmp/rummage-restore/backup-source/rummage-sync/backups/progress-YYYY-MM-DD.sqlite 'PRAGMA integrity_check;'   # must print ok
 
 # 3. Stop the service, replace the database, remove the old journal files, start it again.
-podman stop rummage-sync-production
-VOL=$(podman volume inspect --format '{{.Mountpoint}}' "$(podman volume ls --format '{{.Name}}' | grep rummage_sync_production)")
+P="podman --url unix:///run/podman/podman.sock"   # the containers are rootful; see "Containers on the VPS"
+$P stop hetzner-deployment-rummage-sync-production-1
+VOL=$($P volume inspect --format '{{.Mountpoint}}' hetzner-deployment_rummage_sync_production)
 sudo rm -f "$VOL/progress.sqlite-wal" "$VOL/progress.sqlite-shm"
 sudo cp /tmp/rummage-restore/backup-source/rummage-sync/backups/progress-YYYY-MM-DD.sqlite "$VOL/progress.sqlite"
 sudo chown 65532:65532 "$VOL/progress.sqlite"                 # the distroless nonroot user
-podman start rummage-sync-production
+$P start hetzner-deployment-rummage-sync-production-1
 
 # 4. Check it from outside, then delete the scratch copy.
 sh deploy/check.sh --live --sync https://rummage.infinite-sidequests.dev
@@ -442,7 +465,8 @@ and the volume is intact, skip step 1 and copy `$VOL/backups/progress-YYYY-MM-DD
 
 Restore drill: do it once after the first production backup, then after any change to this
 procedure; a backup nobody has restored from is a hope. Restore the latest snapshot as above, but
-stop and replace the volume of `rummage-sync-staging` (`rummage_sync_staging`, disposable data)
+stop and replace the volume of `hetzner-deployment-rummage-sync-staging-1`
+(`hetzner-deployment_rummage_sync_staging`, disposable data)
 instead of production, start it, and confirm that a real family key is known to it:
 
 ```sh
