@@ -1,8 +1,9 @@
 //! One access-log line per request (SYNC-10), written by our own middleware so the
 //! content is exactly what we choose:
 //!
-//! `method`, the fixed `route` string, the `status`, the latency `ms` and, only when
-//! authentication succeeded, `key=` plus the first 8 hex characters of the key hash.
+//! `method`, the fixed `route` string, the `status`, the latency `ms` and, when the
+//! `Authorization` header carried a well-formed key (known or not, so a 404 or a 403 is
+//! tagged too), `key=` plus the first 8 hex characters of the key hash.
 //!
 //! What this module never touches: the request headers (so never the `Authorization`
 //! value), the URI (so never a query or a raw path), the body. There is no
@@ -18,8 +19,8 @@ use axum::response::Response;
 /// How many characters of the key hash may be logged.
 const HASH_CHARS_LOGGED: usize = 8;
 
-/// A response extension the handlers set after a key has been authenticated. It holds
-/// at most the first 8 characters of `key_hash`, never the key.
+/// A response extension the handlers set once a well-formed key was read from the header,
+/// whether or not the key is known. It holds at most the first 8 characters of `key_hash`, never the key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyTag(String);
 
