@@ -366,6 +366,11 @@ stored. Things worth knowing when operating it:
 - A device that was offline for more than 90 days can bring back a set that another device removed:
   tombstones older than 90 days are dropped by the merge, so the stale device's live copy wins
   (RESEARCH Pitfall 11). This is accepted and the window is not to be shortened.
+- The push that runs when the app is hidden asks the browser for a `keepalive` request so it survives
+  the PWA going to the background. Browsers only allow that for a body of up to 64 KiB, and the app asks
+  for it up to 60,000 bytes. A family whose sets add up to more than that (a fully found 1,500-part set
+  is 17 to 27 KB) gets that push as an ordinary request, which iOS may cancel on suspend. Nothing is lost:
+  the counts are on the device and sync on the next open or the next trigger.
 - Documents not accessed for 18 months are deleted by the cleanup, which runs when the service starts
   and every 24 hours (`rummage-sync cleanup` does the same by hand). A lost key is therefore not
   recoverable, and an abandoned one disappears.
