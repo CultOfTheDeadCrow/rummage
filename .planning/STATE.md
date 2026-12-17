@@ -4,10 +4,10 @@ current_phase: 06
 current_phase_name: Sync
 status: executing
 stopped_at: Session resumed, proceeding to resume
-last_updated: "2026-12-17T10:10:54.487Z"
-last_activity: 2026-12-06
-last_activity_desc: Phase 06 execution resumed (wave continue)
-state_head: 9c873760910766f5a70a9296dbdf3d061c1e9449
+last_updated: "2026-12-17T11:15:57.186Z"
+last_activity: 2026-12-17
+last_activity_desc: Completed quick task 261217-fr4 (CR-01 merge fix)
+state_head: d15da4656433374a7d4788dbbc6e6e7501afb09b
 progress:
   total_phases: 8
   completed_phases: 5
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-02)
 Phase: 06 (Sync) — EXECUTING
 Plan: 13 of 15
 Status: Executing Phase 06
-Last activity: 2026-12-06 — Phase 06 execution resumed (wave continue)
+Last activity: 2026-12-17 — Completed quick task 261217-fr4: CR-01 merge fix (blank set never overwrites saved counts)
 
 Progress: [██████░░░░] 63%
 
@@ -147,6 +147,7 @@ Open questions that need the user:
 | 261205-uxz | Sync server abuse protection: invite code for new keys and global key/storage caps | 2026-12-05 | bfcba17 | [261205-uxz-sync-server-abuse-protection-global-caps](./quick/261205-uxz-sync-server-abuse-protection-global-caps/) |
 | 4 | Pin cross-spawn to 7.1.2 (npm override) to clear the critical npm audit finding | 2026-12-06 | 1c352db | — |
 | 5 | Fix VPS commands in docs/operations.md (rootful podman socket, prefixed names, sudo restic) | 2026-12-06 | 8443173 | — |
+| 261217-fr4 | Fix Phase 06 CR-01: a set with no progress never overwrites saved counts in the sync merge (option-g: pile stored from first count) | 2026-12-17 | d15da46 | [261217-fr4-fix-phase-06-cr-01-a-set-with-no-progres](./quick/261217-fr4-fix-phase-06-cr-01-a-set-with-no-progres/) |
 
 ## Deferred Items
 
