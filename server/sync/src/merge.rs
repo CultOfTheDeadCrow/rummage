@@ -153,3 +153,133 @@ fn reject_future_timestamps(incoming: &Document, now: OffsetDateTime) -> Result<
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const T1: &str = "2026-12-01T09:00:00.000Z";
+    const T2: &str = "2026-12-01T10:00:00.000Z";
+    const T3: &str = "2026-12-01T11:00:00.000Z";
+    const NOW: &str = "2026-12-02T10:00:00.000Z";
+
+    fn entry(
+        updated_at: &str,
+        deleted: bool,
+        shopping: bool,
+        pile: Option<&str>,
+        found: &[(&str, u32, u32)],
+    ) -> SetEntry {
+        SetEntry {
+            updated_at: updated_at.to_string(),
+            deleted_at: deleted.then(|| updated_at.to_string()),
+            data_version: "2026-11-28".to_string(),
+            on_shopping_list: shopping,
+            current_pile: pile.map(str::to_string),
+            found: found
+                .iter()
+                .map(|(part, color, count)| (part.to_string(), *color, *count))
+                .collect(),
+        }
+    }
+
+    fn blank(at: &str) -> SetEntry {
+        entry(at, false, false, None, &[])
+    }
+
+    fn counts1() -> SetEntry {
+        entry(T1, false, false, Some("reds"), &[("3023", 71, 8)])
+    }
+
+    fn tombstone2() -> SetEntry {
+        entry(T2, true, false, None, &[])
+    }
+
+    /// Nine pairwise-distinct entries.
+    fn samples() -> Vec<(&'static str, SetEntry)> {
+        vec![
+            ("blank1", blank(T1)),
+            ("blank2", blank(T2)),
+            ("blank3", blank(T3)),
+            ("counts1", counts1()),
+            ("counts2", entry(T2, false, false, None, &[("3001", 4, 1)])),
+            (
+                "counts3",
+                entry(T3, false, false, Some("reds"), &[("3023", 71, 2)]),
+            ),
+            ("tombstone2", tombstone2()),
+            ("shopping2", entry(T2, false, true, None, &[])),
+            ("pile2", entry(T2, false, false, Some("blues"), &[])),
+        ]
+    }
+
+    fn doc_of(entry: &SetEntry) -> Document {
+        Document {
+            schema_version: SCHEMA_VERSION,
+            sets: BTreeMap::from([("10283-1".to_string(), entry.clone())]),
+        }
+    }
+
+    fn now() -> OffsetDateTime {
+        parse_iso(NOW).unwrap()
+    }
+
+    #[test]
+    fn exactly_one_side_wins_for_every_pair_and_an_entry_never_replaces_itself() {
+        let samples = samples();
+        for (name_x, x) in &samples {
+            assert!(!incoming_wins(x, x), "{name_x} replaced itself");
+            for (name_y, y) in &samples {
+                if name_x == name_y {
+                    continue;
+                }
+                assert_ne!(
+                    incoming_wins(x, y),
+                    incoming_wins(y, x),
+                    "{name_x} against {name_y}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_merged_entry_is_the_same_whichever_side_is_stored() {
+        let samples = samples();
+        for (name_x, x) in &samples {
+            let same = doc_of(x);
+            assert_eq!(merge_documents(&same, &same, now()).unwrap(), same);
+            for (name_y, y) in &samples {
+                if name_x == name_y {
+                    continue;
+                }
+                let one = merge_documents(&doc_of(x), &doc_of(y), now()).unwrap();
+                let other = merge_documents(&doc_of(y), &doc_of(x), now()).unwrap();
+                assert_eq!(one, other, "{name_x} against {name_y}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_blank_entry_never_replaces_counts_at_any_time_pairing() {
+        assert!(!incoming_wins(&blank(T3), &counts1()));
+        assert!(incoming_wins(&counts1(), &blank(T3)));
+    }
+
+    #[test]
+    fn is_blank_is_true_only_for_a_live_entry_with_nothing() {
+        assert!(is_blank(&blank(T1)));
+        assert!(!is_blank(&tombstone2()));
+        assert!(!is_blank(&counts1()));
+        assert!(!is_blank(&entry(T2, false, true, None, &[])));
+        assert!(!is_blank(&entry(T2, false, false, Some("blues"), &[])));
+    }
+
+    /// Counts at T1, a removal at T2, a blank re-add at T3: each leg is required, and together
+    /// they are not transitive (see the module doc).
+    #[test]
+    fn known_three_way_pattern_is_not_transitive() {
+        assert!(incoming_wins(&tombstone2(), &counts1()));
+        assert!(incoming_wins(&blank(T3), &tombstone2()));
+        assert!(incoming_wins(&counts1(), &blank(T3)));
+    }
+}
