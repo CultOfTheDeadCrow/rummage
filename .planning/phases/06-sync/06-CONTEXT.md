@@ -95,6 +95,17 @@ triggers and the server's security; this file only records what the spec leaves 
   tracing (versions per RESEARCH). The CI MSRV job narrows to `cargo +1.85 check -p rummage-pipeline --all-targets --locked`.
 - **D-23 (limits and key):** Request body limit is **1 MB** (not 512 KB). The key is **exactly 128 random bits**
   encoded as Crockford base32.
+- **D-24 (SYNC-06 merge granularity, recorded from review WR-04, 2026-12-17):** The merge is **per set,
+  last write wins**, not per part. The newer `updatedAt` replaces the other side's entry whole, so when two
+  devices both change the same set while offline, the older side's counts for that set are discarded and
+  only a "Synced from another device" history line remains. This is accepted: a family usually sorts one set
+  on one device at a time, and a per-part merge needs a per-part timestamp or a max-count rule, a schema change
+  and a server change. The consequence for the family: do not count the same set on two devices at once
+  before they sync. Different sets on different devices merge without loss. The user has not asked to change
+  the model; a per-part merge, or a notice when a merge replaced newer local counts (`partsFoundBefore` in
+  `ApplyRemoteResult` already carries what is needed), is a later phase if it ever matters. CR-01 (a set with
+  no progress never replaces one with progress) and WR-03 (a local write always stamps `updatedAt` after the
+  row's current one) narrow the cases where this model loses counts; they do not change it.
 
 ### Claude's Discretion
 - Server internals within the spec: `sqlx` vs `rusqlite`, crate layout (`server/sync` as a new workspace member),
