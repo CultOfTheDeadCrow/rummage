@@ -5,7 +5,7 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "A newly added set (zero counts, updatedAt = now) beats an older synced entry with real counts, so adding a set before entering the key wipes its saved progress"
   - id: WR-01
     severity: warning
@@ -43,7 +43,19 @@ findings:
 
 # Phase 06 code review disposition
 
-All findings open as of 2026-12-17. CR-01 was confirmed by the orchestrator against
+All findings open as of 2026-12-17 except CR-01. CR-01 was confirmed by the orchestrator against
 `app/src/data/fromSetFile.ts:37` (toSetRecord sets updatedAt = now, found empty) and
 `app/src/sync/merge.ts:57` (remoteWins compares updatedAt first). The 06-15 device check did not
 exercise it because the iPad was freshly installed with no sets.
+
+CR-01 was fixed by quick 261217-fr4 in commits 8f7a003 (merge rule, fixtures 30-31, contract cases,
+key-adoption e2e), 04bc68c (never-counted sets store no pile) and 6af6a62 (fixtures 32-35, pair-order
+proofs, PROJECT.md merge rules). The rule, identical in `server/sync/src/merge.rs` and
+`app/src/sync/merge.ts`: a live entry with no progress (no counts, not on the shopping list, no
+current pile) never replaces a live entry with progress and always loses to it, whatever `updatedAt`
+says; everything else keeps the updatedAt-then-tie-break order. Decision (user, 2026-12-17, option g,
+"save pile on first count"): a set that has never been counted stores no current pile and its first
+count stores the counted part's pile, so a set opened before the key is entered stays blank. This
+deviates from Phase 3 D-14 for never-counted sets only (such a set reopens on its biggest pile). The
+order is complete and antisymmetric pair by pair but not transitive in one pattern: counts at T1, a
+removal at T2, then a blank re-add at T3 (documented in both merge files and pinned by tests).
