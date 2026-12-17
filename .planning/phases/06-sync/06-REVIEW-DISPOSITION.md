@@ -9,27 +9,27 @@ findings:
     title: "A newly added set (zero counts, updatedAt = now) beats an older synced entry with real counts, so adding a set before entering the key wipes its saved progress"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Server caps only the incoming document; the merged stored document can grow without limit"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Rate limiters key on the full IPv6 address (a /64 rotates past them); invite code can be 1 character"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Local writes do not keep updatedAt above the row's current value after a clock-ahead remote apply"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: accepted
     title: "Per-set last-write-wins drops one device's counts on concurrent edits of the same set, silently (accepted spec model)"
   - id: IN-01
     severity: info
-    disposition: open
+    disposition: fixed
     title: "keepalive push silently dropped above 60 KB"
   - id: IN-02
     severity: info
-    disposition: open
+    disposition: fixed
     title: "Access-log comment says key= only on success; it is logged for any well-formed key"
   - id: IN-03
     severity: info
@@ -37,7 +37,7 @@ findings:
     title: "Upload clamp makes a no-op apply repeat every sync while a remote clock is ahead"
   - id: IN-04
     severity: info
-    disposition: open
+    disposition: fixed
     title: "Sync Dockerfile pins base images by tag, not digest"
 ---
 
@@ -59,3 +59,11 @@ count stores the counted part's pile, so a set opened before the key is entered 
 deviates from Phase 3 D-14 for never-counted sets only (such a set reopens on its biggest pile). The
 order is complete and antisymmetric pair by pair but not transitive in one pattern: counts at T1, a
 removal at T2, then a blank re-add at T3 (documented in both merge files and pinned by tests).
+
+## Fix pass 2026-12-17 (06-REVIEW-FIX.md)
+
+- WR-01 fixed c475782, WR-02 fixed be27151, WR-03 fixed 9ac1e4c, IN-01 fixed c4ead05 (documented limit),
+  IN-02 fixed 780710d (comment), IN-04 fixed c7a8da2.
+- WR-04 accepted: per-set last-write-wins kept by design, recorded as D-24 in 06-CONTEXT.md (fdbff8d).
+- IN-03 open: shares its cause with the D-21 upload clamp (uploaded updatedAt clamped to the device's now);
+  needs a user decision on D-21.
