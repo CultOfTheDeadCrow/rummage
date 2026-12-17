@@ -2,7 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { SyncDocument, SyncSetEntry } from '../../data/types';
-import { compareFound, entriesEqual, mergeDocuments, remoteWins, sortFound } from '../merge';
+import {
+  compareFound,
+  entriesEqual,
+  isBlank,
+  mergeDocuments,
+  remoteWins,
+  sortFound,
+} from '../merge';
 
 // The TypeScript merge must give exactly the answers of the Rust merge on the fixtures both read.
 const FIXTURES = path.join(__dirname, '../../../../server/sync/tests/fixtures/merge');
@@ -116,5 +123,88 @@ describe('found order', () => {
   it('entriesEqual ignores dataVersion only', () => {
     expect(entriesEqual(entry({ dataVersion: 'a' }), entry({ dataVersion: 'b' }))).toBe(true);
     expect(entriesEqual(entry({ onShoppingList: true }), entry())).toBe(false);
+  });
+});
+
+// CR-01: a live entry with no progress never replaces one with progress. The checks below hold for
+// every pair of these entries, in both directions.
+describe('blank and progress (CR-01)', () => {
+  const T1 = '2026-12-01T09:00:00.000Z';
+  const T2 = '2026-12-01T10:00:00.000Z';
+  const T3 = '2026-12-01T11:00:00.000Z';
+  const NOW = '2026-12-02T10:00:00.000Z';
+
+  const samples: Record<string, SyncSetEntry> = {
+    blank1: entry({ updatedAt: T1 }),
+    blank2: entry({ updatedAt: T2 }),
+    blank3: entry({ updatedAt: T3 }),
+    counts1: entry({ updatedAt: T1, currentPile: 'reds', found: [['3023', 71, 8]] }),
+    counts2: entry({ updatedAt: T2, found: [['3001', 4, 1]] }),
+    counts3: entry({ updatedAt: T3, currentPile: 'reds', found: [['3023', 71, 2]] }),
+    tombstone2: entry({ updatedAt: T2, deletedAt: T2 }),
+    shopping2: entry({ updatedAt: T2, onShoppingList: true }),
+    pile2: entry({ updatedAt: T2, currentPile: 'blues' }),
+  };
+  const names = Object.keys(samples);
+  const pairs = names.flatMap((a) => names.filter((b) => b !== a).map((b) => [a, b] as const));
+
+  const docOf = (e: SyncSetEntry): SyncDocument => ({ schemaVersion: 1, sets: { 'S-1': e } });
+  const mergedEntry = (stored: SyncSetEntry, incoming: SyncSetEntry): SyncSetEntry => {
+    const result = mergeDocuments(docOf(stored), docOf(incoming), NOW);
+    if (!('ok' in result)) throw new Error('merge rejected');
+    return result.ok.sets['S-1'];
+  };
+
+  it('isBlank is true only for a live entry with no counts, shopping flag or pile', () => {
+    expect(isBlank(samples.blank1)).toBe(true);
+    expect(isBlank(samples.pile2)).toBe(false);
+    expect(isBlank(samples.shopping2)).toBe(false);
+    expect(isBlank(samples.tombstone2)).toBe(false);
+    expect(isBlank(samples.counts1)).toBe(false);
+  });
+
+  it('for every pair of different entries exactly one side wins, whichever is stored', () => {
+    for (const [a, b] of pairs) {
+      expect(remoteWins(samples[a], samples[b])).not.toBe(remoteWins(samples[b], samples[a]));
+    }
+  });
+
+  it('an entry never replaces itself', () => {
+    for (const name of names) expect(remoteWins(samples[name], { ...samples[name] })).toBe(false);
+  });
+
+  it('merging two documents gives the same entry whichever one is stored', () => {
+    for (const [a, b] of pairs) {
+      expect(mergedEntry(samples[a], samples[b])).toEqual(mergedEntry(samples[b], samples[a]));
+    }
+  });
+
+  it('merging a document with itself keeps it', () => {
+    for (const name of names) {
+      const doc = docOf(samples[name]);
+      expect(mergeDocuments(doc, doc, NOW)).toEqual({ ok: doc });
+    }
+  });
+
+  it('a blank entry never replaces counts at any time pairing, and counts replace a blank one', () => {
+    expect(remoteWins(samples.blank3, samples.counts1)).toBe(false);
+    expect(remoteWins(samples.counts1, samples.blank3)).toBe(true);
+  });
+
+  it('a device ends with the merged entry whichever side it held', () => {
+    for (const [local, remote] of pairs) {
+      const winner = mergedEntry(samples[remote], samples[local]);
+      for (const held of [samples[local], samples[remote]]) {
+        expect(entriesEqual(winner, held) || remoteWins(winner, held)).toBe(true);
+      }
+    }
+  });
+
+  it('the known three-way pattern is not transitive (see the header of merge.ts)', () => {
+    // A removal beats the counts it followed, a blank re-add beats the removal, and the counts beat
+    // the blank re-add. All three legs are required by the rule.
+    expect(remoteWins(samples.tombstone2, samples.counts1)).toBe(true);
+    expect(remoteWins(samples.blank3, samples.tombstone2)).toBe(true);
+    expect(remoteWins(samples.counts1, samples.blank3)).toBe(true);
   });
 });

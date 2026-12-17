@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { addSetFromSearch, openSetCard, readStoredCount } from './helpers';
 import { formatKey } from '../src/sync/key';
@@ -33,6 +33,81 @@ function sloppy(key: string): string {
     .replaceAll('1', 'l');
 }
 
+/** Device A of the key-adoption specs: Racing Leopard with the helmet counted once, synced. */
+async function syncedLeopardWithOneCount(
+  page: Page,
+  server: ReturnType<typeof createFakeSyncServer>,
+): Promise<string> {
+  await page.goto('/');
+  await addSetFromSearch(page, 'leopard', /^Racing Leopard/);
+  await openSetCard(page, new RegExp(`^Racing Leopard, ${LEOPARD}`));
+  await page.getByRole('button', { name: `Found one more ${HELMET}`, exact: true }).click();
+  await expect.poll(() => readStoredCount(page, LEOPARD, '75729pr0007', 14)).toBe(1);
+  const key = await openSettings(page);
+  await expect
+    .poll(() => server.doc(key)?.sets[LEOPARD]?.found, { timeout: 15_000 })
+    .toEqual([['75729pr0007', 14, 1]]);
+  return key;
+}
+
+/**
+ * CR-01: device A has counted Racing Leopard and synced. Device B then adds the same set (a newer
+ * stamp, no counts), optionally opens it without counting, and only then enters A's key. B must end
+ * with A's counts and the server document under A's key must still hold them.
+ */
+async function adoptKeyAfterAddingSet(
+  browser: Browser,
+  baseURL: string | undefined,
+  openFirst: boolean,
+): Promise<void> {
+  const server = createFakeSyncServer();
+  const a = await browser.newContext({ baseURL });
+  const b = await browser.newContext({ baseURL });
+  await installSyncFake(a, server);
+  await installSyncFake(b, server);
+  const pageA = await a.newPage();
+  const pageB = await b.newPage();
+  await pageB.route('**/img/**', () => {});
+
+  const keyA = await syncedLeopardWithOneCount(pageA, server);
+  const savedAt = server.doc(keyA)?.sets[LEOPARD]?.updatedAt ?? '';
+
+  // Device B adds the set after A's count, so its entry is the newer one and has no counts.
+  await pageB.goto('/');
+  await addSetFromSearch(pageB, 'leopard', /^Racing Leopard/);
+  const card = pageB.getByRole('button', { name: /^Racing Leopard, 1403-1, 0 percent found/ });
+  await expect(card).toBeVisible();
+  if (openFirst) {
+    await openSetCard(pageB, new RegExp(`^Racing Leopard, ${LEOPARD}`));
+    await expect(
+      pageB.getByRole('button', { name: `Found one more ${HELMET}`, exact: true }),
+    ).toBeVisible();
+    await pageB.getByRole('button', { name: 'Back' }).click();
+    await expect(card).toBeVisible();
+  }
+  const keyB = await openSettings(pageB);
+  await expect.poll(() => server.doc(keyB)?.sets[LEOPARD]?.found, { timeout: 15_000 }).toEqual([]);
+  // The precondition of CR-01: B's empty entry is newer than A's counted one.
+  expect((server.doc(keyB)?.sets[LEOPARD]?.updatedAt ?? '') > savedAt).toBe(true);
+
+  await pageB.getByRole('button', { name: 'Use an existing sync key' }).click();
+  await pageB.getByRole('textbox', { name: 'Sync key' }).fill(keyA);
+  await pageB.getByRole('button', { name: 'Use this key' }).click();
+  await expect(pageB.getByRole('heading', { name: 'Use an existing sync key' })).toHaveCount(0);
+
+  await expect
+    .poll(() => readStoredCount(pageB, LEOPARD, '75729pr0007', 14), { timeout: 15_000 })
+    .toBe(1);
+  await pageB.getByRole('tab', { name: 'Sets' }).click();
+  await expect(
+    pageB.getByRole('button', { name: /^Racing Leopard, 1403-1, 33 percent found/ }),
+  ).toBeVisible();
+  expect(server.doc(keyA)?.sets[LEOPARD]?.found).toEqual([['75729pr0007', 14, 1]]);
+
+  await a.close();
+  await b.close();
+}
+
 test("a second device takes the first device's key and both sets meet", async ({
   browser,
   baseURL,
@@ -48,15 +123,7 @@ test("a second device takes the first device's key and both sets meet", async ({
   await pageB.route('**/img/**', () => {});
 
   // Device A: Racing Leopard with one part found, synced.
-  await pageA.goto('/');
-  await addSetFromSearch(pageA, 'leopard', /^Racing Leopard/);
-  await openSetCard(pageA, new RegExp(`^Racing Leopard, ${LEOPARD}`));
-  await pageA.getByRole('button', { name: `Found one more ${HELMET}`, exact: true }).click();
-  await expect.poll(() => readStoredCount(pageA, LEOPARD, '75729pr0007', 14)).toBe(1);
-  const keyA = await openSettings(pageA);
-  await expect
-    .poll(() => server.doc(keyA)?.sets[LEOPARD]?.found, { timeout: 15_000 })
-    .toEqual([['75729pr0007', 14, 1]]);
+  const keyA = await syncedLeopardWithOneCount(pageA, server);
 
   // Device B (fresh): its own set, then A's key typed the sloppy way.
   await pageB.goto('/');
@@ -96,6 +163,20 @@ test("a second device takes the first device's key and both sets meet", async ({
 
   await a.close();
   await b.close();
+});
+
+test('a set added here before the key is entered gets the saved counts, not zeros (CR-01)', async ({
+  browser,
+  baseURL,
+}) => {
+  await adoptKeyAfterAddingSet(browser, baseURL, false);
+});
+
+test('a set opened but not counted before the key is entered also gets the saved counts (CR-01)', async ({
+  browser,
+  baseURL,
+}) => {
+  await adoptKeyAfterAddingSet(browser, baseURL, true);
 });
 
 test('an unknown key keeps the current one', async ({ page, context }) => {

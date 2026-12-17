@@ -368,6 +368,7 @@ Document:
 ### Merge rules
 
 - **Per set, last write wins by `updatedAt`.** The entry with the newer `updatedAt` replaces the other one completely.
+- A live set entry with no progress (nothing found, not on the shopping list, no current pile) never replaces a live entry that has progress, whatever the timestamps, so adding a set again before its counts arrive cannot wipe them; the reverse always replaces it. Everything else is last write wins.
 - This is good enough for one person with two devices. Don't build per-part merging or CRDTs.
 - **Deletions are tombstones:** `deletedAt` is set and the entry is kept, so a deleted set doesn't come back from another device. Tombstones older than 90 days can be dropped.
 - If a synced set isn't on the device yet: download the set JSON and images, then apply the counts.

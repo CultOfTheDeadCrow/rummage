@@ -278,11 +278,18 @@ export function createDexieEngine(name: string): DexieEngine {
         ),
 
       // A single-field update: it touches no other field of the row (updatedAt included) and does
-      // nothing for an unknown set.
+      // nothing for an unknown set. A live set that has never been counted (no count, no stored
+      // pile) stores nothing either, so its sync entry stays blank and cannot replace saved counts
+      // on another device (CR-01); its first count stores the pile instead (setFound, applyChange).
       setCurrentPile: (setNum, familyId) =>
-        guarded(async () => {
-          await db.sets.update(setNum, { currentPile: familyId });
-        }),
+        guarded(() =>
+          db.transaction('rw', db.sets, async () => {
+            const row = await db.sets.get(setNum);
+            if (!row) return;
+            if (row.deletedAt === null && row.partsFound === 0 && row.currentPile === null) return;
+            await db.sets.update(setNum, { currentPile: familyId });
+          }),
+        ),
 
       // One transaction: the tombstone, the part rows, the history and the Hide found flag go
       // together or not at all (D-08). See tombstoneInTx.
@@ -331,6 +338,8 @@ export function createDexieEngine(name: string): DexieEngine {
                 partsFound: set.partsFound + delta,
                 updatedAt: nowIso,
                 piles,
+                // The first count of a set stores the counted part's pile (CR-01).
+                currentPile: set.currentPile ?? part.familyId,
               });
             }
             return next;
@@ -380,6 +389,8 @@ export function createDexieEngine(name: string): DexieEngine {
               partsFound: set.partsFound + delta,
               updatedAt: nowIso,
               piles,
+              // The first count of a set stores the counted part's pile (CR-01).
+              currentPile: set.currentPile ?? part.familyId,
             });
 
             if (undone !== null) {
