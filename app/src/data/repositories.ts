@@ -57,7 +57,10 @@ export interface SetsRepository {
   /**
    * Stores the pile (colour family id) the user is viewing, or null to clear it (D-14). Changes
    * nothing else: the set's updatedAt and every count stay as they are, because looking at a pile
-   * is not progress. An unknown set changes nothing and resolves.
+   * is not progress. An unknown set changes nothing and resolves. A live set that has never been
+   * counted (partsFound 0 and no stored pile) stores nothing, so its sync entry stays blank and
+   * cannot replace saved counts elsewhere (CR-01); the set's first count stores the pile instead
+   * (see ProgressRepository.setFound and applyChange).
    */
   setCurrentPile(setNum: string, familyId: string | null): Promise<void>;
 
@@ -78,7 +81,8 @@ export interface ProgressRepository {
    * Stores a found count: fractions are truncated, then the value is clamped to 0..required. In the
    * same write the set's partsFound moves by the delta, the set's `piles` entry for the part's
    * family moves by the same delta and its updatedAt becomes nowIso. A count
-   * equal to the stored one changes nothing (updatedAt stays). Returns the stored value, or null
+   * equal to the stored one changes nothing (updatedAt stays). When the set has no stored pile, the
+   * same write stores the counted part's familyId as currentPile (CR-01). Returns the stored value, or null
    * (changing nothing) when the part does not exist. Rejects with a RangeError, storing nothing,
    * when `found` is not a finite number.
    */
@@ -102,6 +106,9 @@ export interface ProgressRepository {
    * same set, part and colour) in the same write, and writes no entry of its own (D-16). When that
    * entry no longer exists, or belongs to another part, nothing changes and the result is
    * `{ found: <stored count>, entry: null }`, so a step can never be undone twice.
+   *
+   * When the set has no stored pile, the write that changes a count also stores the counted part's
+   * familyId as currentPile (CR-01); a stored pile is kept, also when the set is counted back to 0.
    *
    * An unknown set or part returns null. A step delta other than 1 or -1, an undo delta that is not
    * a finite integer, or an undo entryId that is not a positive integer rejects with a RangeError

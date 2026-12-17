@@ -905,15 +905,54 @@ export const fullCases: ContractCase<Repositories>[] = [
   },
   {
     name: 'sets.setCurrentPile replaces the stored pile, and null clears it',
-    async run({ sets }) {
+    async run({ sets, progress }) {
       await sets.addSet(test1(), T1);
       await sets.addSet(test2(), T1);
+      await progress.setFound('TEST1-1', '3001', 5, 2, T2);
       await sets.setCurrentPile('TEST1-1', 'whites');
       await sets.setCurrentPile('TEST1-1', 'reds');
       checkEqual((await sets.getSet('TEST1-1'))!.currentPile, 'reds', 'replaced');
       checkEqual((await sets.getSet('TEST2-1'))!.currentPile, null, 'another set is untouched');
       await sets.setCurrentPile('TEST1-1', null);
       checkEqual((await sets.getSet('TEST1-1'))!.currentPile, null, 'cleared');
+    },
+  },
+  {
+    name: 'sets.setCurrentPile stores nothing for a set that has never been counted (CR-01)',
+    async run({ sets }) {
+      await sets.addSet(test1(), T1);
+      await sets.setCurrentPile('TEST1-1', 'whites');
+      const set = await sets.getSet('TEST1-1');
+      checkEqual(set!.currentPile, null, 'currentPile stays empty');
+      checkEqual(set!.updatedAt, T1, 'updatedAt');
+    },
+  },
+  {
+    name: 'the first count stores the counted part pile and un-counting to zero keeps it (CR-01)',
+    async run({ sets, progress }) {
+      await sets.addSet(syncSet(), T1);
+      await progress.setFound('SYNC-1', '3001', 1, 1, T2);
+      checkEqual((await sets.getSet('SYNC-1'))!.currentPile, 'reds', 'pile after the first count');
+      await sets.setCurrentPile('SYNC-1', 'blacks');
+      checkEqual(
+        (await sets.getSet('SYNC-1'))!.currentPile,
+        'blacks',
+        'pile after opening another',
+      );
+      await progress.setFound('SYNC-1', '3001', 1, 0, T3);
+      const reset = await sets.getSet('SYNC-1');
+      checkEqual(reset!.partsFound, 0, 'partsFound after the reset');
+      checkEqual(reset!.currentPile, 'blacks', 'the pile survives a reset to zero');
+
+      await sets.addSet(test1(), T1);
+      const rows = await sets.loadParts('TEST1-1');
+      const target = rows.find((r) => r.partNum === '3001' && r.colorId === 5)!;
+      await progress.applyChange('TEST1-1', '3001', 5, { kind: 'step', delta: 1 }, T2);
+      checkEqual(
+        (await sets.getSet('TEST1-1'))!.currentPile,
+        target.familyId,
+        'pile after the first step',
+      );
     },
   },
   {

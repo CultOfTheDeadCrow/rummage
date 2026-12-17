@@ -172,6 +172,13 @@ test('a set added here before the key is entered gets the saved counts, not zero
   await adoptKeyAfterAddingSet(browser, baseURL, false);
 });
 
+test('a set opened but not counted before the key is entered also gets the saved counts (CR-01)', async ({
+  browser,
+  baseURL,
+}) => {
+  await adoptKeyAfterAddingSet(browser, baseURL, true);
+});
+
 test('an unknown key keeps the current one', async ({ page, context }) => {
   const server = createFakeSyncServer();
   await installSyncFake(context, server);

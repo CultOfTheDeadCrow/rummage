@@ -151,9 +151,12 @@ export function createMemoryRepositories(): Repositories {
         return set && set.deletedAt === null ? copySet(set) : null;
       },
 
+      // A live set that has never been counted stores no pile (CR-01); see the Dexie engine.
       async setCurrentPile(setNum, familyId) {
         const set = sets.get(setNum);
-        if (set) sets.set(setNum, { ...set, currentPile: familyId });
+        if (!set) return;
+        if (set.deletedAt === null && set.partsFound === 0 && set.currentPile === null) return;
+        sets.set(setNum, { ...set, currentPile: familyId });
       },
 
       async addSet(file, nowIso) {
@@ -209,6 +212,7 @@ export function createMemoryRepositories(): Repositories {
         const delta = next - row.found;
         set.partsFound += delta;
         set.updatedAt = nowIso;
+        set.currentPile ??= row.familyId; // the first count stores the pile (CR-01)
         row.found = next;
         const entry = set.piles.find((p) => p.familyId === row.familyId);
         if (entry) entry.found += delta;
@@ -243,6 +247,7 @@ export function createMemoryRepositories(): Repositories {
         const delta = to - from;
         set.partsFound += delta;
         set.updatedAt = nowIso;
+        set.currentPile ??= row.familyId; // the first count stores the pile (CR-01)
         row.found = to;
         const pile = set.piles.find((p) => p.familyId === row.familyId);
         if (pile) pile.found += delta;
