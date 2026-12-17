@@ -30,6 +30,20 @@ export function nextCount(change: Change, found: number, required: number): numb
   return Math.max(0, Math.min(required, target));
 }
 
+/**
+ * The `updatedAt` a local write stores on a row whose current `updatedAt` is `currentIso`: `nowIso`,
+ * or one millisecond after the current stamp when `nowIso` is not later (WR-03). A row that took a
+ * remote stamp from a device whose clock runs ahead would otherwise get a local edit stamped
+ * before it, and the next merge would let the remote copy win and overwrite the edit. Both
+ * timestamps are the fixed 24-character UTC form, so string comparison is time comparison. A
+ * current stamp that does not parse is not moved past (nowIso is used).
+ */
+export function nextUpdatedAt(nowIso: string, currentIso: string): string {
+  if (nowIso > currentIso) return nowIso;
+  const current = Date.parse(currentIso);
+  return Number.isFinite(current) ? new Date(current + 1).toISOString() : nowIso;
+}
+
 /** The history entry for a stored change; `id` is assigned by storage. */
 export function toEntryWithoutId(
   part: SetPartRecord,

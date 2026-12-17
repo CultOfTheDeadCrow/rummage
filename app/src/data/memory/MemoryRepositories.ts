@@ -1,4 +1,10 @@
-import { assertChange, isEntryOfPart, nextCount, toEntryWithoutId } from '../changes';
+import {
+  assertChange,
+  isEntryOfPart,
+  nextCount,
+  nextUpdatedAt,
+  toEntryWithoutId,
+} from '../changes';
 import {
   imageUrlsOf,
   pileTotals,
@@ -180,7 +186,9 @@ export function createMemoryRepositories(): Repositories {
           }
           seen.add(key);
         });
+        const previous = sets.get(file.setNum);
         const record = toSetRecord(file, nowIso);
+        if (previous) record.updatedAt = nextUpdatedAt(nowIso, previous.updatedAt);
 
         sets.set(file.setNum, record);
         parts.set(file.setNum, rows.sort(byPartThenColor));
@@ -194,7 +202,10 @@ export function createMemoryRepositories(): Repositories {
       async removeSet(setNum, nowIso) {
         const row = sets.get(setNum);
         if (!row || row.deletedAt !== null) return null;
-        return tombstoneSet(row, toTombstone(row, nowIso));
+        return tombstoneSet(row, {
+          ...toTombstone(row, nowIso),
+          updatedAt: nextUpdatedAt(nowIso, row.updatedAt),
+        });
       },
     },
 
@@ -211,7 +222,7 @@ export function createMemoryRepositories(): Repositories {
         if (next === row.found) return next;
         const delta = next - row.found;
         set.partsFound += delta;
-        set.updatedAt = nowIso;
+        set.updatedAt = nextUpdatedAt(nowIso, set.updatedAt);
         set.currentPile ??= row.familyId; // the first count stores the pile (CR-01)
         row.found = next;
         const entry = set.piles.find((p) => p.familyId === row.familyId);
@@ -246,7 +257,7 @@ export function createMemoryRepositories(): Repositories {
         const from = row.found;
         const delta = to - from;
         set.partsFound += delta;
-        set.updatedAt = nowIso;
+        set.updatedAt = nextUpdatedAt(nowIso, set.updatedAt);
         set.currentPile ??= row.familyId; // the first count stores the pile (CR-01)
         row.found = to;
         const pile = set.piles.find((p) => p.familyId === row.familyId);

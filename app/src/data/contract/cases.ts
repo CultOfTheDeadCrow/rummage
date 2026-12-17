@@ -1333,6 +1333,98 @@ export const fullCases: ContractCase<Repositories>[] = [
     },
   },
   {
+    name: 'setFound after a remote apply stamped later than now keeps updatedAt moving forward (WR-03)',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      // The other device's clock is ahead: its stamp T3 is later than this device's now (T2).
+      await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T3, found: [['32174', 72, 5]] }),
+        T2,
+      );
+      checkEqual((await sets.getSet('SYNC-1'))!.updatedAt, T3, 'the remote stamp');
+
+      checkEqual(await progress.setFound('SYNC-1', '32174', 72, 6, T2), 6, 'the tap is stored');
+      checkEqual(
+        (await sets.getSet('SYNC-1'))!.updatedAt,
+        '2026-11-28T10:10:00.001Z',
+        'one millisecond after the remote stamp, not now',
+      );
+
+      // A tap at a clock that has caught up uses that clock.
+      await progress.setFound('SYNC-1', '32174', 72, 7, '2026-11-28T10:20:00.000Z');
+      checkEqual(
+        (await sets.getSet('SYNC-1'))!.updatedAt,
+        '2026-11-28T10:20:00.000Z',
+        'now when it is later',
+      );
+    },
+  },
+  {
+    name: 'applyChange after a remote apply stamped later than now keeps updatedAt moving forward (WR-03)',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T3, found: [['32174', 72, 5]] }),
+        T2,
+      );
+
+      const step = await progress.applyChange(
+        'SYNC-1',
+        '32174',
+        72,
+        { kind: 'step', delta: 1 },
+        T2,
+      );
+      checkEqual(step?.found, 6, 'the step is stored');
+      checkEqual(
+        (await sets.getSet('SYNC-1'))!.updatedAt,
+        '2026-11-28T10:10:00.001Z',
+        'one millisecond after the remote stamp',
+      );
+      // The history line keeps the real tap time.
+      checkEqual(step?.entry?.at, T2, 'the history entry is stamped with now');
+    },
+  },
+  {
+    name: 'a tap at exactly the stored updatedAt moves it one millisecond forward (WR-03)',
+    async run({ sets, progress }) {
+      await sets.addSet(syncSet(), T1);
+      await progress.setFound('SYNC-1', '32174', 72, 1, T1);
+      checkEqual(
+        (await sets.getSet('SYNC-1'))!.updatedAt,
+        '2026-11-28T10:00:00.001Z',
+        'updatedAt is later than the row it replaced',
+      );
+    },
+  },
+  {
+    name: 'removeSet and a re-add never stamp at or before the row they replace (WR-03)',
+    async run({ sets, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T3, found: [['32174', 72, 5]] }),
+        T2,
+      );
+
+      await sets.removeSet('SYNC-1', T2);
+      const gone = await sync.readForSync('2026-11-28T10:30:00.000Z');
+      const tomb = gone.find((r) => r.set.setNum === 'SYNC-1')!.set;
+      check(tomb.deletedAt === T2, 'deletedAt is now');
+      checkEqual(tomb.updatedAt, '2026-11-28T10:10:00.001Z', 'the tombstone is stamped after T3');
+
+      // Re-adding with a clock that is behind the tombstone still beats it.
+      await sets.addSet(syncSet(), T2);
+      const readded = (await sync.readForSync('2026-11-28T10:30:00.000Z')).find(
+        (r) => r.set.setNum === 'SYNC-1',
+      )!.set;
+      checkEqual(readded.deletedAt, null, 'live again');
+      checkEqual(readded.updatedAt, '2026-11-28T10:10:00.002Z', 'stamped after the tombstone');
+    },
+  },
+  {
     name: 'applyRemoteSet: an older remote with counts replaces a newer local set that has no progress (CR-01)',
     async run({ sets, sync }) {
       await sets.addSet(syncSet(), T3);

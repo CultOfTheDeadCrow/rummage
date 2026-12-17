@@ -1,6 +1,12 @@
 import { Dexie, type EntityTable, type Table } from 'dexie';
 
-import { assertChange, isEntryOfPart, nextCount, toEntryWithoutId } from '../../changes';
+import {
+  assertChange,
+  isEntryOfPart,
+  nextCount,
+  nextUpdatedAt,
+  toEntryWithoutId,
+} from '../../changes';
 import {
   imageUrlsOf,
   pileTotals,
@@ -268,7 +274,10 @@ export function createDexieEngine(name: string): DexieEngine {
             if (existing) {
               // A removed set is stored again from scratch: the tombstone is replaced (D-08).
               await db.set_parts.where('setNum').equals(file.setNum).delete();
-              await db.sets.put(toSetRecord(file, nowIso));
+              await db.sets.put({
+                ...toSetRecord(file, nowIso),
+                updatedAt: nextUpdatedAt(nowIso, existing.updatedAt),
+              });
             } else {
               await db.sets.add(toSetRecord(file, nowIso));
             }
@@ -298,7 +307,10 @@ export function createDexieEngine(name: string): DexieEngine {
           db.transaction('rw', ...REMOVE_TABLES, async () => {
             const row = await db.sets.get(setNum);
             if (!row || row.deletedAt !== null) return null;
-            return tombstoneInTx(row, toTombstone(row, nowIso));
+            return tombstoneInTx(row, {
+              ...toTombstone(row, nowIso),
+              updatedAt: nextUpdatedAt(nowIso, row.updatedAt),
+            });
           }),
         ),
 
@@ -336,7 +348,7 @@ export function createDexieEngine(name: string): DexieEngine {
                 : pileTotals(await db.set_parts.where('setNum').equals(setNum).toArray());
               await db.sets.update(setNum, {
                 partsFound: set.partsFound + delta,
-                updatedAt: nowIso,
+                updatedAt: nextUpdatedAt(nowIso, set.updatedAt),
                 piles,
                 // The first count of a set stores the counted part's pile (CR-01).
                 currentPile: set.currentPile ?? part.familyId,
@@ -387,7 +399,7 @@ export function createDexieEngine(name: string): DexieEngine {
               : pileTotals(await db.set_parts.where('setNum').equals(setNum).toArray());
             await db.sets.update(setNum, {
               partsFound: set.partsFound + delta,
-              updatedAt: nowIso,
+              updatedAt: nextUpdatedAt(nowIso, set.updatedAt),
               piles,
               // The first count of a set stores the counted part's pile (CR-01).
               currentPile: set.currentPile ?? part.familyId,
