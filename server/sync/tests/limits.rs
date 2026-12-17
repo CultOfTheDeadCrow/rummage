@@ -276,6 +276,44 @@ async fn another_ip_has_its_own_buckets() {
     );
 }
 
+/// WR-02: every address in one IPv6 /64 shares one bucket, so rotating the low 64 bits
+/// does not refill the new-key or failed-lookup budgets. A different /64 is separate.
+#[tokio::test]
+async fn ipv6_clients_are_limited_per_64_prefix() {
+    let h = harness(limits(|rl| {
+        rl.new_key_burst = 1;
+        rl.failed_get_burst = 1;
+    }));
+    assert_eq!(
+        put(&h, KEY_1, Some("2001:db8:1:2::1"), &empty_doc())
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_rate_limited(
+        &put(
+            &h,
+            KEY_2,
+            Some("2001:db8:1:2:aaaa:bbbb:cccc:dddd"),
+            &empty_doc(),
+        )
+        .await,
+    );
+    assert_eq!(
+        get(&h, KEY_3, Some("2001:db8:1:2::5")).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_rate_limited(&get(&h, KEY_3, Some("2001:db8:1:2:1:2:3:4")).await);
+
+    // The next /64 is its own client.
+    assert_eq!(
+        put(&h, KEY_2, Some("2001:db8:1:3::1"), &empty_doc())
+            .await
+            .status,
+        StatusCode::OK
+    );
+}
+
 #[tokio::test]
 async fn the_client_ip_is_the_rightmost_forwarded_entry_else_the_peer() {
     let h = harness(limits(|rl| rl.new_key_burst = 1));

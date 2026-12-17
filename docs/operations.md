@@ -385,8 +385,9 @@ are the invite code and the global caps that keep strangers from filling the dis
   (`/data/progress.sqlite`, `/data/backups`, `0.0.0.0:8080`, the build id).
 - `SYNC_INVITE_CODE`: a secret, set in the infra repo's environment for `rummage-sync-staging` and
   `rummage-sync-production`, with a different value for each. Never commit it to this repo and never
-  bake it into the image. It must be 1 to 128 visible ASCII characters with no spaces, or the service
-  refuses to start; at least 12 random characters are recommended. A PUT for a key the server has
+  bake it into the image. It must be 12 to 128 visible ASCII characters with no spaces, or the service
+  refuses to start (a shorter or malformed value fails closed, like a missing one fails closed for
+  new keys); a long random value is recommended. A PUT for a key the server has
   never stored must carry it in the `X-Invite-Code` header, else it gets 403 `invite_required`.
   When it is unset the service starts, logs a warning and refuses every new key with 403
   `invite_required`, while existing keys keep syncing. Changing it never affects existing keys. Give
@@ -395,7 +396,9 @@ are the invite code and the global caps that keep strangers from filling the dis
 - `SYNC_MAX_KEYS` (default 100) and `SYNC_MAX_TOTAL_BYTES` (default 104857600, 100 MiB): when the
   store holds that many keys or that many bytes of documents, new keys get 507 `capacity_reached`
   and existing keys keep working. To raise a cap, set the variable and redeploy. The 18-month cleanup
-  frees room.
+  frees room. An existing key's sync is also refused with 413 `payload_too_large` (the app shows
+  "too large") when the merged document would exceed 500 sets, or would grow the stored bytes past the
+  byte cap; a sync that does not grow the document still works.
 
 ## Backup and restore
 

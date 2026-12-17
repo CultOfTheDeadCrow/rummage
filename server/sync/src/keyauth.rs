@@ -31,6 +31,10 @@ pub fn key_hash(headers: &HeaderMap) -> Option<String> {
 /// The request header that carries the family invite code on a PUT.
 pub const INVITE_HEADER: &str = "x-invite-code";
 
+/// The shortest invite code the server will run with, in bytes. Real codes are generated
+/// and long; this only stops a typo or a placeholder from guarding new keys.
+pub const INVITE_MIN_LEN: usize = 12;
+
 /// The longest invite code, in bytes. A longer header is refused without being hashed.
 pub const INVITE_MAX_LEN: usize = 128;
 
@@ -48,11 +52,11 @@ impl std::fmt::Debug for InviteCode {
 }
 
 impl InviteCode {
-    /// `Some` only when `raw` is 1 to `INVITE_MAX_LEN` bytes of visible ASCII (`!`..`~`,
-    /// so no spaces). Anything else is not a usable code.
+    /// `Some` only when `raw` is `INVITE_MIN_LEN` to `INVITE_MAX_LEN` bytes of visible
+    /// ASCII (`!`..`~`, so no spaces). Anything else is not a usable code.
     pub fn parse(raw: &str) -> Option<InviteCode> {
         let bytes = raw.as_bytes();
-        if bytes.is_empty() || bytes.len() > INVITE_MAX_LEN {
+        if bytes.len() < INVITE_MIN_LEN || bytes.len() > INVITE_MAX_LEN {
             return None;
         }
         if !bytes.iter().all(|b| (b'!'..=b'~').contains(b)) {
@@ -85,4 +89,24 @@ pub fn invite_ok(headers: &HeaderMap, expected: Option<&InviteCode>) -> bool {
         diff |= a ^ b;
     }
     std::hint::black_box(diff) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_short_invite_code_is_not_usable() {
+        assert!(InviteCode::parse("").is_none());
+        assert!(InviteCode::parse("a").is_none());
+        assert!(InviteCode::parse(&"x".repeat(INVITE_MIN_LEN - 1)).is_none());
+        assert!(InviteCode::parse(&"x".repeat(INVITE_MIN_LEN)).is_some());
+    }
+
+    #[test]
+    fn a_long_or_non_visible_invite_code_is_not_usable() {
+        assert!(InviteCode::parse(&"x".repeat(INVITE_MAX_LEN)).is_some());
+        assert!(InviteCode::parse(&"x".repeat(INVITE_MAX_LEN + 1)).is_none());
+        assert!(InviteCode::parse("has a space in it").is_none());
+    }
 }

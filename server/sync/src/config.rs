@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::doc::DocLimits;
-use crate::keyauth::{INVITE_MAX_LEN, InviteCode};
+use crate::keyauth::{INVITE_MAX_LEN, INVITE_MIN_LEN, InviteCode};
 
 const DEFAULT_DB_PATH: &str = "/data/progress.sqlite";
 const DEFAULT_BACKUP_DIR: &str = "/data/backups";
@@ -103,7 +103,7 @@ impl Config {
         let invite_code = match std::env::var("SYNC_INVITE_CODE") {
             Ok(v) if !v.is_empty() => Some(InviteCode::parse(&v).ok_or_else(|| {
                 format!(
-                    "SYNC_INVITE_CODE must be 1 to {INVITE_MAX_LEN} visible ASCII characters without spaces"
+                    "SYNC_INVITE_CODE must be {INVITE_MIN_LEN} to {INVITE_MAX_LEN} visible ASCII characters without spaces"
                 )
             })?),
             _ => None,

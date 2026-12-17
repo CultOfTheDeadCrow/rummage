@@ -9,10 +9,13 @@
 //!   successful syncs never count.
 //!
 //! The client IP is the rightmost `X-Forwarded-For` entry (the one Traefik appends, so
-//! a client cannot pick it), else the socket peer. State is lost on restart, which is
-//! fine: the limits only slow a guesser, they protect nothing stored.
+//! a client cannot pick it), else the socket peer. The buckets are keyed on that address
+//! for IPv4 and on its /64 prefix for IPv6 (see [`bucket_key`]), because one IPv6 client
+//! normally controls a whole /64 and could otherwise start every attempt from a fresh
+//! address. State is lost on restart, which is fine: the limits only slow a guesser, they
+//! protect nothing stored.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
@@ -98,8 +101,21 @@ impl Limiters {
     }
 }
 
+/// The address a limiter bucket is keyed on. An IPv4-mapped IPv6 address counts as its
+/// IPv4 address; any other IPv6 address is cut to its /64 prefix (the low 64 bits are
+/// zeroed), so every address in one subscriber's /64 shares one bucket. IPv4 is unchanged.
+pub fn bucket_key(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => IpAddr::V4(v4),
+        IpAddr::V6(v6) => {
+            let prefix = u128::from(v6) & (u128::MAX << 64);
+            IpAddr::V6(Ipv6Addr::from(prefix))
+        }
+    }
+}
+
 fn check(limiter: &DefaultKeyedRateLimiter<IpAddr>, ip: IpAddr) -> Result<(), Refused> {
-    limiter.check_key(&ip).map_err(|not_until| {
+    limiter.check_key(&bucket_key(ip)).map_err(|not_until| {
         let wait = not_until.wait_time_from(limiter.clock().now());
         // Round up: telling the client "0" would invite an immediate retry.
         let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
@@ -180,6 +196,31 @@ mod tests {
         assert_eq!(
             client_ip(&HeaderMap::new(), None),
             IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+        );
+    }
+
+    #[test]
+    fn ipv4_buckets_are_the_address_itself() {
+        let ip: IpAddr = "203.0.113.10".parse().unwrap();
+        assert_eq!(bucket_key(ip), ip);
+    }
+
+    #[test]
+    fn ipv6_buckets_are_the_64_prefix() {
+        let a: IpAddr = "2001:db8:1:2:aaaa:bbbb:cccc:dddd".parse().unwrap();
+        let b: IpAddr = "2001:db8:1:2::1".parse().unwrap();
+        let other: IpAddr = "2001:db8:1:3::1".parse().unwrap();
+        assert_eq!(bucket_key(a), bucket_key(b));
+        assert_eq!(bucket_key(a), "2001:db8:1:2::".parse::<IpAddr>().unwrap());
+        assert_ne!(bucket_key(a), bucket_key(other));
+    }
+
+    #[test]
+    fn an_ipv4_mapped_ipv6_address_uses_its_ipv4_bucket() {
+        let mapped: IpAddr = "::ffff:203.0.113.10".parse().unwrap();
+        assert_eq!(
+            bucket_key(mapped),
+            "203.0.113.10".parse::<IpAddr>().unwrap()
         );
     }
 
