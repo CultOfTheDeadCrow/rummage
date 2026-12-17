@@ -1294,6 +1294,36 @@ export const fullCases: ContractCase<Repositories>[] = [
     },
   },
   {
+    name: 'applyRemoteSet: an older remote with counts replaces a newer local set that has no progress (CR-01)',
+    async run({ sets, sync }) {
+      await sets.addSet(syncSet(), T3);
+
+      const result = await sync.applyRemoteSet(
+        'SYNC-1',
+        remoteEntry({ updatedAt: T1, currentPile: 'dark-grays', found: [['32174', 72, 3]] }),
+        T3,
+      );
+      checkEqual(result.kind, 'applied', 'result');
+      checkEqual(foundOf(await sets.loadParts('SYNC-1'), '32174', 72), 3, 'the remote count');
+      const row = await sets.getSet('SYNC-1');
+      checkEqual(row!.updatedAt, T1, 'updatedAt is the remote one');
+      checkEqual(row!.currentPile, 'dark-grays', 'currentPile is the remote one');
+    },
+  },
+  {
+    name: 'applyRemoteSet: a newer remote with no progress keeps the local counts (CR-01)',
+    async run({ sets, progress, sync }) {
+      await sets.addSet(syncSet(), T1);
+      await progress.setFound('SYNC-1', '32174', 72, 5, T2);
+      const before = await sets.getSet('SYNC-1');
+
+      const result = await sync.applyRemoteSet('SYNC-1', remoteEntry({ updatedAt: T3 }), T3);
+      checkEqual(result.kind, 'kept-local', 'result');
+      checkEqual(foundOf(await sets.loadParts('SYNC-1'), '32174', 72), 5, 'the count is unchanged');
+      checkEqual(await sets.getSet('SYNC-1'), before, 'the row is unchanged');
+    },
+  },
+  {
     name: 'applyRemoteSet with a newer remote clamps, zeroes absent parts and ignores unknown ones',
     async run({ sets, progress, sync }) {
       await sets.addSet(syncSet(), T1);

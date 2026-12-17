@@ -6,6 +6,14 @@ import type { FoundTriple, SyncDocument, SyncSetEntry } from '../data/types';
 // (never as Date objects); only the two cutoffs below are computed with Date arithmetic and
 // formatted back with toISOString. Comparisons are plain code-unit comparisons, never the
 // locale-aware kind, so every device and the server order alike.
+//
+// A live entry with no progress (isBlank) never replaces a live entry that has progress, and always
+// loses to it, whatever updatedAt says: adding a set again before its counts arrive cannot wipe
+// them (CR-01). The order is complete and antisymmetric pair by pair, so the server and every device
+// agree on each pair. It is not transitive in one pattern: counts at T1, a removal (tombstone) at T2,
+// then a blank re-add at T3. The removal beats the counts, the blank re-add beats the removal and the
+// counts beat the blank re-add. All three legs are required, so with three or more devices each
+// holding one leg the end state depends on the order they sync in.
 
 /** Tombstones whose deletedAt is older than this many days are dropped from a merge result. */
 export const TOMBSTONE_DAYS = 90;
@@ -48,12 +56,30 @@ function compareTail(a: SyncSetEntry, b: SyncSetEntry): number {
 }
 
 /**
- * Does `remote` replace `local`? The newer updatedAt wins. On equal updatedAt there is one total
- * order, so two devices always converge: a tombstone beats a live entry, then found, then
- * onShoppingList (true wins), then currentPile (null smallest). dataVersion is never compared. A
- * full tie keeps `local`. Both found lists must already be sorted.
+ * A live entry with no progress: not deleted, nothing found, not on the shopping list and no
+ * current pile. A set that was added and never touched (CR-01).
+ */
+export function isBlank(entry: SyncSetEntry): boolean {
+  return (
+    entry.deletedAt === null &&
+    entry.found.length === 0 &&
+    !entry.onShoppingList &&
+    entry.currentPile === null
+  );
+}
+
+/**
+ * Does `remote` replace `local`? A blank live entry never replaces a live entry with progress and
+ * always loses to it, whatever the timestamps say (CR-01). Otherwise the newer updatedAt wins. On
+ * equal updatedAt there is one total order, so two devices always converge: a tombstone beats a live
+ * entry, then found, then onShoppingList (true wins), then currentPile (null smallest). dataVersion
+ * is never compared. A full tie keeps `local`. Both found lists must already be sorted.
  */
 export function remoteWins(remote: SyncSetEntry, local: SyncSetEntry): boolean {
+  const remoteBlank = isBlank(remote);
+  const localBlank = isBlank(local);
+  if (remoteBlank && local.deletedAt === null && !localBlank) return false;
+  if (localBlank && remote.deletedAt === null && !remoteBlank) return true;
   if (remote.updatedAt !== local.updatedAt) return remote.updatedAt > local.updatedAt;
   if ((remote.deletedAt !== null) !== (local.deletedAt !== null)) return remote.deletedAt !== null;
   return compareTail(remote, local) > 0;
@@ -69,8 +95,8 @@ function sorted(entry: SyncSetEntry): SyncSetEntry {
 }
 
 /**
- * Merges the incoming document into the stored one: the newer entry per set wins completely (see
- * remoteWins; on a full tie the stored entry stays), a set on one side only is kept, found lists are
+ * Merges the incoming document into the stored one: per set one entry wins completely (see
+ * remoteWins: a blank entry never replaces one with progress, otherwise the newer wins; on a full tie the stored entry stays), a set on one side only is kept, found lists are
  * sorted, and tombstones older than 90 days are dropped from the whole result. An incoming document
  * with any updatedAt or deletedAt later than now + 300 s is rejected as clock_ahead before anything
  * is merged.
