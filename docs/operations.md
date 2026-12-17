@@ -476,7 +476,7 @@ read -rs KEY; curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer
 It must print `200` (a key the restored database does not hold prints `404`). Write the date and
 result of the drill here:
 
-- Not yet run (plan 06-15 takes the first production backup and the drill, after the infra repo change).
+- Not yet run. The first production backup is in R2 (2026-12-06, restic snapshot f9d03179); the drill is still to do.
 
 ## Troubleshooting
 
