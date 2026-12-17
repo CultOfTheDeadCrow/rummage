@@ -22,7 +22,7 @@ use time::OffsetDateTime;
 
 use crate::accesslog::{KeyTag, access_log};
 use crate::config::Config;
-use crate::doc::{Document, ValidationError, format_iso, validate};
+use crate::doc::{Document, ValidationError, format_iso, validate, within_size_limits};
 use crate::error::{ApiError, StoreError};
 use crate::keyauth::{invite_ok, key_hash};
 use crate::limits::{ClientIp, Limiters, Refused, client_ip};
@@ -255,6 +255,10 @@ async fn put_authenticated(
 /// wrong one spends the failed-lookup budget, then answers 403 `invite_required`),
 /// (3) the global key and byte caps (507 `capacity_reached`), (4) the insert. Any refusal
 /// drops the transaction, so nothing is stored. An existing key skips all four.
+///
+/// For every key the merged document is also held to the per-document limits, and an
+/// existing key's write may not grow the stored bytes past the global byte cap; both
+/// answer 413 `payload_too_large` (WR-01).
 fn put_blocking(
     app: &AppState,
     hash: &str,
@@ -276,6 +280,14 @@ fn put_blocking(
                 server_time: format_iso(now),
             },
         })?;
+    // The merge is the union of the stored and the incoming sets, so it can be larger than
+    // either was allowed to be. Refuse a result over the per-document limits with the same
+    // "too large" answer the client already handles (413, its `refused` copy). Nothing is
+    // stored: the transaction is dropped.
+    if !within_size_limits(&merged, &app.cfg.doc_limits) {
+        return Err(ApiError::PayloadTooLarge);
+    }
+    let usage_before = Store::usage(&tx).map_err(|e| internal(&e))?;
     if is_new_key {
         app.limiters.check_new_key(ip).map_err(rate_limited)?;
         if !invited {
@@ -284,12 +296,19 @@ fn put_blocking(
                 Err(refused) => rate_limited(refused),
             });
         }
-        let usage = Store::usage(&tx).map_err(|e| internal(&e))?;
-        if usage.keys >= app.cfg.max_keys || usage.bytes >= app.cfg.max_total_bytes {
+        if usage_before.keys >= app.cfg.max_keys || usage_before.bytes >= app.cfg.max_total_bytes {
             return Err(ApiError::CapacityReached);
         }
     }
     Store::put(&tx, hash, &merged, &format_iso(now)).map_err(|e| internal(&e))?;
+    if !is_new_key {
+        // An existing key may not push the store over its byte cap by growing. A sync that
+        // does not grow the document always goes through, even when the store is full.
+        let usage_after = Store::usage(&tx).map_err(|e| internal(&e))?;
+        if usage_after.bytes > app.cfg.max_total_bytes && usage_after.bytes > usage_before.bytes {
+            return Err(ApiError::PayloadTooLarge);
+        }
+    }
     tx.commit().map_err(|e| internal(&StoreError::from(e)))?;
     Ok(merged)
 }

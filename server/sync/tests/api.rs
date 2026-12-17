@@ -487,6 +487,18 @@ fn row_count(h: &Harness) -> i64 {
         .unwrap()
 }
 
+fn row_bytes(h: &Harness) -> u64 {
+    let conn = rusqlite::Connection::open(&h.db_path).unwrap();
+    let bytes: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(length(CAST(doc AS BLOB))), 0) FROM progress",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    u64::try_from(bytes).unwrap()
+}
+
 fn assert_rejected_and_nothing_stored(h: &Harness, reply: &Reply, status: StatusCode, code: &str) {
     assert_eq!(reply.status, status, "{}", reply.body);
     assert_eq!(reply.json(), json!({ "error": code }));
@@ -1148,6 +1160,62 @@ async fn the_byte_cap_refuses_a_new_key_but_not_an_existing_one() {
     assert_capacity_reached(&reply);
     assert_eq!(row_count(&h), 1);
     assert_eq!(put(&h, KEY_A, &document(&[])).await.status, StatusCode::OK);
+}
+
+/// WR-01: the merge of two valid documents can exceed the per-document set limit; the
+/// result is refused with the 413 the client shows as "too large", and the stored
+/// document is left as it was.
+#[tokio::test]
+async fn a_merge_that_exceeds_the_set_limit_is_413_and_stores_nothing_more() {
+    let h = harness_with(|cfg| cfg.doc_limits.max_sets = 2);
+    let first = document(&[("10283-1", entry(T1, &[])), ("75419-1", entry(T1, &[]))]);
+    assert_eq!(put(&h, KEY_A, &first).await.status, StatusCode::OK);
+
+    let second = document(&[("21330-1", entry(T2, &[]))]);
+    let reply = put(&h, KEY_A, &second).await;
+    assert_eq!(
+        reply.status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "{}",
+        reply.body
+    );
+    assert_eq!(reply.json(), json!({ "error": "payload_too_large" }));
+    assert_api_headers(&reply);
+    assert_eq!(get(&h, KEY_A).await.json(), first);
+
+    // An update to a set that is already there still goes through at the limit.
+    let update = document(&[("10283-1", entry(T2, &[("3023", 71, 1)]))]);
+    assert_eq!(put(&h, KEY_A, &update).await.status, StatusCode::OK);
+}
+
+/// WR-01: an existing key may not grow the store past the byte cap, but a sync that does
+/// not grow its document still works when the store is full.
+#[tokio::test]
+async fn an_existing_key_cannot_grow_past_the_byte_cap() {
+    let h = harness_with(|_| {});
+    let first = document(&[("10283-1", entry(T1, &[("3023", 71, 1)]))]);
+    assert_eq!(put(&h, KEY_A, &first).await.status, StatusCode::OK);
+    let size = row_bytes(&h);
+
+    let h = harness_with(|cfg| cfg.max_total_bytes = size);
+    assert_eq!(put(&h, KEY_A, &first).await.status, StatusCode::OK);
+    assert_eq!(row_bytes(&h), size);
+
+    // The same document again does not grow it.
+    assert_eq!(put(&h, KEY_A, &first).await.status, StatusCode::OK);
+
+    // A second set grows it past the cap.
+    let bigger = document(&[("75419-1", entry(T2, &[("3001", 4, 1)]))]);
+    let reply = put(&h, KEY_A, &bigger).await;
+    assert_eq!(
+        reply.status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "{}",
+        reply.body
+    );
+    assert_eq!(reply.json(), json!({ "error": "payload_too_large" }));
+    assert_eq!(get(&h, KEY_A).await.json(), first);
+    assert_eq!(row_bytes(&h), size);
 }
 
 #[tokio::test]

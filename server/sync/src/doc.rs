@@ -120,6 +120,17 @@ pub fn validate(doc: &Document, limits: &DocLimits) -> Result<(), ValidationErro
     Ok(())
 }
 
+/// Do the document's size limits hold? Only the sizes (`max_sets`, `max_found` per set),
+/// for a merge result: the union of a stored and an incoming document can exceed what
+/// either was allowed on its own.
+pub fn within_size_limits(doc: &Document, limits: &DocLimits) -> bool {
+    doc.sets.len() <= limits.max_sets
+        && doc
+            .sets
+            .values()
+            .all(|entry| entry.found.len() <= limits.max_found)
+}
+
 fn validate_entry(entry: &SetEntry, limits: &DocLimits) -> Result<(), ValidationError> {
     let timestamps_ok =
         is_timestamp(&entry.updated_at) && entry.deleted_at.as_deref().is_none_or(is_timestamp);
