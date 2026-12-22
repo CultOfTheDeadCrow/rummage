@@ -1,1 +1,0 @@
-No external API integration: Phase 2 builds the Expo app (the "SDK" is the app framework) on static JSON from this project's own pipeline served at /data/v1/, plus local browser storage (Dexie or expo-sqlite's async API) and a throwaway spike deploy through the project's existing infra workflow; no third-party service API is called by the app.

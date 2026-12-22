@@ -13,5 +13,5 @@ app/.expo/
 app/expo-env.d.ts
 app/playwright-report/
 app/test-results/
-.planning
+.planning/
 .claude/

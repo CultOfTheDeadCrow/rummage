@@ -1,1 +1,0 @@
-No external API integration: the phase uses browser built-ins only (Cache API, service worker, StorageManager, localStorage) and the app's own same-origin /img/ proxy and /data/ files built in Phases 1 to 4.
