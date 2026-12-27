@@ -21,7 +21,7 @@ fn fraction(tok: &str) -> Option<f64> {
     let (n, d) = tok.split_once('/')?;
     let n = number(n).filter(|_| !n.contains('.'))?;
     let d = number(d).filter(|_| !d.contains('.'))?;
-    (d != 0.0).then(|| n / d)
+    (d != 0.0).then_some(n / d)
 }
 
 /// A trailing comma is punctuation (`Plate 1 x 2, Top Clip`), not part of the number.
