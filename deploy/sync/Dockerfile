@@ -15,7 +15,7 @@
 #   docker buildx imagetools inspect docker.io/library/rust:1.100-bookworm
 #   docker buildx imagetools inspect gcr.io/distroless/cc-debian12:nonroot
 
-FROM docker.io/library/rust:1.100-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS build
+FROM docker.io/library/rust:1.100-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS build
 WORKDIR /src/server
 COPY server/ ./
 # rusqlite bundles SQLite, so the C compiler of the build image is needed (and glibc
