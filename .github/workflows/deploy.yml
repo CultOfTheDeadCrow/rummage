@@ -51,7 +51,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: CultOfTheDeadCrow/hetzner-deployment/.github/workflows/build-and-deploy.yml@ef24b69456a80d2a8d7ec1657da3fd4ec64f64cd # main as of 2026-11-29; bump deliberately
+    uses: ./.github/workflows/build-and-deploy.yml
     with:
       image: ghcr.io/cultofthedeadcrow/rummage-web
       context: .
@@ -67,7 +67,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: CultOfTheDeadCrow/hetzner-deployment/.github/workflows/build-and-deploy.yml@ef24b69456a80d2a8d7ec1657da3fd4ec64f64cd # main as of 2026-11-29; bump deliberately
+    uses: ./.github/workflows/build-and-deploy.yml
     with:
       image: ghcr.io/cultofthedeadcrow/rummage-sync
       context: .

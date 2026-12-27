@@ -1,0 +1,89 @@
+name: Build and Deploy (reusable)
+
+# Builds an image, pushes it to GHCR, then sends {service, tag} to hetzner-deployment's
+# deploy.yml as a repository_dispatch. Needs only the default GITHUB_TOKEN (GHCR push) and
+# INFRA_DISPATCH_TOKEN; SSH credentials stay in hetzner-deployment.
+#
+# This is a local copy of hetzner-deployment's build-and-deploy.yml (as of ef24b69). That
+# repo is private, and GitHub refuses to start a run in a public repo that calls a
+# reusable workflow from a private one (every deploy failed in 0s from 2026-12-22, when
+# this repo went public). Keep the dispatch payload in step with hetzner-deployment's
+# deploy.yml.
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: "Full GHCR image ref, e.g. ghcr.io/cultofthedeadcrow/rummage-web"
+        required: true
+        type: string
+      context:
+        description: "Docker build context"
+        required: true
+        type: string
+      dockerfile:
+        description: "Path to the Containerfile/Dockerfile"
+        required: true
+        type: string
+      service:
+        description: "Service name as known to hetzner-deployment's compose files"
+        required: true
+        type: string
+      build-args:
+        description: "Newline-separated build args, passed through to docker/build-push-action"
+        required: false
+        type: string
+        default: ""
+    secrets:
+      INFRA_DISPATCH_TOKEN:
+        required: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute short SHA
+        id: sha
+        run: echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          push: true
+          build-args: ${{ inputs.build-args }}
+          tags: |
+            ${{ inputs.image }}:latest
+            ${{ inputs.image }}:sha-${{ steps.sha.outputs.short }}
+
+      - name: Dispatch deploy to hetzner-deployment
+        env:
+          TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+          SERVICE: ${{ inputs.service }}
+          TAG: sha-${{ steps.sha.outputs.short }}
+        run: |
+          jq -n --arg service "$SERVICE" --arg tag "$TAG" \
+            '{event_type: "deploy", client_payload: {service: $service, tag: $tag}}' \
+          | curl -sSf --retry 3 --retry-all-errors -X POST \
+              -H "Authorization: token $TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              https://api.github.com/repos/CultOfTheDeadCrow/hetzner-deployment/dispatches \
+              --data-binary @-
