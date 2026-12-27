@@ -5,7 +5,7 @@
 # deploys independently. The same image runs on staging and production (D-02);
 # per-environment headers (noindex, COOP, COEP) come from Traefik, not from here.
 
-FROM docker.io/library/node:22-alpine AS build
+FROM docker.io/library/node:26-alpine AS build
 WORKDIR /src/app
 COPY app/package.json app/package-lock.json ./
 RUN npm ci
