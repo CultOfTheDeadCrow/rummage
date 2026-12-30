@@ -74,7 +74,7 @@ def check_service(cfg, env, img):
     check(name in svcs, f"service {name} missing from the composed stack")
     svc = svcs[name]
     check(svc.get("image") == f"{REGISTRY}/rummage-{img}:latest", f"{name}: image is {svc.get('image')}")
-    check(sorted((svc.get("networks") or {}).keys()) == ["edge", "rummage"], f"{name}: networks must be exactly rummage and edge")
+    check(sorted((svc.get("networks") or {}).keys()) == ["rummage"], f"{name}: must be on the rummage network only")
     lab = labels_of(svc)
     domain = "rummage-staging.infinite-sidequests.dev" if env == "staging" else "rummage.infinite-sidequests.dev"
     if img == "web":
@@ -212,19 +212,19 @@ def main(argv):
             for img in IMGS:
                 check_service(cfg, env, img)
         check("rummage" in (cfg.get("networks") or {}), "top-level network rummage missing")
-        # Compose prefixes network names, so the backend network is named once, on
-        # Traefik, with the prefix; any per-service traefik.docker.network label would
-        # override it and (when it misses) make Traefik fall back to a random network.
-        traefik_cmd = (cfg.get("services") or {}).get("traefik", {}).get("command") or []
-        check(
-            "--providers.docker.network=hetzner-deployment_edge" in traefik_cmd,
-            "compose/edge.yml: traefik needs --providers.docker.network=hetzner-deployment_edge",
-        )
-        for svc_name, svc in (cfg.get("services") or {}).items():
-            check(
-                "traefik.docker.network" not in labels_of(svc),
-                f"{svc_name}: remove the traefik.docker.network label (Traefik's provider flag names the network)",
-            )
+        # Each app has its own network and names it in a traefik.docker.network label. Compose
+        # prefixes network names, so the label needs the prefix; when it misses, Traefik falls
+        # back to a random network. So every label must name a network that both the service
+        # and Traefik are on.
+        services = cfg.get("services") or {}
+        traefik_nets = set((services.get("traefik", {}).get("networks") or {}).keys())
+        for svc_name, svc in services.items():
+            lab = labels_of(svc)
+            if svc_name == "traefik" or lab.get("traefik.enable") != "true":
+                continue
+            net = lab.get("traefik.docker.network") or ""
+            shared = {f"hetzner-deployment_{n}" for n in traefik_nets & set((svc.get("networks") or {}).keys())}
+            check(net in shared, f"{svc_name}: traefik.docker.network is {net!r}, expected one of {sorted(shared)}")
         for env in ENVS:
             check(f"rummage_img_cache_{env}" in (cfg.get("volumes") or {}), f"top-level volume rummage_img_cache_{env} missing")
             check(f"rummage_sync_{env}" in (cfg.get("volumes") or {}), f"top-level volume rummage_sync_{env} missing")

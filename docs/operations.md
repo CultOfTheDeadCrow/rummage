@@ -502,10 +502,10 @@ result of the drill here:
   GHCR login. Start only what already runs, without pulling:
   `podman compose ... up -d --no-deps --pull never <the running services>` (done this way on
   2026-11-30 after the Traefik network change).
-- Traefik picks the backend network through the provider flag `--providers.docker.network` in
-  hetzner-deployment's `compose/edge.yml`. A service must not set a `traefik.docker.network` label:
-  compose prefixes network names, so the label never matched, Traefik fell back to a random network
-  and routed `/data/` to a private network address (504). `deploy/check-infra.py` enforces both.
+- Every service names its network in a `traefik.docker.network=hetzner-deployment_rummage` label.
+  The prefix matters: compose prefixes network names, so a label without it never matches, and
+  Traefik falls back to a random network (this once routed `/data/` to a private network address,
+  504). `deploy/check-infra.py` checks that each label names a network Traefik is on.
 
 ## Sync device check
 
