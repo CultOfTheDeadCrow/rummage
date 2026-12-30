@@ -32,14 +32,14 @@ rejects() {
 }
 
 accepts rummage-data-staging 2026-11-30-0123456789ab \
-  '{"event_type":"deploy","client_payload":{"service":"rummage-data-staging","tag":"2026-11-30-0123456789ab"}}'
+  '{"ref":"main","inputs":{"service":"rummage-data-staging","tag":"2026-11-30-0123456789ab"}}'
 accepts rummage-web-production sha-5b60c48 \
-  '{"event_type":"deploy","client_payload":{"service":"rummage-web-production","tag":"sha-5b60c48"}}'
+  '{"ref":"main","inputs":{"service":"rummage-web-production","tag":"sha-5b60c48"}}'
 
 accepts rummage-sync-staging sha-5b60c48 \
-  '{"event_type":"deploy","client_payload":{"service":"rummage-sync-staging","tag":"sha-5b60c48"}}'
+  '{"ref":"main","inputs":{"service":"rummage-sync-staging","tag":"sha-5b60c48"}}'
 accepts rummage-sync-production sha-5b60c48 \
-  '{"event_type":"deploy","client_payload":{"service":"rummage-sync-production","tag":"sha-5b60c48"}}'
+  '{"ref":"main","inputs":{"service":"rummage-sync-production","tag":"sha-5b60c48"}}'
 
 rejects "service rummage-sync" rummage-sync sha-abc1234
 rejects "service rummage-sync-dev" rummage-sync-dev sha-abc1234

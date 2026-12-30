@@ -1,13 +1,13 @@
 name: Build and Deploy (reusable)
 
-# Builds an image, pushes it to GHCR, then sends {service, tag} to hetzner-deployment's
-# deploy.yml as a repository_dispatch. Needs only the default GITHUB_TOKEN (GHCR push) and
+# Builds an image, pushes it to GHCR, then starts hetzner-deployment's deploy.yml with
+# {service, tag} (workflow_dispatch API). Needs only the default GITHUB_TOKEN (GHCR push) and
 # INFRA_DISPATCH_TOKEN; SSH credentials stay in hetzner-deployment.
 #
 # This is a local copy of hetzner-deployment's build-and-deploy.yml (as of ef24b69). That
 # repo is private, and GitHub refuses to start a run in a public repo that calls a
 # reusable workflow from a private one (every deploy failed in 0s from 2026-12-22, when
-# this repo went public). Keep the dispatch payload in step with hetzner-deployment's
+# this repo went public). Keep the dispatch inputs in step with hetzner-deployment's
 # deploy.yml.
 
 on:
@@ -81,9 +81,9 @@ jobs:
           TAG: sha-${{ steps.sha.outputs.short }}
         run: |
           jq -n --arg service "$SERVICE" --arg tag "$TAG" \
-            '{event_type: "deploy", client_payload: {service: $service, tag: $tag}}' \
+            '{ref: "main", inputs: {service: $service, tag: $tag}}' \
           | curl -sSf --retry 3 --retry-all-errors -X POST \
               -H "Authorization: token $TOKEN" \
               -H "Accept: application/vnd.github+json" \
-              https://api.github.com/repos/CultOfTheDeadCrow/hetzner-deployment/dispatches \
+              https://api.github.com/repos/CultOfTheDeadCrow/hetzner-deployment/actions/workflows/deploy.yml/dispatches \
               --data-binary @-

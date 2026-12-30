@@ -9,9 +9,9 @@
 #   DISPATCH_DRY_RUN=1    print the JSON body and exit 0, no network call
 #
 # This is the same call the infra repo's reusable build-and-deploy workflow makes
-# (a repository_dispatch with event_type "deploy"), reused with the spike's
+# (a workflow_dispatch of its deploy.yml on main), reused with the spike's
 # INFRA_DISPATCH_TOKEN (D-14). The service allow-list is stricter than the infra
-# grammar so this shared token can only ever deploy Rummage. A 204 only means
+# grammar so this shared token can only ever deploy Rummage. A 2xx only means
 # "queued": the deploy is asynchronous, so callers must poll the host (check.sh --wait).
 #
 # The token never appears in argv: it goes into a mode-600 header file that curl reads.
@@ -35,7 +35,7 @@ if ! [[ $tag =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
   exit 1
 fi
 
-body=$(jq -nc --arg s "$service" --arg t "$tag" '{event_type:"deploy",client_payload:{service:$s,tag:$t}}')
+body=$(jq -nc --arg s "$service" --arg t "$tag" '{ref:"main",inputs:{service:$s,tag:$t}}')
 
 if [ "${DISPATCH_DRY_RUN:-}" = 1 ]; then
   printf '%s\n' "$body"
@@ -56,6 +56,6 @@ printf '%s' "$body" | curl -sS --fail-with-body -X POST \
   -H @"$header_file" \
   -H "Accept: application/vnd.github+json" \
   --data @- \
-  https://api.github.com/repos/CultOfTheDeadCrow/hetzner-deployment/dispatches
+  https://api.github.com/repos/CultOfTheDeadCrow/hetzner-deployment/actions/workflows/deploy.yml/dispatches
 
 echo "dispatched $service $tag"

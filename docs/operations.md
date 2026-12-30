@@ -337,8 +337,8 @@ The `off` mode is not needed, because GitHub allowed the package listing for `GI
 
 ## Secrets and access
 
-- `INFRA_DISPATCH_TOKEN`: a fine-grained token with Contents read/write on `hetzner-deployment`
-  only, stored as an Actions secret in this repo. It was created for the storage spike and is a
+- `INFRA_DISPATCH_TOKEN`: a fine-grained token with Actions read/write on `hetzner-deployment`
+  only (no Contents access), stored as an Actions secret in this repo. It was created for the storage spike and is a
   production dependency now (D-14). Do not remove it. `deploy/dispatch.sh` only accepts the six
   Rummage services (`rummage-(web|data|sync)-(staging|production)`), so this token can only ever
   deploy Rummage.
