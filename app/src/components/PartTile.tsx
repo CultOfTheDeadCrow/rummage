@@ -1,12 +1,15 @@
 import { memo, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Animated, Platform, Pressable, View } from 'react-native';
 
+import { BOX_NAMES, boxFor } from '../boxes/boxFor';
+import { useBoxSymbols } from '../boxes/boxSetting';
 import type { SortingActions } from '../sorting/createSorting';
 import { openPartDetail, registerTileBody } from '../sorting/partDetail';
 import type { SortingStore } from '../sorting/store';
-import { sorting } from '../theme/tokens';
+import { boxes, sorting } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
+import { BoxSymbol } from './BoxSymbol';
 import { PartImage } from './PartImage';
 import { Stepper } from './Stepper';
 
@@ -25,6 +28,8 @@ export interface PartTileProps {
 export const PartTile = memo(function PartTile({ partKey, width, store, actions }: PartTileProps) {
   const { color, radius, space, size } = useTheme();
   const part = store.part(partKey);
+  const box = useBoxSymbols() ? boxFor(part) : null;
+  const label = `${part.name}, ${part.colorName}${box ? `, box ${BOX_NAMES[box]}` : ''}, details`;
   const subscribe = useCallback(
     (cb: () => void) => store.subscribeKey(partKey, cb),
     [store, partKey],
@@ -76,8 +81,8 @@ export const PartTile = memo(function PartTile({ partKey, width, store, actions 
         testID={`tile-body-${partKey}`}
         role="button"
         accessibilityRole="button"
-        aria-label={`${part.name}, ${part.colorName}, details`}
-        accessibilityLabel={`${part.name}, ${part.colorName}, details`}
+        aria-label={label}
+        accessibilityLabel={label}
         accessibilityHint="Opens a larger picture and details."
         onPress={onOpen}
         style={({ pressed }) => ({
@@ -88,7 +93,12 @@ export const PartTile = memo(function PartTile({ partKey, width, store, actions 
           backgroundColor: pressed ? color.surfaceRaised : 'transparent',
         })}
       >
-        <PartImage partNum={part.partNum} colorHex={part.colorHex} imgUrl={part.imgUrl} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <PartImage partNum={part.partNum} colorHex={part.colorHex} imgUrl={part.imgUrl} />
+          </View>
+          {box ? <BoxSymbol box={box} size={boxes.tileSymbol} /> : null}
+        </View>
 
         <View style={{ gap: space.tight }}>
           <AppText variant="tileTitle" numberOfLines={2}>

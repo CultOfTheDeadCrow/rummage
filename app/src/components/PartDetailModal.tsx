@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
+import { BOX_NAMES, boxFor } from '../boxes/boxFor';
+import { useBoxSymbols } from '../boxes/boxSetting';
 import type { SortingActions } from '../sorting/createSorting';
 import type { CatalogLookup } from '../sorting/catalogLookup';
 import { closePartDetail, usePartDetailKey } from '../sorting/partDetail';
@@ -15,10 +17,11 @@ import type { SortingStore } from '../sorting/store';
 import { useReducedMotion } from '../sorting/useReducedMotion';
 import type { WriteQueue } from '../sorting/writeQueue';
 import { swatchColor } from '../theme/swatch';
-import { sync } from '../theme/tokens';
+import { boxes, sync } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './AppText';
 import { Banner } from './Banner';
+import { BoxSymbol } from './BoxSymbol';
 import { focusNodeWhenReady } from './focusNode';
 import { Icon } from './Icon';
 import { PartImage } from './PartImage';
@@ -72,6 +75,7 @@ function DetailBody({
   const { color, radius, space, size } = useTheme();
   const { width, height } = useWindowDimensions();
   const part = store.part(partKey);
+  const box = useBoxSymbols() ? boxFor(part) : null;
   const categoryName = lookup.categoryName(part.categoryId);
 
   // The count follows the store, so a tap here and a tap on the tile behind show the same number in
@@ -174,6 +178,21 @@ function DetailBody({
                 imgUrl={part.imgUrl}
               />
             </View>
+
+            {box ? (
+              <View
+                testID="part-detail-box"
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.l }}
+              >
+                <BoxSymbol box={box} size={boxes.detailSymbol} />
+                <View style={{ flex: 1, minWidth: 0, gap: space.tight }}>
+                  <AppText variant="meta" color="textMuted">
+                    Box
+                  </AppText>
+                  <AppText variant="section">{BOX_NAMES[box]}</AppText>
+                </View>
+              </View>
+            ) : null}
 
             <View style={{ gap: space.s }}>
               <DetailRow label="Part number">

@@ -2,9 +2,11 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
+import { setBoxSymbols, useBoxSymbols } from '../../boxes/boxSetting';
 import { AppText } from '../../components/AppText';
 import { fetchMeta } from '../../catalog/fetchMeta';
 import { Icon } from '../../components/Icon';
+import { SwitchRow } from '../../components/SwitchRow';
 import { SyncCard } from '../../components/SyncCard';
 import { useRepositories } from '../../data/RepositoriesProvider';
 import { readInstallEnvironment } from '../../offline/installState';
@@ -160,6 +162,7 @@ function DataVersionRow() {
 
 export default function SettingsScreen() {
   const { color, space, radius, size } = useTheme();
+  const boxSymbols = useBoxSymbols();
   const topPadding = useScreenTopPadding('tab');
   const rowStyle = {
     flexDirection: 'row',
@@ -192,6 +195,14 @@ export default function SettingsScreen() {
             marginTop: space.xxl,
           }}
         >
+          <SwitchRow
+            label="Show box symbols"
+            labelVariant="body"
+            description="Shows which sorting box each part belongs in. Only on this device."
+            value={boxSymbols}
+            onChange={setBoxSymbols}
+          />
+          <View style={{ height: 1, backgroundColor: color.border }} />
           <View style={rowStyle}>
             <AppText variant="body">Build</AppText>
             <AppText variant="body" color="textMuted">

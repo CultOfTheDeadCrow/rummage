@@ -136,8 +136,15 @@ export const sync = {
 } as const;
 
 // The two QR colours (UI-SPEC Color): a QR code is read by a camera, so it is dark modules on a white
-// field in both themes, whatever the palette says. The only colours outside the palette.
+// field in both themes, whatever the palette says.
 export const qr = { dark: '#111214', light: '#FFFFFF' } as const;
+
+// The white field of a storage box symbol, in every theme: it has to look like the printed sticker.
+export const sticker = { light: '#FFFFFF' } as const;
+
+// Box symbol sizes: beside the picture on a tile (it fits the 60 px picture row and leaves the
+// picture 60 px on a 320 px phone) and in the part detail.
+export const boxes = { tileSymbol: 48, detailSymbol: 88 } as const;
 
 // How far below the top a screen's first row starts (gap G-05-3, WebKit bug 301994). Kept out of
 // `space`, which must equal DESIGN.md value for value; the rule that uses these is in screenTop.ts.
@@ -166,6 +173,7 @@ export const darkTheme = {
   space,
   size,
   qr,
+  sticker,
 };
 
 export type Theme = typeof darkTheme;

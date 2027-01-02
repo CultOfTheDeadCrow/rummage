@@ -116,6 +116,11 @@ Build these as reusable components. Names are suggestions.
 - When complete: + is disabled (`surfaceRaised` with `disabled` icon color).
 - Accessible labels: "Found one more <part>", "One fewer <part> found".
 
+### `BoxSymbol` (storage box of a part)
+- Only when "Show box symbols" is on in Settings. Same drawing as the printed sticker: dark on a white field in every theme, radius `small`.
+- On a tile: 48 px, right of the picture. In the part detail: 88 px with the box name next to it.
+- Never the symbol alone for assistive tech: the tile's label and the detail's text name the box.
+
 ### `Switch`
 - A real `<input type="checkbox" role="switch">` on the web (as in the mockups) or React Native's `Switch`, always inside a label with visible text ("Hide found", a set name).
 - 44×26: off = `borderStrong`, on = `accent` with a dark knob.
